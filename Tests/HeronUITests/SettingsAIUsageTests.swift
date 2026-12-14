@@ -10,7 +10,7 @@ import Testing
         #expect(SettingsPane.sidebar.firstIndex(of: .aiUsage) == SettingsPane.sidebar.firstIndex(of: .overview).map { $0 + 1 })
         #expect(SettingsPane.aiUsage.keys.contains("aiUsage"))
         #expect(SettingsPane.aiUsage.title == "AI Usage")
-        #expect(SettingsPane.matching("privacy mode") == [.aiUsage])
+        #expect(SettingsPane.matching("privacy mode") == [.general])  // covers every window, not only AI
         #expect(SettingsPane.matching("device code").isEmpty == false)
         #expect(SettingsRoute.aiUsage(account: "x").pane == .aiUsage && SettingsRoute.aiUsage(account: "x").account == "x")
     }

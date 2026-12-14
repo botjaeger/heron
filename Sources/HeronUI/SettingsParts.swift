@@ -35,7 +35,7 @@ extension SettingsPane {
     /// The line under the pane's title.
     var subtitle: String {
         switch self {
-        case .general: return "How Heron looks, how often it reads your Mac, and when it starts."
+        case .general: return "How Heron looks, how often it reads your Mac, what screen sharing shows, and when it starts."
         case .menuBar: return "The one Heron item: what it shows, in which order, and how it looks."
         case .overview: return "The sections of the popover, in order. Select one to set it up."
         case .aiUsage: return "Your AI coding plans: accounts, how usage shows, and when to warn."
@@ -54,6 +54,7 @@ extension SettingsPane {
             return [
                 "Launch at login", "Appearance", "Light", "Dark", "Temperature", "Celsius", "Fahrenheit", "°C", "°F", "Copy picture", "Screenshot",
                 "Update every", "Interval", "Graphs show the last", "Graph history", "Slow down on low battery", "Reset all settings",
+                "Privacy Mode", "Screen sharing", "Screen recording",
             ]
         case .menuBar:
             return [
@@ -77,7 +78,7 @@ extension SettingsPane {
                 "Accounts", "Add account", "Sign in", "Browser sign-in", "Device code", "Claude", "ChatGPT", "Codex", "OpenCode", "Claude Code",
                 "Show usage as", "Left", "Used", "Reset times", "Pace marks", "Providers as", "Logo", "Name",
                 "Thresholds", "Warning", "Critical",
-                "Burning fast", "Use it or lose it", "Notify", "Privacy Mode", "Global shortcut", "Command line",
+                "Burning fast", "Use it or lose it", "Notify", "Global shortcut", "Command line",
             ]
         case .alerts:
             return [

@@ -209,7 +209,10 @@ public struct MenuBarSegment: View {
         case .disk: return rootVolume.map(Warnings.isNearlyFull) ?? false
         case .battery: return snapshot.battery.map(Warnings.isLow) ?? false
         case .ai: return aiItem?.isWarning ?? false
-        default: return false
+        case .cpu: return Warnings.isBusy(lowestLastMinute: snapshot.cpuLowestLastMinute)
+        case .gpu: return Warnings.isBusy(lowestLastMinute: snapshot.gpuLowestLastMinute)
+        case .fans: return Warnings.fansAtMax(snapshot.fans)
+        case .network: return false  // a fast transfer is never a problem
         }
     }
 

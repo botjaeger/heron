@@ -430,6 +430,9 @@ struct StatusPill: View {
         if !cpuHot && !gpuHot, let hottest = s.hottest, Warnings.isHot(hottest.celsius) {
             list.append(Issue(text: "\(hottest.name) running hot", level: .alarm))
         }
+        if Warnings.isBusy(lowestLastMinute: s.cpuLowestLastMinute) { list.append(Issue(text: "CPU busy for a minute", level: .alarm)) }
+        if Warnings.isBusy(lowestLastMinute: s.gpuLowestLastMinute) { list.append(Issue(text: "GPU busy for a minute", level: .alarm)) }
+        if Warnings.fansAtMax(s.fans) { list.append(Issue(text: "Fans near full speed", level: .alarm)) }
         switch s.memory?.pressure {
         case .critical: list.append(Issue(text: "Memory pressure critical", level: .alarm))
         case .warning: list.append(Issue(text: "Memory pressure high", level: .caution))

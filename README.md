@@ -23,7 +23,8 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
 - **One menu bar item.** The Heron icon alone by default, or any metrics you choose drawn inside
   it, each in its own style: labelled bars, percentages, graphs, gauges, temperatures, free space,
   fan speed, battery, AI limits. Monochrome or metric colours, three spacings, red when something
-  runs hot or a disk is nearly full.
+  runs hot, the CPU or GPU stays busy for a minute, the fans near full speed, memory or a disk
+  runs short, or an AI limit runs low.
 - **Overview.** Every section as a card, in your order; hide the ones you don't need. Each card
   has its own look (bars, graph, ring), set in Settings.
 - **Detail panels.** Hover, click or use the arrow keys. Rest on a row with a history (or click

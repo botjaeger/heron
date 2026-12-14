@@ -42,6 +42,7 @@ public final class Monitor {
     @ObservationIgnored private var tickCount = 0
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var appliedCount = 0
+    @ObservationIgnored private var loads = LoadWindow()
     @ObservationIgnored private let samplers = Samplers()
 
     public init() {}
@@ -112,6 +113,8 @@ public final class Monitor {
         appliedCount += 1
         // The first sample has no CPU, GPU or rates yet (they are differences between two).
         s.awaitingReadings = appliedCount < 2
+        if !s.awaitingReadings { loads.record(s) }
+        (s.cpuLowestLastMinute, s.gpuLowestLastMinute) = loads.lowest(at: s.date)
         let wasSlow = effectiveInterval
         snapshot = s
         // A history point with no CPU reading would draw as 0%.
@@ -123,6 +126,29 @@ public final class Monitor {
         if s.awaitingReadings, interval > 0.5 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.tick() }
         }
+    }
+}
+
+/// The CPU and GPU loads of the last minute, so a warning can ask "busy the whole minute", not
+/// "busy this second" (a build or an export spikes to 100% for a moment all the time).
+public struct LoadWindow: Sendable {
+    public static let span: TimeInterval = 60
+    private var points: [(date: Date, cpu: Double?, gpu: Double?)] = []
+
+    public init() {}
+
+    public mutating func record(_ s: Snapshot) {
+        points.append((s.date, s.cpu?.total, s.gpu?.device))
+        points.removeAll { s.date.timeIntervalSince($0.date) > Self.span }
+    }
+
+    /// The lowest load of each over the last minute; nil until the readings cover the whole
+    /// minute (the oldest kept is at least `span` minus one 5 s interval old), or for a part
+    /// this Mac does not report.
+    public func lowest(at now: Date) -> (cpu: Double?, gpu: Double?) {
+        guard let first = points.first, now.timeIntervalSince(first.date) >= Self.span - 5 else { return (nil, nil) }
+        func low(_ values: [Double?]) -> Double? { values.contains(nil) ? nil : values.compactMap { $0 }.min() }
+        return (low(points.map(\.cpu)), low(points.map(\.gpu)))
     }
 }
 

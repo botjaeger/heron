@@ -27,16 +27,17 @@ struct OverviewSection: View {
 
     private var hasAI: Bool { !(ai?.accounts.isEmpty ?? true) }
 
-    /// A card that needs attention (red border and ›): a hot CPU, GPU or sensor, critical memory
+    /// A card that needs attention (red border and ›): a hot CPU, GPU or sensor, a CPU or GPU busy
+    /// for a whole minute, fans near full speed (Sensors card, where they show), critical memory
     /// pressure, a nearly full startup disk, a low battery. Thresholds from `Warnings` only.
     static func isHot(_ part: OverviewPart, in s: Snapshot) -> Bool {
         guard !s.awaitingReadings else { return false }  // no warning before the numbers it is about
         switch part {
-        case .cpu: return SensorSummary.value(.cpu, in: s).map(Warnings.isHot) ?? false
-        case .gpu: return SensorSummary.value(.gpu, in: s).map(Warnings.isHot) ?? false
+        case .cpu: return SensorSummary.value(.cpu, in: s).map(Warnings.isHot) ?? false || Warnings.isBusy(lowestLastMinute: s.cpuLowestLastMinute)
+        case .gpu: return SensorSummary.value(.gpu, in: s).map(Warnings.isHot) ?? false || Warnings.isBusy(lowestLastMinute: s.gpuLowestLastMinute)
         case .memory: return s.memory?.pressure == .critical
         case .disk: return s.rootVolume.map(Warnings.isNearlyFull) ?? false
-        case .sensors: return SensorSummary.value(.hottest, in: s).map(Warnings.isHot) ?? false
+        case .sensors: return SensorSummary.value(.hottest, in: s).map(Warnings.isHot) ?? false || Warnings.fansAtMax(s.fans)
         case .battery: return s.battery.map(Warnings.isLow) ?? false
         case .network, .ai: return false
         }

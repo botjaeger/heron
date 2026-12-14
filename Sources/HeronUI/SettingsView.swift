@@ -111,7 +111,7 @@ public struct SettingsPaneView: View {
 
 // MARK: - General
 
-/// Settings › General: Display, Readings and Startup, each row saying what its choice means on
+/// Settings › General: Display, Readings, Privacy and Startup, each row saying what its choice means on
 /// this Mac right now; then Reset, which asks first.
 private struct GeneralPane: View {
     @Environment(AppSettings.self) private var settings
@@ -153,6 +153,17 @@ private struct GeneralPane: View {
                     subtitle: settings.slowOnLowBattery ? "Reads every 5 s when on battery below 20%" : "Keeps the same pace on battery", minHeight: 52
                 ) {
                     SettingsSwitch(title: "Slow down on low battery", isOn: $settings.slowOnLowBattery)
+                }
+            }
+            SettingsGroup("Privacy") {
+                SettingsRow(
+                    title: "Privacy Mode",
+                    subtitle: settings.aiUsage.privacyMode
+                        ? "Screen sharing, recordings and screenshots leave out Heron’s popover and windows"
+                        : "Off: Heron’s popover and windows show when you share or record your screen",
+                    first: true, minHeight: 52
+                ) {
+                    SettingsSwitch(title: "Privacy Mode", isOn: $settings.aiUsage.privacyMode)
                 }
             }
             SettingsGroup("Startup") {

@@ -373,11 +373,8 @@ struct AIUsagePane: View {
     private var tools: some View {
         @Bindable var settings = settings
         let command = Self.command(executable: Self.executable)
-        return SettingsGroup("Privacy and tools") {
-            SettingsRow(title: "Privacy Mode", subtitle: "Keeps the popover and every Heron window, Settings too, out of screen recordings and sharing", first: true) {
-                SettingsSwitch(title: "Privacy Mode", isOn: $settings.aiUsage.privacyMode)
-            }
-            SettingsRow(title: "Global shortcut", subtitle: "Opens the AI usage panel from any app") {
+        return SettingsGroup("Tools") {
+            SettingsRow(title: "Global shortcut", subtitle: "Opens the AI usage panel from any app", first: true) {
                 AIShortcutRecorder(shortcut: $settings.aiUsage.shortcut)
             }
             SettingsRow(title: "Command line", subtitle: "Prints the last readings as JSON; never signs in or refreshes", stacked: true) {

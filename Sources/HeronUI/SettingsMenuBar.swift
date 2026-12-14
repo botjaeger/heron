@@ -118,8 +118,10 @@ struct MenuBarPane: View {
                 CompactSegments(title: "Spacing", selection: $settings.spacing, options: MenuBarSpacing.allCases.map { ($0, $0.title) })
             }
             Spacer(minLength: 6)
-            option("Red warnings") { SettingsSwitch(title: "Turn values red when too hot or nearly full", isOn: $settings.warnRed) }
-                .help("Turns a value red from \(hot), at critical memory pressure, on a nearly full startup disk and at low battery")
+            option("Red warnings") { SettingsSwitch(title: "Turn values red when something needs a look", isOn: $settings.warnRed) }
+                .help(
+                    "Turns a value red from \(hot), when the CPU or GPU stays at 90% or more for a minute, with the fans near full speed, "
+                        + "at critical memory pressure, on a nearly full startup disk, at low battery and near an AI limit; never for the network")
         }
         .controlSize(.mini)
     }

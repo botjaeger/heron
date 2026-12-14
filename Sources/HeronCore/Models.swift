@@ -203,6 +203,10 @@ public struct Snapshot: Sendable, Equatable {
     /// samples, so a reading missing now is one still on its way, not one this Mac lacks. Every
     /// surface keeps its place and draws no number meanwhile, never an invented "0" or "–".
     public var awaitingReadings = false
+    /// The lowest CPU and GPU load (0...1) over the last minute, from `LoadWindow`; nil until
+    /// Heron has a full minute of readings. "Busy for a minute" (`Warnings.isBusy`) reads these.
+    public var cpuLowestLastMinute: Double?
+    public var gpuLowestLastMinute: Double?
     public init() {}
 
     /// The hottest identified sensor, used for the menu bar temperature item.

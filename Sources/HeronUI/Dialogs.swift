@@ -699,6 +699,26 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.2.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "Red warnings for every reading", "CPU and GPU busy for a minute and fans near full speed now turn red too.",
+                            icon: .alerts, color: Theme.warning)
+                    ]
+                ),
+                (
+                    "CHANGED",
+                    [
+                        ChangelogItem(
+                            "Privacy Mode moved to General", "It hides every Heron window from screen sharing, not just AI usage.",
+                            icon: .menuBar, color: Theme.memory)
+                    ]
+                ),
+            ]),
+        ChangelogEntry(
             version: "1.1.1", date: "November 2026",
             groups: [
                 (

@@ -17,6 +17,17 @@ enum Warnings {
         volume.usedFraction > 0.95 || volume.available < nearlyFullBytes
     }
 
+    /// Busy: at or over 90% load for the whole last minute (`Snapshot.cpuLowestLastMinute`). A
+    /// moment at 100% is normal work; a minute without a let-up is worth a look.
+    static let busyLoad = 0.9
+
+    static func isBusy(lowestLastMinute: Double?) -> Bool { (lowestLastMinute ?? 0) >= busyLoad }
+
+    /// Fans near full speed: on average at or over 90% of their maximum (`FanSummary.fraction`).
+    static let fansNearMax = 0.9
+
+    static func fansAtMax(_ fans: [Fan]) -> Bool { (FanSummary.fraction(fans) ?? 0) >= fansNearMax }
+
     /// Below 20% and running on the battery (macOS's own low-battery level).
     static func isLow(_ battery: BatteryReading) -> Bool { battery.present && !battery.onAC && battery.percent < 0.2 }
 

@@ -31,7 +31,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var screenObserver: (any NSObjectProtocol)?
     /// What the item's image was last drawn from (`MenuBarLabel.renderKey`); nil while it shows the bare mark.
     private var renderedKey: MenuBarLabel.RenderKey?
-    /// Privacy Mode (Settings › AI Usage): the item, the popover and its panels stay out of screen
+    /// Privacy Mode (Settings › General): the item, the popover and its panels stay out of screen
     /// recordings and shared screens.
     var privacy = false {
         didSet { if privacy != oldValue { applyPrivacy() } }
