@@ -89,8 +89,6 @@ struct UpdatesPane: View {
                     Spacer(minLength: 8)
                     if let offer = update.offer {
                         Button("What’s New in \(offer.version)…") { services.showUpdate() }
-                    } else {
-                        Button("What’s New…") { services.showChangelog() }
                     }
                     Button(action.title) {
                         switch action.does {
@@ -113,6 +111,7 @@ struct UpdatesPane: View {
                         .accessibilityLabel(update.statusLine ?? "Downloading")
                 }
             }
+            WhatsNewSection().padding(.top, 18).id(SettingsRoute.whatsNewID)
             SettingsGroup("Automatic updates") {
                 SettingsRow(
                     title: "Check for updates automatically",

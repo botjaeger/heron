@@ -30,6 +30,10 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
 - **Detail panels.** Hover, click or use the arrow keys. Rest on a row with a history (or click
   it) and the history opens beside the panel, like a submenu. Copy picture puts a whole panel on
   the clipboard as an image (Settings › General turns the button off).
+- **Mini window.** The metrics you pick, in a small window that floats over the others on every
+  Space: each tile half or full width (with a graph), dragged into your order in Edit. Click a
+  tile for its panel. Open it from the menu bar item's right-click menu, the popover's footer or
+  Settings › General.
 - **Readings most monitors don't show.** Memory pressure as a percentage, the battery charge
   limit, display power, CPU cluster clock speeds, bytes read and written since boot.
 - **AI plan usage.** Claude, ChatGPT (Codex) and OpenCode, the way

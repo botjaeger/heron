@@ -5,7 +5,7 @@
 #   SIGN_ID="Heron Signing" packaging/make-app.sh   # releases (scripts/release.sh)
 #
 # Optional environment:
-#   VERSION, BUILD           version strings (default 1.0.0 / 1)
+#   VERSION, BUILD           version strings (default: the newest Changelog.entries version / git commit count, as releases use)
 #   FEED_URL, ED_KEY         Sparkle appcast URL and EdDSA public key (updates stay off without them)
 #   SIGN_ID                  signing identity; "-" (default) is ad hoc
 #   BUNDLE_ID                bundle identifier (default app.heron.Heron; test copies use another, so
@@ -13,8 +13,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-VERSION="${VERSION:-1.0.0}"
-BUILD="${BUILD:-1}"
+VERSION="${VERSION:-$(sed -n 's/.*version: "\([^"]*\)".*/\1/p' Sources/HeronUI/Dialogs.swift | head -1)}"
+BUILD="${BUILD:-$(git rev-list --count HEAD)}"
 FEED_URL="${FEED_URL:-}"
 ED_KEY="${ED_KEY:-}"
 SIGN_ID="${SIGN_ID:--}"          # "-" = ad-hoc signature

@@ -16,7 +16,10 @@ if [[ -z "${SIGN_ID:-}" ]]; then
     SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ { print $2; exit }')"
     SIGN_ID="${SIGN_ID:--}"
 fi
-SIGN_ID="$SIGN_ID" packaging/make-app.sh
+# The real feed and public key, as releases use, so the installed copy checks for updates too.
+FEED_URL="${FEED_URL:-https://github.com/botjaeger/heron/releases/latest/download/appcast.xml}"
+ED_KEY="${ED_KEY:-$(<packaging/sparkle-ed.pub)}"
+SIGN_ID="$SIGN_ID" FEED_URL="$FEED_URL" ED_KEY="$ED_KEY" packaging/make-app.sh
 
 # Swap the new copy in whole, so the running app never sees a half-copied bundle.
 rm -rf "/Applications/.Heron.app.installing" "/Applications/.Heron.app.old"

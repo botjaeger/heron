@@ -106,7 +106,7 @@ import Testing
         let bar = try text(app, "StatusBarController.swift")
         #expect(bar.contains("services.update.waiting"))
         #expect(bar.contains("label.updateWaiting = updateWaiting"))
-        #expect(bar.contains("StatusMenu.make(target: self, update: services.update)"))
+        #expect(bar.contains("StatusMenu.make(target: self, update: services.update,"))
         // Only the driver moves it.
         for file in app + ui where file.name != "UpdateDriver.swift" && file.name != "Services.swift" {
             #expect(!file.text.contains("services.update = ") && !file.text.contains(".update = ."), "\(file.name) sets the update state")

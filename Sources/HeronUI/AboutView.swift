@@ -12,6 +12,9 @@ public struct AboutView: View {
     var noticesOnly = false
     public init() {}
     public init(noticesOnly: Bool) { self.noticesOnly = noticesOnly }
+    /// Settings: About in the pane's place, its content column centred in the pane.
+    var inSettings = false
+    public init(inSettings: Bool) { self.inSettings = inSettings }
 
     /// The window's size, as in the design.
     public static let size = CGSize(width: 440, height: 560)
@@ -83,9 +86,9 @@ public struct AboutView: View {
                 .padding(.horizontal, 8)
         }
         // Room for the traffic lights over the content (the window has no title bar of its own).
-        .padding(.top, 40).padding(.horizontal, 28).padding(.bottom, 22)
-        .frame(width: Self.size.width, height: Self.size.height)
-        .background(Theme.settingsWindow)
+        .padding(.top, inSettings ? 56 : 40).padding(.horizontal, 28).padding(.bottom, 22)
+        .frame(width: Self.size.width, height: inSettings ? 640 : Self.size.height)
+        .background(inSettings ? .clear : Theme.settingsWindow)
         .sheet(isPresented: $showsNotices) { AcknowledgementsView { showsNotices = false } }
     }
 }

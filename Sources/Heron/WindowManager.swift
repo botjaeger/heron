@@ -3,7 +3,7 @@ import HeronCore
 import HeronUI
 import SwiftUI
 
-/// Opens and reuses the app's windows (Settings, Welcome, What's new, About).
+/// Opens and reuses the app's windows: Settings (which holds About and What's New), Welcome, the update window.
 @MainActor
 final class WindowManager: NSObject, NSWindowDelegate {
     private let monitor: Monitor
@@ -47,10 +47,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     func showOnboarding() { show("onboarding", title: "Welcome to Heron", untitled: true) { OnboardingView() } }
     func closeOnboarding() { windows["onboarding"]?.close() }
-    func showChangelog() {
-        show("changelog", title: "What’s New in Heron") { ChangelogView { [weak self] in self?.windows["changelog"]?.close() } }
-    }
-    func showAbout() { show("about", title: "About Heron", untitled: true) { AboutView() } }
+    /// What's New and About open in Settings (Updates › What's New, About in the pane's place):
+    /// windows of their own stayed open after Settings closed (2026-12-15).
+    func showChangelog() { showSettings(.whatsNewPage) }
+    func showAbout() { showSettings(.aboutPage) }
     func showUpdate() { show("update", title: "Update Heron") { UpdateView() } }
     func closeUpdate() { windows["update"]?.close() }
 
@@ -90,6 +90,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
         windows[id] = window
+        updatePolicy()
         // Menu bar apps are not active by default; activate so the window comes to the front.
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -109,6 +110,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         // its previews on every sample. Every open builds a fresh window, so let this one go.
         windows[id] = nil
         DispatchQueue.main.async { window.contentViewController = nil }
+        updatePolicy()
     }
 }
 
@@ -118,5 +120,20 @@ extension NSWindow {
     func setPrivate(_ on: Bool) {
         let type: NSWindow.SharingType = on ? .none : .readOnly
         for window in [self, attachedSheet].compactMap({ $0 }) where window.sharingType != type { window.sharingType = type }
+    }
+}
+
+extension WindowManager {
+    /// ⌘-Tab and the Dock list Heron while one of its windows is open, so the user can switch back
+    /// to Settings, About or the update window; with none open Heron is menu bar only again.
+    /// Deferred one turn: reopening Settings closes the old window first, and the icon would flicker.
+    func updatePolicy() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let policy: NSApplication.ActivationPolicy = windows.isEmpty ? .accessory : .regular
+            guard NSApp.activationPolicy() != policy else { return }
+            NSApp.setActivationPolicy(policy)
+            if policy == .regular { NSApp.activate(ignoringOtherApps: true) }
+        }
     }
 }

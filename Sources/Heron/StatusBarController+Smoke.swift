@@ -108,7 +108,8 @@ extension StatusBarController {
             }
         }
         steps.append {
-            if let outside { click(outside, at: NSPoint(x: outside.frame.width / 2, y: outside.frame.height / 2)) }
+            // The Settings sidebar's empty space under its rows: a click there presses nothing.
+            if let outside { click(outside, at: NSPoint(x: 100, y: 120)) }
         }
         steps.append { [self] in
             print("SMOKE after outside click: popover shown \(popover?.isShown == true)")

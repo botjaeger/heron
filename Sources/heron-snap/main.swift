@@ -306,11 +306,20 @@ MainActor.assumeIsolated {
     }
     services.update = .available(offer)
     render(PopoverView(kind: .overview), "popover-overview-update")
-    render(AboutView(), "about-update")
+    render(SettingsView(about: true), "about-update", width: settingsSize.width, height: settingsSize.height)
     render(MenuBarRow(settings: settings, snapshot: monitor.snapshot, history: monitor.history, updateWaiting: true).padding(6), "menubar-update")
     services.update = .ready(offer)
     render(PopoverView(kind: .overview), "popover-overview-update-ready")
     services.update = .idle
+    // The mini window: the default tiles, editing (sizes, remove, Add), one tile, every metric.
+    render(MiniWindowView(editing: .constant(false)), "mini-window")
+    render(MiniWindowView(editing: .constant(true)), "mini-window-editing")
+    for tile in settings.miniTiles.dropFirst() { settings.removeMiniTile(tile.kind) }
+    settings.setMiniTileWide(.cpu, false)
+    render(MiniWindowView(editing: .constant(false)), "mini-window-one")
+    for kind in MenuItemKind.allCases { settings.addMiniTile(kind) }
+    settings.setMiniTileWide(.network, true)
+    render(MiniWindowView(editing: .constant(false)), "mini-window-all")
     // Settings › Menu Bar with each item selected (Temperature: the design's second board); then
     // CPU without its label, a hidden item selected, and metric colours.
     for kind in MenuItemKind.allCases where kind != .cpu {
@@ -351,15 +360,15 @@ MainActor.assumeIsolated {
     }
     render(OnboardingView(step: 2), "onboarding-alerts-off")
     settings.alertRules = AlertRule.defaults
-    render(ChangelogView(), "changelog")
+    render(SettingsView(pane: .updates, whatsNew: true), "settings-whats-new", width: settingsSize.width, height: settingsSize.height)
     // About: up to date (checked just now), last checked days ago, a build without Sparkle; and
     // its Acknowledgements sheet.
-    render(AboutView(), "about")
+    render(SettingsView(about: true), "about", width: settingsSize.width, height: settingsSize.height)
     services.lastCheckFoundNothing = false
     services.lastUpdateCheck = Date().addingTimeInterval(-86_400 * 3)
-    render(AboutView(), "about-last-checked")
+    render(SettingsView(about: true), "about-last-checked", width: settingsSize.width, height: settingsSize.height)
     services.updaterAvailable = false
-    render(AboutView(), "about-updates-off")
+    render(SettingsView(about: true), "about-updates-off", width: settingsSize.width, height: settingsSize.height)
     services.updaterAvailable = true
     services.lastCheckFoundNothing = true
     services.lastUpdateCheck = Date()

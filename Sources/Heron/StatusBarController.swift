@@ -102,6 +102,18 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         panels.openNow(.ai)
     }
 
+    /// A mini window tile: opens the popover with that section's panel. A section hidden from the
+    /// overview has no card to sit beside, so the popover opens without a panel.
+    func showPanel(_ part: OverviewPart) {
+        guard let popover, let button = item?.button else { return }
+        if !popover.isShown {
+            showPopover(popover, from: button)
+            NSApp.activate(ignoringOtherApps: true)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+        if panels.visibleParts().contains(part) { panels.openNow(part) }
+    }
+
     // MARK: Hover panel
 
     /// Shows, moves or hides the panel to match `panels`. Called when it opens, switches or shows a
@@ -319,9 +331,10 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func showMenu(for item: NSStatusItem) {
         let updates = services.updaterAvailable
-        let menu = StatusMenu.make(target: self, update: services.update) { entry in
+        let menu = StatusMenu.make(target: self, update: services.update, miniWindowShown: settings.miniWindowShown) { entry in
             switch entry {
             case .settings: return #selector(menuSettings)
+            case .miniWindow: return #selector(menuMiniWindow)
             case .activityMonitor: return #selector(menuActivityMonitor)
             case .checkForUpdates: return updates ? #selector(menuUpdates) : nil
             case .whatsNew: return #selector(menuChangelog)
@@ -341,6 +354,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         if services.update.waiting != nil { services.showUpdate() } else { services.checkForUpdates() }
     }
     @objc private func menuSettings() { services.openSettings(SettingsRoute(.menuBar)) }
+    @objc private func menuMiniWindow() { settings.miniWindowShown.toggle() }
     @objc private func menuActivityMonitor() { services.openActivityMonitor() }
     @objc private func menuQuit() { services.quit() }
 

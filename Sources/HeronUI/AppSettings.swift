@@ -37,6 +37,12 @@ public final class AppSettings {
     /// Sections left out of the overview. Never all of them.
     public private(set) var hiddenSections: Set<OverviewPart> { didSet { save(OverviewPart.allCases.filter(hiddenSections.contains).map(\.rawValue), "hiddenSections") } }
 
+    // Mini window
+    /// The mini window is open (Settings › General, the menu bar item's menu, the popover's footer).
+    public var miniWindowShown: Bool { didSet { save(miniWindowShown, "miniWindowShown") } }
+    /// The mini window's tiles, in order; at least one (`MiniTile.cleaned`).
+    public private(set) var miniTiles: [MiniTile] { didSet { saveJSON(miniTiles, "miniTiles") } }
+
     // Modules
     public var graphRange: GraphRange { didSet { save(graphRange.rawValue, "graphRange") } }
     /// The CPU panel's (and the Battery panel's) top processes by CPU.
@@ -117,6 +123,8 @@ public final class AppSettings {
         let hidden = Set(get("hiddenSections", [String]()).compactMap(OverviewPart.init(rawValue:)))
         // An overview with every section hidden would be empty: show them all again.
         hiddenSections = hidden.count < OverviewPart.allCases.count ? hidden : []
+        miniWindowShown = get("miniWindowShown", false)
+        miniTiles = MiniTile.cleaned(json("miniTiles", MiniTile.defaults))
         graphRange = GraphRange(rawValue: get("graphRange", 600)) ?? .tenMinutes
         // One "showTopProcesses" switch of earlier versions became one per panel: both start from it.
         let legacyTop = defaults.object(forKey: "showTopProcesses") as? Bool
@@ -165,6 +173,7 @@ public final class AppSettings {
         cardStyles = fresh.cardStyles
         alertRules = fresh.alertRules; alertCooldown = fresh.alertCooldown; betaUpdates = fresh.betaUpdates
         aiUsage = fresh.aiUsage; copyPicture = fresh.copyPicture
+        miniWindowShown = fresh.miniWindowShown; miniTiles = fresh.miniTiles
     }
 
     /// Settings › Overview › Restore defaults: every setting that pane holds (`SettingsPane.overview.keys`)
@@ -186,7 +195,7 @@ public final class AppSettings {
         "showIcon", "colourMode", "spacing", "warnRed", "overviewOrder", "hiddenSections", "graphRange",
         "showCPUProcesses", "showMemoryProcesses", "showCores", "networkInBits", "showPublicIP", "hideDiskImages", "hideUnknownSensors",
         "sensorCard", "sensorCardFans", "nameHottest", "cardStyles", "alertRules", "alertCooldown", "aiUsage", "betaUpdates", "onboardingDone", "lastSeenVersion",
-        "copyPicture",
+        "copyPicture", "miniWindowShown", "miniTiles",
     ]
 
     /// Stored by earlier versions; removed at launch. "menuBarSensor" became the temperature item's
@@ -249,6 +258,35 @@ public final class AppSettings {
     public func setLabel(_ kind: MenuItemKind, _ shown: Bool) {
         guard let i = menuItems.firstIndex(where: { $0.kind == kind }) else { return }
         menuItems[i].label = shown
+    }
+
+    /// Adds a metric's tile at the end, half width.
+    public func addMiniTile(_ kind: MenuItemKind) {
+        guard !miniTiles.contains(where: { $0.kind == kind }) else { return }
+        miniTiles.append(MiniTile(kind: kind, wide: false))
+    }
+
+    /// Removes a metric's tile; the last tile stays (the window is never empty).
+    public func removeMiniTile(_ kind: MenuItemKind) {
+        guard miniTiles.count > 1 else { return }
+        miniTiles.removeAll { $0.kind == kind }
+    }
+
+    public func setMiniTileWide(_ kind: MenuItemKind, _ wide: Bool) {
+        guard let i = miniTiles.firstIndex(where: { $0.kind == kind }) else { return }
+        miniTiles[i].wide = wide
+    }
+
+    /// A dragged tile takes another's place in the mini window.
+    public func moveMiniTile(_ kind: MenuItemKind, onto target: MenuItemKind) {
+        let order = OverviewArrange.move(miniTiles.map(\.kind), kind, onto: target)
+        miniTiles = order.compactMap { k in miniTiles.first { $0.kind == k } }
+    }
+
+    /// One place earlier (-1) or later (+1): VoiceOver's Move actions.
+    public func stepMiniTile(_ kind: MenuItemKind, by offset: Int) {
+        let order = OverviewArrange.step(miniTiles.map(\.kind), kind, by: offset)
+        miniTiles = order.compactMap { k in miniTiles.first { $0.kind == k } }
     }
 
     /// Moves an item onto another's place in the menu bar order (Settings › Menu Bar, drag or ⌥⌘↑ ↓).

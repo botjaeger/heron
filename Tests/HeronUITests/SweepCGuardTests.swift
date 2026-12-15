@@ -53,12 +53,18 @@ private func appSource(_ file: String) -> String? { sourceFiles("Heron").first {
         for line in apply.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
             guard line.contains(" = "), !line.hasPrefix("let "), !line.hasPrefix("//"), !line.hasPrefix("case ") else { continue }
             let compared = line.hasPrefix("if ") && line.contains("!=")
-            #expect(compared || line.hasPrefix("statusBar.privacy =") || line.hasPrefix("windows.privacy ="), "unguarded per-sample assignment: \(line)")
+            #expect(
+                compared || line.hasPrefix("statusBar.privacy =") || line.hasPrefix("windows.privacy =") || line.hasPrefix("mini.privacy =") || line == "mini.apply()",
+                "unguarded per-sample assignment: \(line)")
         }
         let status = try #require(appSource("StatusBarController.swift"))
         #expect(status.contains("didSet { if privacy != oldValue"), "StatusBarController.privacy must ignore an unchanged value")
         let windows = try #require(appSource("WindowManager.swift"))
         #expect(windows.contains("didSet { if privacy != oldValue"), "WindowManager.privacy must ignore an unchanged value")
+        let mini = try #require(appSource("MiniWindowController.swift"))
+        #expect(mini.contains("didSet { if privacy != oldValue"), "MiniWindowController.privacy must ignore an unchanged value")
+        let applyMini = try #require(body(of: "apply", in: mini))
+        #expect(applyMini.contains("!isVisible") && applyMini.contains(", isVisible"), "MiniWindowController.apply must act only when the window and the setting disagree")
     }
 
     /// Class: a second copy of a window. Every window `WindowManager` keeps is open (closing

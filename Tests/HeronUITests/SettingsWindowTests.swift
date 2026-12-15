@@ -53,7 +53,8 @@ import Testing
             "showIcon": "settings.showIcon = ", "alertRules": "settings.alertRules[", "sensorCard": "settings.sensorCard = ",
         ]
         for pane in SettingsPane.allCases {
-            for key in pane.keys {
+            // The mini window's tiles are edited in the mini window itself (Edit), not in a pane.
+            for key in pane.keys where key != "miniTiles" {
                 let token = writer[key] ?? "$settings.\(key)"
                 #expect(source.contains(token), "\(pane.title): no control writes \(key) (looked for \(token))")
             }

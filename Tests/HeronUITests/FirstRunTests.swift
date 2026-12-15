@@ -41,11 +41,12 @@ import Testing
         #expect(MenuBarWidthHint.text(points: 16, items: 0) == "Only the Heron icon will show · about 20 pt of your menu bar")
     }
 
-    @Test func whatsNewListsReleasesOnlyWhenThereAreSeveral() {
-        #expect(!ChangelogView.showsSidebar(Changelog.entries) || Changelog.entries.count > 1)
-        let one = ChangelogEntry(version: "1.0.0", date: "2026", groups: [])
-        #expect(!ChangelogView.showsSidebar([one]))
-        #expect(ChangelogView.showsSidebar([one, ChangelogEntry(version: "1.1.0", date: "2027", groups: [])]))
+    @Test func whatsNewOffersTheLastThreeReleasesOnlyWhenThereAreSeveral() {
+        let e = { (v: String) in ChangelogEntry(version: v, date: "2026", groups: []) }
+        let one = e("1.0.0")
+        #expect(!WhatsNewSection.showsPicker([one]))
+        #expect(WhatsNewSection.showsPicker([e("1.1.0"), one]))
+        #expect(WhatsNewSection.shown([e("1.3.0"), e("1.2.0"), e("1.1.0"), one]).map(\.version) == ["1.3.0", "1.2.0", "1.1.0"])
         // No release-notes page is known for any release yet: no link to a page that may not exist.
         #expect(Changelog.entries.allSatisfy { $0.notesURL == nil })
     }
@@ -77,5 +78,23 @@ import Testing
         let m = MemoryReading(total: 100, app: 10, wired: 5, compressed: 0, cached: 0, free: 0, swapUsed: 3_200, pressure: .normal)
         #expect(PanelRows.swap(m).history?.source == .metric(.swapUsed))
         #expect(PanelRows.pressureHistory.source == .metric(.memoryPressure))
+    }
+}
+
+/// About and What's New open inside Settings, so closing Settings closes them (they had windows of
+/// their own that stayed open, 2026-12-15).
+@Suite struct OneWindowTests {
+    @Test func aboutAndWhatsNewAreSettingsRoutes() {
+        #expect(SettingsRoute.aboutPage.about && !SettingsRoute.aboutPage.whatsNew)
+        #expect(SettingsRoute.whatsNewPage.pane == .updates && SettingsRoute.whatsNewPage.whatsNew && !SettingsRoute.whatsNewPage.about)
+    }
+
+    @Test func noWindowOfItsOwnForAboutOrWhatsNew() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../Sources/Heron/WindowManager.swift"), encoding: .utf8)
+        #expect(source.contains("func showAbout() { showSettings(.aboutPage) }"))
+        #expect(source.contains("func showChangelog() { showSettings(.whatsNewPage) }"))
+        #expect(!source.contains("show(\"about\"") && !source.contains("show(\"changelog\""))
     }
 }

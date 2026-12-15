@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let ai = AIUsageService()
     lazy var statusBar = StatusBarController(monitor: monitor, settings: settings, services: services, ai: ai)
     lazy var windows = WindowManager(monitor: monitor, settings: settings, services: services, ai: ai)
+    lazy var mini = MiniWindowController(monitor: monitor, settings: settings, services: services, ai: ai)
     let alerts = AlertCenter()
     let updater = Updater()
     let hotKey = GlobalHotKey()
@@ -39,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ai.start()
         hotKey.action = { [weak self] in self?.statusBar.showAIPanel(toggle: true) }
         alerts.onOpenAI = { [weak self] in self?.statusBar.showAIPanel(toggle: false) }
+        mini.openPanel = { [weak self] part in self?.statusBar.showPanel(part) }
         applySettings()
         // The first run asks on its alerts step ("Allow Notifications…"); until then only read it.
         if settings.onboardingDone {
@@ -81,8 +83,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windows.privacy = true
         windows.showSettings(.aiUsageAdd)
         smokeCheckSheetFollowsSettings(tries: 100)
-        windows.showChangelog()
-        windows.showAbout()
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds / 2) { [self] in statusBar.debugOpenFirstPopover() }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds * 3 / 4) { [self] in statusBar.debugOpenPanel(.memory) }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [self] in
@@ -122,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "sensors:", s.sensors.count, "fans:", s.fans.count, "power:", s.power?.package.map(Format.watts) ?? "nil",
                 "history cpu samples:", monitor.history[.cpu].count, "updater:", updater.isAvailable)
             // Then the popover's clicks and keys, with posted events.
-            statusBar.debugInteract(outside: NSApp.windows.first { $0.title == "About Heron" }) { exit(0) }
+            statusBar.debugInteract(outside: NSApp.windows.first { $0.title == "Heron Settings" }) { exit(0) }
         }
     }
 
@@ -179,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if NSApp.appearance?.name != appearance?.name { NSApp.appearance = appearance }
         statusBar.privacy = settings.aiUsage.privacyMode
         windows.privacy = settings.aiUsage.privacyMode
+        mini.privacy = settings.aiUsage.privacyMode
+        mini.apply()
         hotKey.set(settings.aiUsage.shortcut)
     }
 

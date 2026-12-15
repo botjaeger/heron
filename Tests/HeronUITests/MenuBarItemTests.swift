@@ -163,15 +163,17 @@ import Testing
 
 @MainActor
 @Suite struct StatusMenuTests {
-    /// The right-click menu, ordered by use: Settings… (⌘,), Open Activity Monitor, then Check for
-    /// Updates…, What's New, About Heron, then Quit Heron (⌘Q).
+    /// The right-click menu, ordered by use: Settings… (⌘,), Show Mini Window, Open Activity
+    /// Monitor, then Check for Updates…, What's New, About Heron, then Quit Heron (⌘Q).
     @Test func theRightClickMenuIsOrderedByUse() {
         let target = NSObject()
         let menu = StatusMenu.make(target: target) { $0 == .checkForUpdates ? nil : #selector(NSObject.description) }
         #expect(
             menu.items.map { $0.isSeparatorItem ? "—" : $0.title }
-                == ["Settings…", "Open Activity Monitor", "—", "Check for Updates…", "What’s New", "About Heron", "—", "Quit Heron"])
-        #expect(menu.items.map(\.keyEquivalent) == [",", "", "", "", "", "", "", "q"])
+                == ["Settings…", "Show Mini Window", "Open Activity Monitor", "—", "Check for Updates…", "What’s New", "About Heron", "—", "Quit Heron"])
+        #expect(menu.items.map(\.keyEquivalent) == [",", "", "", "", "", "", "", "", "q"])
+        let open = StatusMenu.make(target: target, miniWindowShown: true) { _ in nil }
+        #expect(open.items.map(\.title).contains("Hide Mini Window"))
         #expect(menu.items.filter { !$0.keyEquivalent.isEmpty }.allSatisfy { $0.keyEquivalentModifierMask == .command })
         #expect(menu.items.first { $0.title == "Check for Updates…" }?.action == nil)  // a build without updates
         #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.target === target })

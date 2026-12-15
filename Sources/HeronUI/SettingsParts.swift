@@ -35,7 +35,7 @@ extension SettingsPane {
     /// The line under the pane's title.
     var subtitle: String {
         switch self {
-        case .general: return "How Heron looks, how often it reads your Mac, what screen sharing shows, and when it starts."
+        case .general: return "How Heron looks, how often it reads your Mac, what screen sharing shows, the mini window, and when it starts."
         case .menuBar: return "The one Heron item: what it shows, in which order, and how it looks."
         case .overview: return "The sections of the popover, in order. Select one to set it up."
         case .aiUsage: return "Your AI coding plans: accounts, how usage shows, and when to warn."
@@ -54,7 +54,7 @@ extension SettingsPane {
             return [
                 "Launch at login", "Appearance", "Light", "Dark", "Temperature", "Celsius", "Fahrenheit", "°C", "°F", "Copy picture", "Screenshot",
                 "Update every", "Interval", "Graphs show the last", "Graph history", "Slow down on low battery", "Reset all settings",
-                "Privacy Mode", "Screen sharing", "Screen recording",
+                "Privacy Mode", "Screen sharing", "Screen recording", "Mini window", "Floating window", "Widget",
             ]
         case .menuBar:
             return [
@@ -97,7 +97,7 @@ extension SettingsPane {
     /// list or more (a guard test checks this against `AppSettings.keys`).
     public var keys: [String] {
         switch self {
-        case .general: return ["appearance", "temperatureUnit", "interval", "graphRange", "slowOnLowBattery", "copyPicture"]
+        case .general: return ["appearance", "temperatureUnit", "interval", "graphRange", "slowOnLowBattery", "copyPicture", "miniWindowShown", "miniTiles"]
         case .menuBar: return ["menuItems", "showIcon", "colourMode", "spacing", "warnRed", "networkInBits", "aiUsage"]
         case .overview:
             return [
@@ -184,6 +184,8 @@ struct SettingsTile: View {
 struct SettingsSidebar: View {
     @Binding var selection: SettingsPane
     @Binding var query: String
+    /// About is open in the pane's place: the footer's About link shows it, a row closes it.
+    @Binding var about: Bool
     @FocusState private var searching: Bool
     @Environment(AppServices.self) private var services
 
@@ -223,7 +225,7 @@ struct SettingsSidebar: View {
                 .focused($searching)
                 .accessibilityLabel("Search settings")
                 // Return opens the first pane that matches.
-                .onSubmit { if let first = SettingsPane.matching(query).first { selection = first } }
+                .onSubmit { if let first = SettingsPane.matching(query).first { selection = first; about = false } }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
@@ -232,9 +234,10 @@ struct SettingsSidebar: View {
     }
 
     private func row(_ pane: SettingsPane) -> some View {
-        let on = pane == selection
+        let on = pane == selection && !about
         return Button {
             selection = pane
+            about = false
         } label: {
             HStack(spacing: 9) {
                 SettingsTile(pane: pane, size: 20)
@@ -250,13 +253,20 @@ struct SettingsSidebar: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// The version, and About: the About window is its one home.
+    /// The version, and About: it opens in the pane's place, and the link stays highlighted while it is open.
     private var footer: some View {
         HStack(spacing: 6) {
             Text("Heron \(services.appVersion)").monospacedDigit()
             Text("·").accessibilityHidden(true)
-            SettingsLink(title: "About") { services.showAbout() }
-                .accessibilityLabel("About Heron")
+            if about {
+                Text("About").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.primary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Theme.settingsSelection, in: RoundedRectangle(cornerRadius: 5))
+                    .accessibilityLabel("About Heron").accessibilityAddTraits(.isSelected)
+            } else {
+                SettingsLink(title: "About") { about = true }
+                    .accessibilityLabel("About Heron")
+            }
         }
         .font(.system(size: 11))
         .foregroundStyle(Theme.muted)
