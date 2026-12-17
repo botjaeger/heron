@@ -67,13 +67,20 @@ func renderAISettings() {
     // The pane taller than the window shows every section at once.
     let full = CGSize(width: size.width, height: 1500)
 
-    func pane(_ name: String, ai: AIUsageService = service, cli: AICLIPresence = cli, height: CGFloat = size.height, _ configure: (AppSettings) -> Void = { _ in }) {
+    // The page's Usage side, and (`settings: true`) its Settings side.
+    func pane(
+        _ name: String, ai: AIUsageService = service, cli: AICLIPresence = cli, height: CGFloat = size.height, settings: Bool = true,
+        _ configure: (AppSettings) -> Void = { _ in }
+    ) {
         let s = AppSettings(defaults: defaults(name))
         configure(s)
         render(
-            SettingsView(pane: .aiUsage).environment(s).environment(ai).environment(\.aiCLIPresence, cli),
+            SettingsView(route: settings ? .aiUsageSettings : .aiUsage()).environment(s).environment(ai).environment(\.aiCLIPresence, cli),
             "settings-aiusage-\(name)", width: size.width, height: height)
     }
+    pane("usage", settings: false)
+    pane("usage-full", height: full.height, settings: false) { s in s.aiUsage.paceMarks = true }
+    pane("usage-empty", ai: empty, settings: false)
     pane("window")
     pane("full", height: full.height)
     // Every option away from its default; notifications on while macOS has them off.
@@ -96,6 +103,9 @@ func renderAISettings() {
         render(view.environment(s).environment(service).background(Color(nsColor: .windowBackgroundColor)), "sheet-ai-\(name)")
     }
     sheet(AIAccountSheet(accountID: "s-claude-p", flow: flow) {}, "account")
+    if let account = service.accounts.first {
+        sheet(PaperConfirm(title: "Remove \(account.provider.name)?", message: "\(account.label): \(account.removeNote)", action: "Remove Account"), "remove")
+    }
     sheet(AIAccountSheet(accountID: "s-opencode", flow: flow) {}, "account-expired")
     sheet(AIAccountSheet(accountID: "s-codex", flow: flow) {}, "account-borrowed")
     sheet(AIAddAccountSheet(flow: flow) {}, "add")

@@ -27,7 +27,8 @@ import Testing
     /// No setting may disappear from Settings: every stored key is on some pane's list, or on the
     /// short list of keys Heron keeps for itself; and no pane lists a key that does not exist.
     @Test func everySettingBelongsToAPane() {
-        let registered = Set(SettingsPane.allCases.flatMap(\.keys))
+        // The Overview page is not a pane, but it holds "Update every".
+        let registered = Set(SettingsPane.allCases.flatMap(\.keys) + HeronPage.overviewKeys)
         let all = Set(AppSettings.keys)
         let internalKeys = Set(SettingsPane.internalKeys)
         #expect(
@@ -42,21 +43,24 @@ import Testing
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/HeronUI")
         // Every Settings source: SettingsView, SettingsParts and the panes in files of their own (SettingsAIUsage…).
-        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("Settings") && $0.hasSuffix(".swift") }.sorted()
+        // And the Overview page, which holds "Update every".
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter {
+            ($0.hasPrefix("Settings") && $0.hasSuffix(".swift")) || $0 == "OverviewPage.swift"
+        }.sorted()
         #expect(files.contains("SettingsView.swift") && files.contains("SettingsParts.swift") && files.contains("SettingsAIUsage.swift"))
         let source =
             try files
             .map { try String(contentsOf: folder.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
         let writer = [
-            "menuItems": "settings.setShown(", "cardStyles": "settings.setCardStyle(",
+            "menuItems": "settings.setShown(",
             "overviewOrder": "settings.setOverviewOrder(", "hiddenSections": "settings.setHidden(",
             "showIcon": "settings.showIcon = ", "alertRules": "settings.alertRules[", "sensorCard": "settings.sensorCard = ",
+            "recentAlerts": "settings.clearRecentAlerts(",
         ]
-        for pane in SettingsPane.allCases {
-            // The mini window's tiles are edited in the mini window itself (Edit), not in a pane.
-            for key in pane.keys where key != "miniTiles" {
+        for keys in SettingsPane.allCases.map(\.keys) + [HeronPage.overviewKeys] {
+            for key in keys {
                 let token = writer[key] ?? "$settings.\(key)"
-                #expect(source.contains(token), "\(pane.title): no control writes \(key) (looked for \(token))")
+                #expect(source.contains(token), "no control writes \(key) (looked for \(token))")
             }
         }
     }

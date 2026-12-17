@@ -10,7 +10,6 @@ public struct AIResetsPage: View {
     var hover: Date?
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(AppSettings.self) private var settings
-    @Environment(\.aiHidesEmails) private var hidesEmails
     /// The kind whose confirmation is shown.
     @State private var picked: AIResetKind?
     @State private var working = false
@@ -83,7 +82,7 @@ public struct AIResetsPage: View {
             IconTile(part: .ai, size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Limit resets").font(.system(size: 15, weight: .bold))
-                Text(([account.provider.name] + [AIText.label(account.label, hidesEmails: hidesEmails)].compactMap { $0 }).joined(separator: " · "))
+                Text(([account.provider.name, account.label].filter { !$0.isEmpty }).joined(separator: " · "))
                     .font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
             }
         }
@@ -160,7 +159,7 @@ public struct AIResetsPage: View {
                                 working = false; picked = nil
                             }
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.small).disabled(working)
+                        .buttonStyle(PaperButtonStyle(primary: true)).controlSize(.small).disabled(working)
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)

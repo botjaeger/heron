@@ -12,9 +12,19 @@ enum Warnings {
 
     static func isHot(_ celsius: Double) -> Bool { celsius >= hotCelsius }
 
+    /// Over this share used, the startup disk is nearly full too.
+    static let nearlyFullUsed = 0.95
+
     /// Over 95% used, or under 10 GB free, whichever comes first.
     static func isNearlyFull(_ volume: VolumeReading) -> Bool {
-        volume.usedFraction > 0.95 || volume.available < nearlyFullBytes
+        volume.usedFraction > nearlyFullUsed || volume.available < nearlyFullBytes
+    }
+
+    /// Where a volume turns nearly full, as a share used: 95%, or earlier when 10 GB is less.
+    static func nearlyFullFraction(total: UInt64) -> Double {
+        guard total > 0 else { return nearlyFullUsed }
+        // A volume under 10 GB is nearly full from the start: 0, never a negative share.
+        return max(0, min(nearlyFullUsed, 1 - Double(nearlyFullBytes) / Double(total)))
     }
 
     /// Busy: at or over 90% load for the whole last minute (`Snapshot.cpuLowestLastMinute`). A
@@ -28,8 +38,19 @@ enum Warnings {
 
     static func fansAtMax(_ fans: [Fan]) -> Bool { (FanSummary.fraction(fans) ?? 0) >= fansNearMax }
 
+    /// Fans idling: stopped, or on average under 30% of their maximum (Apple silicon's fans rest
+    /// near a fifth of it). Not a warning; the Heron window's fans card says Idle.
+    static let fansIdleBelow = 0.3
+
+    static func fansIdle(_ fans: [Fan]) -> Bool {
+        guard let rpm = FanSummary.rpm(fans), rpm > 0 else { return true }
+        return FanSummary.fraction(fans).map { $0 < fansIdleBelow } ?? false
+    }
+
     /// Below 20% and running on the battery (macOS's own low-battery level).
-    static func isLow(_ battery: BatteryReading) -> Bool { battery.present && !battery.onAC && battery.percent < 0.2 }
+    static let lowBattery = 0.2
+
+    static func isLow(_ battery: BatteryReading) -> Bool { battery.present && !battery.onAC && battery.percent < lowBattery }
 
     /// A temperature's text colour: red when hot.
     static func color(celsius: Double) -> Color { isHot(celsius) ? Theme.warning : .primary }

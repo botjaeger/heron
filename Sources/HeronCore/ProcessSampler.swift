@@ -147,6 +147,13 @@ public enum ProcessNaming {
         return order.compactMap { byName[$0] }
     }
 
+    /// A running process's executable path; nil when it is gone or refuses to say.
+    public static func executablePath(pid: Int32) -> String? {
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
+        return String(cBuffer: path)
+    }
+
     /// "2.1.328", "1.0" — a name made only of digits and dots.
     public static func looksLikeVersion(_ name: String) -> Bool {
         name.contains(".") && !name.isEmpty && name.allSatisfy { $0.isNumber || $0 == "." }

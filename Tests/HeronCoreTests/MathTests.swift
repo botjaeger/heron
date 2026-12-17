@@ -154,6 +154,15 @@ import Testing
         #expect(r?.gpu == nil && r?.cpu == 1)
         #expect(PowerMath.reading(channels: [], seconds: 0) == nil)
     }
+
+    /// macOS 27.2 reports every CPU energy channel as 0 mJ: no reading, never "0.0 W".
+    @Test func zeroCPUEnergyIsNoReading() {
+        let r = PowerMath.reading(
+            channels: [("CPU Energy", "mJ", 0), ("GPU Energy", "mJ", 2000), ("DRAM0", "mJ", 0), ("DISP0", "mJ", 0), ("ANE0", "mJ", 0)], seconds: 1)
+        #expect(r?.cpu == nil && r?.dram == nil && r?.display == nil)
+        #expect(r?.ane == 0)
+        #expect(r?.gpu == 2)
+    }
 }
 
 @Suite struct RingBufferTests {

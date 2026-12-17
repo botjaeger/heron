@@ -60,9 +60,9 @@ extension StatusBarController {
                 click(panel, at: point)
             } else {
                 // SwiftUI builds its accessibility tree only for a real client, so fall back to
-                // the memory panel's "App memory" row: 145 pt below the panel's top, under the
-                // Used split bar (heron-snap's panel-memory render shows where).
-                let point = NSPoint(x: 100, y: panel.frame.height - 145)
+                // the memory panel's "App memory" row: 226 pt below the panel's top, under the
+                // hero and its split bar (heron-snap's panel-memory render shows where).
+                let point = NSPoint(x: 100, y: panel.frame.height - 226)
                 print("SMOKE step: click panel at \(Int(point.x)),\(Int(point.y)) (memory › App row)")
                 click(panel, at: point)
             }

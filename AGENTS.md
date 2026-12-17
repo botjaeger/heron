@@ -10,12 +10,12 @@ This file holds the rules for changing it.
 | Target | What lives there |
 |---|---|
 | `CSystem` | C for private APIs with no Swift headers: SMC, HID sensors, IOReport |
-| `HeronCore` | Samplers, `Snapshot` model, `MetricHistory` / `TieredHistory`, formatting, alerts. AI usage: `AIModels`, `AIProviders` (endpoints and mapping), `AIAuth` / `AISignInFlow` (sign-in), `AIStore` (Keychain, borrowed sign-ins), `AIUsageService` (refresh), `AIPriority` (pace, urgency ranking), `AIResetPlan` (the limit resets strip), `AIAlerts`, `AIUsageExport` (`Heron usage --json`). No UI |
-| `HeronUI` | Every view: overview (`PopoverView`, `OverviewCards`, `OverviewSections`, `PopoverParts`, `HistoryViews`, `Summaries` for `FanSummary` / `SensorSummary`), detail panels (`DetailPanels`, `PanelRows`), menu bar item (`MenuBarLabel`), Settings (`SettingsView`, `SettingsParts`, one file per pane: `SettingsMenuBar`, `SettingsOverview`, `SettingsAlerts`, `SettingsUpdates`), `AboutView`, AI usage (`AICard`, `AIPanel`, `AIResetsPage`, `SettingsAIUsage`, `SettingsMenuBarAI`, `SettingsOverviewAI`, `AISettings`, `ProviderMarks`), updates (`UpdateState`, the one state every update surface reads; `UpdateView`, the update window and the popover's strip; `ReleaseNotes`, the feed's notes), the mini window (`MiniWindow`), icons, `Theme`, `Warnings` |
-| `Heron` | The app: `AppDelegate` (wires the parts together; `main` answers `Heron usage --json` and `Heron changelog --notes` before any UI), `StatusBarController` (status item, popover, panel; its smoke hooks in `StatusBarController+Smoke`), `DetailPanelWindow`, `MiniWindowController` (the floating mini window), `WindowManager`, `BundleWatcher` (reload when the installed copy is replaced), `HotKey` (the AI panel shortcut), notifications and Sparkle (`Services`), `UpdateDriver` (Sparkle's steps, shown by Heron instead of Sparkle's windows) |
+| `HeronCore` | Samplers, `Snapshot` model, `MetricHistory` / `TieredHistory`, `HistoryArchive` (history.bin, kept across restarts), formatting, alerts. AI usage: `AIModels`, `AIProviders` (endpoints and mapping), `AIAuth` / `AISignInFlow` (sign-in), `AIStore` (Keychain, borrowed sign-ins), `AIUsageService` (refresh), `AIPriority` (pace, urgency ranking), `AIResetPlan` (the limit resets strip), `AIAlerts`, `AIUsageExport` (`Heron usage --json`). No UI |
+| `HeronUI` | Every view: overview (`PopoverView`, `OverviewCards`, `OverviewSections`, `PopoverParts`, `HistoryViews`, `Summaries` for `FanSummary` / `SensorSummary`), detail panels (`DetailPanels`, `PanelRows`), menu bar item (`MenuBarLabel`), the Heron window (`SettingsView`: its sidebar and pages; `OverviewPage`, the Overview page; `HeronPages`, one page per hardware section), Settings (`SettingsParts`, one file per pane: `SettingsMenuBar`, `SettingsOverview`, `SettingsAlerts`, `SettingsUpdates`), `AboutView`, AI usage (`AICard`, `AIPanel`, `AIResetsPage`, `AIUsageCards` (the AI usage page's Usage side), `SettingsAIUsage`, `SettingsMenuBarAI`, `SettingsOverviewAI`, `AISettings`, `ProviderMarks`), updates (`UpdateState`, the one state every update surface reads; `UpdateView`, the update window and the popover's strip; `ReleaseNotes`, the feed's notes), icons, `Theme`, `Warnings` |
+| `Heron` | The app: `AppDelegate` (wires the parts together; `main` answers `Heron usage --json` and `Heron changelog --notes` before any UI), `StatusBarController` (status item, popover, panel; its smoke hooks in `StatusBarController+Smoke`), `DetailPanelWindow`, `WindowManager`, `BundleWatcher` (reload when the installed copy is replaced), `HotKey` (the AI panel shortcut), notifications and Sparkle (`Services`), `UpdateDriver` (Sparkle's steps, shown by Heron instead of Sparkle's windows) |
 | `heron-probe` | Prints every reading once. Prove a new data source here before any UI uses it |
-| `heron-snap` | Renders every screen to PNG in light and dark |
-| `site/` | The website: one static `index.html` (a live sample of the menu bar item and the overview, drawn in HTML) and its share image, a real `heron-snap` render, in `site/img`; published to GitHub Pages by `.github/workflows/pages.yml` |
+| `heron-snap` | Renders every screen to PNG in light and dark (the Heron window's pages in `PageSnaps`; the website's frames in `SiteSnaps`) |
+| `site/` | The website: one static `index.html`; its overview, panels and AI card are real `heron-snap` renders in `site/img` (WebP frames that loop, from `scripts/site-images.sh`), the menu bar item above them is drawn in HTML with the same readings; published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ## Commands
 
@@ -47,6 +47,7 @@ packaging/make-app.sh && codesign --verify --deep --strict dist/Heron.app
 HERON_SMOKE_SECONDS=8 swift run Heron         # end to end; opens real windows (see below)
 packaging/install.sh                          # last: installs /Applications/Heron.app; the running one reloads itself
 packaging/make-dmg.sh                         # dist/Heron.dmg: Heron.app plus a link to Applications
+scripts/site-images.sh <snap folder>          # the website's renders and cards.json into site/img, from heron-snap's site-* files
 scripts/release.sh <version> [--dry-run]      # only when asked to release: builds, signs and publishes from this Mac
 ```
 
@@ -89,7 +90,7 @@ Heron within 2 s when the installed copy is replaced).
 - **Colours live in `Theme.Palette`.** Text reaches 4.5:1 on every surface in `textBackgrounds`;
   white glyphs on fixed fills 3:1. No hex anywhere else.
 - **Heron's own design language.** Screenshots of other apps show wanted behaviour, never the
-  look. Build from `Card`, `IconTile`, `BigRing`, `MetricHeader`, `KeyValueRow` and the palette.
+  look. Build from `Card`, `IconTile`, `BigRing`, `PanelHero`, `KeyValueRow` and the palette.
 - **Local time.** Every day, date and time shown is in the user's time zone; never a "(UTC)" label.
   When a provider only reports UTC days, find a local source (Codex: the CLI's session logs).
   Guard: `NoUTCLabelsTests`.
@@ -122,7 +123,10 @@ Heron within 2 s when the installed copy is replaced).
   the Commands above and `docs.md` › Checks, a new feature in `README.md` › Features (and on the
   website, `site/index.html`, when it changes what the page shows or claims).
 - The website only shows real `heron-snap` renders and true claims; never a render with the
-  maintainer's own processes or account names (`docs.md` › Website).
+  maintainer's own processes or account names (`docs.md` › Website). A change to a surface the site
+  shows re-renders it: `swift run heron-snap <folder> && scripts/site-images.sh <folder>`.
+- `docs/workstreams/` keeps the defect-class ledgers, tracked. One-off reports (sweeps, audits,
+  plans) go there too but stay untracked (`.gitignore`); never link code or docs to them.
 
 ## Safety
 

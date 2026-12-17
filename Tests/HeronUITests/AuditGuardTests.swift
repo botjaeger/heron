@@ -5,7 +5,7 @@ import Testing
 @testable import HeronCore
 @testable import HeronUI
 
-// Guards for the two decisions of the 2026-11-25 sweep (docs/workstreams/heron-audit-2026-11-25.md):
+// Guards for the two decisions of the 2026-11-25 sweep:
 // AUD-001 Privacy Mode covers every window, AUD-002 nothing shows a number before the readings.
 
 @MainActor
@@ -62,25 +62,23 @@ import Testing
     /// alone, no number).
     @Test func cardsDrawTheirTitleAloneBeforeTheReadings() {
         let settings = AppSettings(defaults: scratchDefaults("audit-cards"))
-        func card(_ part: OverviewPart, _ style: CardStyle, _ s: Snapshot) -> some View {
-            OverviewSection(snapshot: s, only: part, style: style).frame(width: 360).environment(Monitor()).environment(settings).environment(AppServices())
+        func card(_ part: OverviewPart, _ s: Snapshot) -> some View {
+            OverviewSection(snapshot: s, only: part).frame(width: 360).environment(Monitor()).environment(settings).environment(AppServices())
         }
         for part in OverviewPart.allCases where part != .ai {
-            for style in CardStyle.allCases {
-                var settled = waiting(busy: false)
-                settled.awaitingReadings = false
-                let idle = image(card(part, style, waiting(busy: false))), busy = image(card(part, style, waiting(busy: true)))
-                let shown = image(card(part, style, settled))
-                #expect(idle.height > 0)
-                #expect(idle.height == shown.height, "\(part) \(style): \(idle.height) before the readings, \(shown.height) after")
-                // Same pixels, give or take antialiasing: under a busy parallel run the battery
-                // tile's edge came out 1/255 apart in 8 bytes (2026-11-26); a drawn digit is ~100.
-                #expect(idle.bytes.count == busy.bytes.count, "\(part) \(style): sizes differ before the readings")
-                let off = idle.bytes.indices.filter { $0 < busy.bytes.count && abs(Int(idle.bytes[$0]) - Int(busy.bytes[$0])) > 8 }
-                let at = off.first.map { "row \($0 / max(1, idle.width * 4) / 2) pt, \(off.count) bytes" } ?? ""
-                #expect(off.isEmpty, "\(part) \(style) draws a reading before the readings (\(at))")
-                #expect(idle.bytes != shown.bytes, "\(part) \(style) still draws its readings once they arrive")
-            }
+            var settled = waiting(busy: false)
+            settled.awaitingReadings = false
+            let idle = image(card(part, waiting(busy: false))), busy = image(card(part, waiting(busy: true)))
+            let shown = image(card(part, settled))
+            #expect(idle.height > 0)
+            #expect(idle.height == shown.height, "\(part): \(idle.height) before the readings, \(shown.height) after")
+            // Same pixels, give or take antialiasing: under a busy parallel run the battery
+            // tile's edge came out 1/255 apart in 8 bytes (2026-11-26); a drawn digit is ~100.
+            #expect(idle.bytes.count == busy.bytes.count, "\(part): sizes differ before the readings")
+            let off = idle.bytes.indices.filter { $0 < busy.bytes.count && abs(Int(idle.bytes[$0]) - Int(busy.bytes[$0])) > 8 }
+            let at = off.first.map { "row \($0 / max(1, idle.width * 4) / 2) pt, \(off.count) bytes" } ?? ""
+            #expect(off.isEmpty, "\(part) draws a reading before the readings (\(at))")
+            #expect(idle.bytes != shown.bytes, "\(part) still draws its readings once they arrive")
         }
     }
 

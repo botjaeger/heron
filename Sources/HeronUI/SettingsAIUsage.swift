@@ -102,15 +102,22 @@ struct AIUsagePane: View {
     @Environment(AIUsageService.self) private var ai
     @Environment(\.settingsAIAccount) private var routedAccount
     @Environment(\.aiCLIPresence) private var cli
+    @Environment(\.settingsNavigate) private var navigate
     /// Made on first use (a reference, so the sheets never see it missing: an empty sheet locked the window).
     @State private var flows = FlowHolder()
     @State private var adding = false
     @State private var sheetAccount: AccountID?
     @State private var dragging: String?
+    @State private var over: String?
+    @State private var tab: Tab
+    /// The account whose Remove… asks first.
+    @State private var removing: AIAccount?
     /// The CLI whose sign-in the add sheet is borrowing (its "Try again" borrows again).
     @State private var borrowing: AIProvider?
 
     struct AccountID: Identifiable, Hashable { var id: String }
+
+    init(tab: Tab = .usage) { _tab = State(initialValue: tab) }
 
     /// Holds the sign-in flow, created the first time anything needs it. A class in `@State`, so
     /// creating it inside `body` or a sheet changes no state and never re-renders.
@@ -128,31 +135,32 @@ struct AIUsagePane: View {
     private var flow: AISignInFlow { flows.flow(ai, services) }
 
     var body: some View {
-        @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 0) {
-            PaneHeader(pane: .aiUsage)
-            accounts
-            SettingsGroup("Usage display") {
-                SettingsRow(title: "Show usage as", subtitle: "Click any amount to flip it", first: true) {
-                    CompactSegments(title: "Show usage as", selection: $settings.aiUsage.display, options: [(.left, "48% left"), (.used, "52% used")])
-                }
-                SettingsRow(title: "Reset times", subtitle: "Click any reset to flip it") {
-                    CompactSegments(
-                        title: "Reset times", selection: $settings.aiUsage.resetFormat,
-                        options: [(.countdown, "Resets 3h 25m"), (.clock, "Resets Wed 4:00 PM")])
-                }
-                SettingsRow(title: "Pace marks", subtitle: "Where an even pace would be by now") {
-                    SettingsSwitch(title: "Pace marks", isOn: $settings.aiUsage.paceMarks)
-                }
-                SettingsRow(title: "Providers as", subtitle: "Here, the card and the panel") {
-                    CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")])
+        VStack(alignment: .leading, spacing: 22) {
+            PageHeading(label: "Accounts", title: "AI usage") {
+                HStack(spacing: 10) {
+                    CompactSegments(title: "Usage or settings", selection: $tab, options: [(Tab.usage, "Usage"), (.settings, "Settings")], size: 13)
+                    Button("Add account…") {
+                        flow.cancel(); borrowing = nil; adding = true
+                    }
                 }
             }
-            thresholds
-            alerts
-            tools
+            switch tab {
+            case .usage: AIUsageCards(remove: { id in removing = ai.accounts.first { $0.id == id } })
+            case .settings: settingsTab
+            }
+        }
+        .sheet(item: $removing) { account in
+            PaperConfirm(
+                title: "Remove \(account.provider.name)?", message: "\(account.label): \(account.removeNote)", action: "Remove Account",
+                confirm: {
+                    settings.aiUsage = settings.aiUsage.forgetting(account: account.id)
+                    ai.remove(account.id)
+                    removing = nil
+                }, cancel: { removing = nil })
         }
         .onAppear {
+            // A route with an account (a panel's Fix, Add account…, Settings) opens the Settings side.
+            if routedAccount != nil { tab = .settings }
             if routedAccount == SettingsRoute.addAccount { flow.cancel(); borrowing = nil; adding = true }
             if let id = routedAccount, ai.accounts.contains(where: { $0.id == id }) { sheetAccount = AccountID(id: id) }
         }
@@ -170,6 +178,43 @@ struct AIUsagePane: View {
         )
     }
 
+    /// The page's Usage | Settings choice; an account routed here (a panel's Fix) opens Settings.
+    enum Tab: Hashable { case usage, settings }
+
+    /// Settings: the accounts in order and the shortcut on the left; how usage shows, the
+    /// thresholds and the alerts on the right.
+    private var settingsTab: some View {
+        @Bindable var settings = settings
+        return HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 0) {
+                accounts
+                tools
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+            VStack(alignment: .leading, spacing: 0) {
+                SettingsGroup("Display", top: 0) {
+                    SettingsRow(title: "Show usage as", subtitle: "Click any amount to flip it", first: true) {
+                        CompactSegments(title: "Show usage as", selection: $settings.aiUsage.display, options: [(.left, "48% left"), (.used, "52% used")])
+                    }
+                    SettingsRow(title: "Reset times", subtitle: "Click any reset to flip it", stacked: true) {
+                        CompactSegments(
+                            title: "Reset times", selection: $settings.aiUsage.resetFormat,
+                            options: [(.countdown, "Resets 3h 25m"), (.clock, "Resets Wed 4:00 PM")])
+                    }
+                    SettingsRow(title: "Pace marks", subtitle: "Where an even pace would be by now") {
+                        SettingsSwitch(title: "Pace marks", isOn: $settings.aiUsage.paceMarks)
+                    }
+                    SettingsRow(title: "Providers as", subtitle: "Here, the card and the panel") {
+                        CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")])
+                    }
+                }
+                thresholds
+                alerts
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+
     // MARK: Accounts
 
     /// The borrow buttons to offer: only for a CLI signed in on this Mac, and not once its sign-in is added.
@@ -180,74 +225,103 @@ struct AIUsagePane: View {
         return out
     }
 
+    /// "Accounts · in order": every surface lists the accounts in this order (the overview card,
+    /// the menu bar, the panel); drag a row to move it.
     private var accounts: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SettingsCaption("Accounts")
-            SettingsCard {
-                if ai.accounts.isEmpty {
-                    Text("No accounts yet. Add one to see your plan’s limits here, in the menu bar and in the popover.")
-                        .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                }
-                ForEach(Array(ai.accounts.enumerated()), id: \.element.id) { index, account in
-                    accountRow(account, first: index == 0)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                SettingsCaption("Accounts · in order")
+                Spacer(minLength: 8)
+                if ai.accounts.count > 1 { Text("Drag to reorder").font(.system(size: 12)).foregroundStyle(Theme.muted) }
+            }
+            .padding(.bottom, 4)
+            if ai.accounts.isEmpty {
+                Text("No accounts. Add one to see its limits.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 14)
+            }
+            ForEach(Array(ai.accounts.enumerated()), id: \.element.id) { index, account in
+                accountRow(account, last: index == ai.accounts.count - 1)
+            }
+            let borrowable = Self.borrowable(cli, accounts: ai.accounts)
+            if !borrowable.isEmpty {
                 HStack(spacing: 8) {
-                    Button("Add account…") {
-                        flow.cancel(); borrowing = nil; adding = true
-                    }
-                    ForEach(Self.borrowable(cli, accounts: ai.accounts), id: \.self) { provider in
+                    ForEach(borrowable, id: \.self) { provider in
                         Button(provider == .claude ? "Use Claude Code’s sign-in" : "Use Codex’s sign-in") {
                             borrowing = provider; flow.borrow(provider); adding = true
                         }
                     }
-                    Spacer(minLength: 8)
-                    if ai.accounts.count > 1 { Text("Drag to reorder").font(.system(size: 11)).foregroundStyle(Theme.muted) }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
+                .padding(.top, 10)
             }
         }
-        .padding(.top, 16)
+        .padding(.horizontal, 22).padding(.vertical, 14)
+        .paperSheet(Theme.sheet)
+        .dragReorderList(dragging: $dragging, over: $over)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Accounts")
     }
 
-    private func accountRow(_ account: AIAccount, first: Bool) -> some View {
+    /// The new place of `from` when dropped on `to`'s row, as `AIUsageService.move` takes it.
+    static func moveTarget(_ ids: [String], from: String, onto to: String) -> (from: IndexSet, to: Int)? {
+        guard let i = ids.firstIndex(of: from), let j = ids.firstIndex(of: to), i != j else { return nil }
+        return (IndexSet(integer: i), j > i ? j + 1 : j)
+    }
+
+    /// Lines an account's name may take: two for words, one for a single long word.
+    static func labelLines(_ label: String) -> Int { label.contains(" ") ? 2 : 1 }
+
+    private func accountRow(_ account: AIAccount, last: Bool) -> some View {
         let status = Self.status(ai.readings[account.id], refreshing: ai.refreshing.contains(account.id))
-        return Button {
-            sheetAccount = AccountID(id: account.id)
-        } label: {
-            HStack(spacing: 10) {
-                HeronIconView(.grip, size: 12, weight: 2.4).foregroundStyle(Theme.muted)
-                AIAccountMark(account: account, initials: ai.initials(account), size: 18, asName: settings.aiUsage.providersAs == .name)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(account.label).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(Self.subtitle(account, plan: ai.readings[account.id]?.plan)).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+        return HStack(spacing: 12) {
+            GripDots()
+            Button {
+                sheetAccount = AccountID(id: account.id)
+            } label: {
+                HStack(spacing: 12) {
+                    AIAccountMark(account: account, initials: ai.initials(account), size: 18, asName: settings.aiUsage.providersAs == .name)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .padding(.horizontal, settings.aiUsage.providersAs == .name ? 6 : 0)
+                        .background(PaperWell(radius: 6))
+                    VStack(alignment: .leading, spacing: 1) {
+                        // A name of words wraps; one long word (an email) is shortened in the middle,
+                        // never broken across lines.
+                        Text(account.label).font(.system(size: 14, weight: .semibold))
+                            .lineLimit(Self.labelLines(account.label)).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                        // The whole of how it signs in: "(borrowed, read-only)" is never cut.
+                        Text(Self.subtitle(account, plan: ai.readings[account.id]?.plan)).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if status.problem || ai.readings[account.id] == nil {
+                            Text(status.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(status.problem ? Theme.warning : Theme.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
                 }
-                Spacer(minLength: 8)
-                Text(status.text)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(status.problem ? Theme.warning : Theme.muted)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 5))
-                HeronIconView(.chevronRight, size: 12, weight: 2).foregroundStyle(Theme.muted)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 50)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(account.provider.name), \(account.label), \(status.text)")
+            // Text actions, as on the Usage side's cards: the name keeps the room.
+            VStack(alignment: .trailing, spacing: 4) {
+                Button("Manage…") { sheetAccount = AccountID(id: account.id) }
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navyText)
+                Button {
+                    removing = account
+                } label: {
+                    Text("Remove…").font(.system(size: 12)).foregroundStyle(Theme.warning)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(account.label)")
+            }
+            .fixedSize()
         }
-        .buttonStyle(.plain)
-        .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.settingsLine).frame(height: 1) } }
-        .opacity(dragging == account.id ? 0.5 : 1)
-        .help("Click to manage; drag to reorder")
-        .onDrag {
-            dragging = account.id
-            return NSItemProvider(object: account.id as NSString)
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { if !last { DashedRule() } }
+        .help("Drag to reorder")
+        .dragReorder(account.id, payload: account.id, dragging: $dragging, over: $over) { from, to in
+            if let m = Self.moveTarget(ai.accounts.map(\.id), from: from, onto: to) { ai.move(from: m.from, to: m.to) }
         }
-        .onDrop(of: [.text], delegate: AccountDropDelegate(target: account.id, dragging: $dragging, ai: ai))
-        .accessibilityLabel("\(account.provider.name), \(account.label), \(status.text)")
     }
 
     /// "Browser sign-in · Max", "Claude Code’s sign-in (borrowed, read-only) · Pro".
@@ -296,7 +370,7 @@ struct AIUsagePane: View {
 
     private func stepper(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping @MainActor (Int) -> Void) -> some View {
         HStack(spacing: 6) {
-            Text("\(value)% left").font(.system(size: 13, weight: .medium)).monospacedDigit()
+            Text("\(value)% left").font(.system(size: 13, weight: .medium)).monospacedDigit().fixedSize()
             Stepper(title, value: Binding(get: { value }, set: { v in MainActor.assumeIsolated { set(v) } }), in: range, step: 5).labelsHidden()
         }
         .accessibilityElement(children: .combine)
@@ -306,55 +380,23 @@ struct AIUsagePane: View {
 
     // MARK: Alerts
 
+    /// "On: warning, critical." The switches are on the Alerts page.
+    static func alertSummary(_ notify: Set<AIUsageSettings.Alert>) -> String {
+        let names: [(AIUsageSettings.Alert, String)] = [(.warning, "warning"), (.critical, "critical"), (.burningFast, "burning fast"), (.useItOrLoseIt, "use it or lose it")]
+        let on = names.filter { notify.contains($0.0) }.map(\.1)
+        return on.isEmpty ? "All AI limit alerts are off." : "On: \(on.joined(separator: ", "))."
+    }
+
     private var alerts: some View {
-        let t = settings.aiUsage.thresholds
-        let rows: [(AIUsageSettings.Alert, String, String)] = [
-            (.warning, "Warning", "\(t.warning)% left or less"),
-            (.critical, "Critical", "\(t.critical)% left or less"),
-            (.burningFast, "Burning fast", "Would run out before it resets at this pace"),
-            (.useItOrLoseIt, "Use it or lose it", "Resets within 24 h with over half left"),
-        ]
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 0) {
-                SettingsCaption("Alerts")
-                Spacer()
-                SettingsCaption("Notify").fixedSize().frame(width: 64)
-            }
-            .padding(.trailing, 14)
-            SettingsCard {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    SettingsRow(title: row.1, subtitle: row.2, first: index == 0) {
-                        SettingsSwitch(
-                            title: "Notify for \(row.1)",
-                            isOn: Binding(
-                                get: { settings.aiUsage.notify.contains(row.0) },
-                                set: { on in
-                                    if on {
-                                        settings.aiUsage.notify.insert(row.0)
-                                        if services.notificationPermission == .notAsked { services.requestNotifications() }
-                                    } else {
-                                        settings.aiUsage.notify.remove(row.0)
-                                    }
-                                })
-                        )
-                        .frame(width: 64)
-                    }
-                }
-                if !settings.aiUsage.notify.isEmpty, !services.notificationPermission.delivers {
-                    SettingsRow(title: services.notificationPermission.title, subtitle: services.notificationPermission.hint) {
-                        if let title = services.notificationPermission.actionTitle {
-                            Button(title) {
-                                if services.notificationPermission.action == .ask { services.requestNotifications() } else { services.openURL(AppServices.notificationSettings) }
-                            }
-                        }
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsCaption("Alerts")
+            Text(Self.alertSummary(settings.aiUsage.notify)).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
+            Button("Open Alerts") { navigate?(.alerts) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 22).padding(.vertical, 16)
+        .paperSheet(Theme.sheet)
         .padding(.top, 18)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Alerts")
-        .onAppear { services.refreshNotificationPermission() }
     }
 
     // MARK: Privacy and tools
@@ -379,7 +421,7 @@ struct AIUsagePane: View {
             }
             SettingsRow(title: "Command line", subtitle: "Prints the last readings as JSON; never signs in or refreshes", stacked: true) {
                 HStack(spacing: 8) {
-                    Text(command).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(2)
+                    Text(command).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 6))
@@ -393,20 +435,11 @@ struct AIUsagePane: View {
     }
 }
 
-/// Drag one account onto another to move it there (`AIUsageService.move`).
-private struct AccountDropDelegate: DropDelegate {
-    var target: String
-    @Binding var dragging: String?
-    var ai: AIUsageService
-
-    func dropEntered(info: DropInfo) {
-        guard let from = dragging, from != target,
-            let i = ai.accounts.firstIndex(where: { $0.id == from }), let j = ai.accounts.firstIndex(where: { $0.id == target })
-        else { return }
-        withAnimation(.easeOut(duration: 0.15)) { ai.move(from: IndexSet(integer: i), to: j > i ? j + 1 : j) }
+extension AIAccount {
+    /// What removing the account does: a borrowed sign-in stays with its CLI.
+    public var removeNote: String {
+        signIn == .borrowed ? "Heron stops reading it. The CLI stays signed in." : "Heron forgets this sign-in and its settings."
     }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-    func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
 }
 
 /// A provider's mark (or name) with the account's initials when its provider has several.
@@ -496,6 +529,8 @@ public struct AIAccountSheet: View {
     @State private var name = ""
     @State private var confirmRemove = false
     @State private var signingIn = false
+    @State private var dragging: String?
+    @State private var over: String?
 
     public init(accountID: String, flow: AISignInFlow, close: @escaping () -> Void) {
         self.accountID = accountID; self.flow = flow; self.close = close
@@ -552,7 +587,7 @@ public struct AIAccountSheet: View {
         }
         ForEach(Array(metrics.enumerated()), id: \.element.id) { index, metric in
             HStack(spacing: 10) {
-                Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                GripDots()
                 Text(metric.title).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
                 let pinned = account.pinned.contains(metric.key)
                 // Only a limit with a bar can be pinned (counts, tokens and uncapped money never rank).
@@ -576,16 +611,11 @@ public struct AIAccountSheet: View {
                         set: { _ in ai.toggleHidden(account.id, metric.key) }))
             }
             .padding(.vertical, 5)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
-            .contentShape(Rectangle())
+            .overlay(alignment: .top) { DashedRule() }
             // Drag a limit onto another to put it there; every surface follows (`AIUsageService.moveMetric`).
-            .onDrag { NSItemProvider(object: metric.key as NSString) }
-            .onDrop(of: [.text], isTargeted: nil) { providers in
-                _ = providers.first?.loadObject(ofClass: NSString.self) { key, _ in
-                    guard let key = key as? String, key != metric.key else { return }
-                    Task { @MainActor in ai.moveMetric(account.id, key, before: metric.key) }
-                }
-                return true
+            .dragReorder(metric.key, payload: metric.key, dragging: $dragging, over: $over) { from, to in
+                let keys = metrics.map(\.key)
+                ai.moveMetric(account.id, from, before: Self.before(keys, moving: from, onto: to))
             }
             .accessibilityAction(named: "Move up") {
                 if index > 0 { ai.moveMetric(account.id, metric.key, before: metrics[index - 1].key) }
@@ -612,15 +642,23 @@ public struct AIAccountSheet: View {
                 rename(account); close()
             }.keyboardShortcut(.defaultAction)
         }.padding(.top, 14)
-            .confirmationDialog("Remove \(account.label)?", isPresented: $confirmRemove) {
-                Button("Remove Account", role: .destructive) {
-                    settings.aiUsage = settings.aiUsage.forgetting(account: account.id)
-                    ai.remove(account.id); close()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(account.signIn == .borrowed ? "Heron stops reading it. The CLI stays signed in." : "Heron forgets this sign-in and its settings.")
+            .sheet(isPresented: $confirmRemove) {
+                PaperConfirm(
+                    title: "Remove \(account.provider.name)?", message: "\(account.label): \(account.removeNote)", action: "Remove Account",
+                    confirm: {
+                        confirmRemove = false
+                        settings.aiUsage = settings.aiUsage.forgetting(account: account.id)
+                        ai.remove(account.id); close()
+                    }, cancel: { confirmRemove = false })
             }
+    }
+
+    /// The key `moving` goes before when dropped on `target`'s row: it takes `target`'s place, so
+    /// dragged down it lands after it (nil: at the end).
+    static func before(_ keys: [String], moving: String, onto target: String) -> String? {
+        let moved = OverviewArrange.move(keys, moving, onto: target)
+        guard let i = moved.firstIndex(of: moving) else { return target }
+        return i + 1 < moved.count ? moved[i + 1] : nil
     }
 
     /// The same login lands on this account again (`AIUsageService.add` matches its identity), so

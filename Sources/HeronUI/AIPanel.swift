@@ -90,11 +90,6 @@ enum AIText {
         return f.string(from: date)
     }
 
-    /// An account's label as a copied picture shows it: e-mail addresses left out in Privacy Mode.
-    static func label(_ label: String, hidesEmails: Bool) -> String? {
-        hidesEmails && label.contains("@") ? nil : label
-    }
-
     static func outcome(_ o: AIUsageService.ClaimOutcome) -> String {
         switch o {
         case .done: return "Done: the limit is refilled."
@@ -407,7 +402,7 @@ struct AIPanelView: View {
             Spacer(minLength: 6)
             Button("Accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
         }
-        .buttonStyle(FooterButtonStyle())
+        .buttonStyle(PaperButtonStyle())
         .padding(.top, 2)
     }
 
@@ -432,25 +427,6 @@ struct AIPanelContent: View {
     }
 }
 
-/// The header, then the account cards: what "Copy picture" puts on the pasteboard.
-struct AIPanelPicture: View {
-    @Environment(AIUsageService.self) private var ai: AIUsageService?
-    var body: some View {
-        // Spaced and inset as the panel draws its header (`PopoverView`) and cards (`AIPanelView`).
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                IconTile(part: .ai, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("AI usage").font(.system(size: 15, weight: .bold))
-                    Text(AIText.accountsLine(ai?.accounts ?? [])).font(.system(size: 11)).foregroundStyle(Theme.muted)
-                }
-            }
-            .padding(.horizontal, 2).padding(.bottom, 2)
-            VStack(alignment: .leading, spacing: 8) { AIPanelContent() }
-        }
-    }
-}
-
 /// The panel with no account: what to do about it.
 struct AINoAccounts: View {
     @Environment(AppServices.self) private var services
@@ -460,7 +436,7 @@ struct AINoAccounts: View {
             Text("Add a Claude, ChatGPT or OpenCode account to see its plan limits here.")
                 .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button("Add account…") { services.openSettings(AIPanelActions.addRoute) }
-                .buttonStyle(.borderedProminent).controlSize(.small)
+                .buttonStyle(PaperButtonStyle(primary: true)).controlSize(.small)
         }
     }
 }
@@ -474,7 +450,6 @@ struct AIGroupCard: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppServices.self) private var services
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.aiHidesEmails) private var hidesEmails
     @State private var renaming: String?
 
     var body: some View {
@@ -530,8 +505,8 @@ struct AIGroupCard: View {
             .contextMenu { providerMenu }
             if renaming == first.id {
                 RenameField(account: first) { renaming = nil }
-            } else if let label = AIText.label(first.label, hidesEmails: hidesEmails) {
-                Text(label).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
+            } else {
+                Text(first.label).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
                     .contentShape(Rectangle())
                     .contextMenu { accountMenu(first) }
             }
@@ -564,7 +539,6 @@ struct AIGroupCard: View {
         let accounts = group.accounts
         Button("Refresh") { for a in accounts { Task { await ai?.refresh(a, force: true) } } }
         Button("Manage accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
-        if settings.copyPicture { Button("Copy picture") { copy() } }
         Divider()
         Button("Status page") { services.openURL(group.provider.statusURL) }
         Button("Usage dashboard") { services.openURL(group.provider.dashboardURL) }
@@ -577,13 +551,8 @@ struct AIGroupCard: View {
         }
         Button("Refresh") { Task { await ai?.refresh(account, force: true) } }
         Button("Rename") { renaming = account.id }
-        if settings.copyPicture { Button("Copy picture") { copy() } }
     }
 
-    private func copy() {
-        guard let ai else { return }
-        AIPicture.copy(AIGroupCard(group: group), settings: settings, ai: ai, services: services, scheme: scheme)
-    }
 }
 
 /// The account's name, edited where it is shown; Return keeps it, Esc leaves it.
@@ -641,29 +610,5 @@ struct AIResetsRow: View {
         } else {
             row
         }
-    }
-}
-
-// MARK: - Copy picture
-
-private struct AIHidesEmailsKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    /// A copied picture in Privacy Mode: account labels that are e-mail addresses are left out.
-    var aiHidesEmails: Bool {
-        get { self[AIHidesEmailsKey.self] }
-        set { self[AIHidesEmailsKey.self] = newValue }
-    }
-}
-
-enum AIPicture {
-    /// Draws `view` at the panel's width, in the current appearance, and puts it on the pasteboard.
-    @MainActor static func copy<V: View>(_ view: V, settings: AppSettings, ai: AIUsageService, services: AppServices, scheme: ColorScheme) {
-        let content =
-            view
-            .padding(14)
-            .frame(width: PopoverView.width)
-            .environment(settings).environment(ai).environment(services)
-            .environment(\.aiHidesEmails, settings.aiUsage.privacyMode)
-        PanelPicture.copy(content, scheme: scheme)
     }
 }

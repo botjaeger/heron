@@ -51,12 +51,11 @@ public enum AppMenu {
 @MainActor
 public enum StatusMenu {
     public enum Entry: CaseIterable, Sendable {
-        case settings, miniWindow, activityMonitor, checkForUpdates, whatsNew, about, quit
+        case settings, activityMonitor, checkForUpdates, whatsNew, about, quit
 
         public var title: String {
             switch self {
             case .settings: return "Settings…"
-            case .miniWindow: return "Show Mini Window"
             case .activityMonitor: return "Open Activity Monitor"
             case .checkForUpdates: return "Check for Updates…"
             case .whatsNew: return "What’s New"
@@ -76,20 +75,18 @@ public enum StatusMenu {
     }
 
     /// The entries in order; nil is a separator.
-    public static let layout: [Entry?] = [.settings, .miniWindow, .activityMonitor, nil, .checkForUpdates, .whatsNew, .about, nil, .quit]
+    public static let layout: [Entry?] = [.settings, .activityMonitor, nil, .checkForUpdates, .whatsNew, .about, nil, .quit]
 
     /// The menu, each entry sending its `action` to `target`. An entry whose action is nil is greyed
     /// out (Check for Updates… in a build without updates). While an update waits, Check for
     /// Updates… reads "Update to Heron 1.1.0…" with the icon's blue dot (`UpdateState.menuTitle`).
-    /// With the mini window open, its entry reads "Hide Mini Window".
-    public static func make(target: AnyObject, update: UpdateState = .idle, miniWindowShown: Bool = false, action: (Entry) -> Selector?) -> NSMenu {
+    public static func make(target: AnyObject, update: UpdateState = .idle, action: (Entry) -> Selector?) -> NSMenu {
         let menu = NSMenu()
         for entry in layout {
             guard let entry else { menu.addItem(.separator()); continue }
             let title =
                 switch entry {
                 case .checkForUpdates: update.menuTitle
-                case .miniWindow where miniWindowShown: "Hide Mini Window"
                 default: entry.title
                 }
             let item = NSMenuItem(title: title, action: action(entry), keyEquivalent: entry.key)

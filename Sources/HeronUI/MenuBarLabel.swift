@@ -165,12 +165,14 @@ public struct MenuBarSegment: View {
         var spokenValue: String
         var drawn: [Double]
         var ai: [String]
+        var labelsAbove: Bool
     }
 
     var renderKey: RenderKey {
         RenderKey(
             kind: kind, variant: variant, showsLabel: settings.showsLabel(kind), isWarning: isWarning, isColoured: isColoured,
-            metricColours: settings.colourMode == .metric, labelWord: labelWord, spokenValue: spokenValue, drawn: drawnNumbers, ai: aiLook)
+            metricColours: settings.colourMode == .metric, labelWord: labelWord, spokenValue: spokenValue, drawn: drawnNumbers, ai: aiLook,
+            labelsAbove: labelsAbove)
     }
 
     /// The numbers a bar, gauge, graph or battery glyph draws, unrounded; empty for text-only looks.
@@ -260,12 +262,12 @@ public struct MenuBarSegment: View {
     /// Space between a value and its tag or glyph.
     static let gap: CGFloat = 5
 
-    private func number(_ text: String, ink: Color, widest: String) -> some View {
+    private func number(_ text: String, ink: Color, widest: String, size: CGFloat = 12) -> some View {
         ZStack(alignment: .leading) {
             Text(widest).hidden()
             Text(text)
         }
-        .font(.system(size: 12, weight: .bold, design: .monospaced))
+        .font(.system(size: size, weight: .bold, design: .monospaced))
         .foregroundStyle(ink)
     }
 
@@ -283,15 +285,34 @@ public struct MenuBarSegment: View {
         Text("▲").font(.system(size: 7, weight: .bold)).foregroundStyle(ink).fixedSize()
     }
 
+    /// Settings › Menu bar › Labels: Above stacks the tag, small, over its value.
+    var labelsAbove: Bool { settings.menuLabelPlacement == .above }
+
+    /// A tag stacked over its value (Labels: Above): smaller type, the value's box still as wide
+    /// as its widest form, so the item keeps its width.
+    static let stackedTagSize: CGFloat = 7.5
+    static let stackedValueSize: CGFloat = 10.5
+
     /// The value after its tag; with the item's label off (Settings › Menu Bar), the value alone.
     /// `marked`: the hottest sensor's ▲ before the value, with or without the tag.
     @ViewBuilder
     private func tagged(_ label: String, _ text: String, ink: Color, widest: String, marked: Bool = false) -> some View {
-        HStack(spacing: Self.gap) {
-            if settings.showsLabel(kind), !label.isEmpty { tag(label, ink: ink) }
-            HStack(spacing: 2) {
-                if marked { marker(ink: ink) }
-                number(text, ink: ink, widest: widest)
+        let labelled = settings.showsLabel(kind) && !label.isEmpty
+        if labelled && labelsAbove {
+            VStack(alignment: .leading, spacing: -2.5) {
+                Text(label).font(.system(size: Self.stackedTagSize, weight: .bold)).tracking(0.5).foregroundStyle(ink.opacity(0.7)).fixedSize()
+                HStack(spacing: 2) {
+                    if marked { marker(ink: ink) }
+                    number(text, ink: ink, widest: widest, size: Self.stackedValueSize)
+                }
+            }
+        } else {
+            HStack(spacing: Self.gap) {
+                if labelled { tag(label, ink: ink) }
+                HStack(spacing: 2) {
+                    if marked { marker(ink: ink) }
+                    number(text, ink: ink, widest: widest)
+                }
             }
         }
     }
@@ -476,7 +497,7 @@ public struct MenuBarSegment: View {
                 number(battery.map { Format.percent($0.percent) } ?? "–", ink: ink, widest: Widest.percent)
             }
         case (.ai, _):
-            if let item = aiItem { AIMenuBarView(item: item, ink: ink, dark: dark, metric: settings.colourMode == .metric) }
+            if let item = aiItem { AIMenuBarView(item: item, ink: ink, dark: dark, metric: settings.colourMode == .metric, labelsAbove: labelsAbove) }
         }
     }
 
@@ -608,6 +629,8 @@ struct AIMenuBarView: View {
     /// Colour set to Metric: a provider with its own colour (Claude) draws its mark, tag and value
     /// in it; a running-out tone still wins, like the other metrics' warning red.
     var metric = false
+    /// Settings › Menu bar › Labels: the limit's name ("WEEKLY") stacked over its value, or beside it.
+    var labelsAbove = false
 
     /// Space between two limits.
     static let spacing: CGFloat = 8
@@ -638,19 +661,29 @@ struct AIMenuBarView: View {
         let valueInk = toneInk(e.tone, e.line.account.provider)
         let named = item.options.showLimitName
         let widest = AIMenuBarItem.widest
+        let stacked = named && labelsAbove
+        let value = ZStack(alignment: .leading) {
+            Text(widest).hidden()
+            Text(AIMenuBarItem.menuText(e.line, item.options.display))
+        }
+        .font(.system(size: stacked ? MenuBarSegment.stackedValueSize : 12, weight: .bold, design: .monospaced))
+        .foregroundStyle(valueInk)
         return HStack(spacing: MenuBarSegment.gap - 1) {
             provider(e)
-            VStack(alignment: .leading, spacing: -2) {
-                if named {
-                    Text(e.line.metric.title.uppercased()).font(.system(size: 7, weight: .bold)).tracking(0.2)
+            if stacked {
+                VStack(alignment: .leading, spacing: -2) {
+                    Text(e.line.metric.title.uppercased()).font(.system(size: MenuBarSegment.stackedTagSize, weight: .bold)).tracking(0.3)
                         .foregroundStyle(valueInk.opacity(0.75)).fixedSize()
+                    value
                 }
-                ZStack(alignment: .leading) {
-                    Text(widest).hidden()
-                    Text(AIMenuBarItem.menuText(e.line, item.options.display))
+            } else {
+                HStack(spacing: MenuBarSegment.gap) {
+                    if named {
+                        Text(e.line.metric.title.uppercased()).font(Font(MenuBarSegment.tagFont)).tracking(MenuBarSegment.tagTracking)
+                            .foregroundStyle(valueInk.opacity(0.7)).fixedSize()
+                    }
+                    value
                 }
-                .font(.system(size: named ? 10.5 : 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(valueInk)
             }
         }
     }
@@ -787,11 +820,30 @@ struct TemplateBattery: View {
     }
 }
 
+extension MenuBarLabel {
+    /// Reads every setting the item is drawn from, so a SwiftUI view that shows the item as an
+    /// image (the Settings previews) redraws the moment one changes. The image itself is drawn by
+    /// `ImageRenderer`, outside the view's observation: without this the preview waited for the
+    /// next reading (up to a minute). Guard: `MenuBarPreviewTests.everySettingTheItemReadsIsObserved`.
+    @discardableResult @MainActor static func observe(_ settings: AppSettings) -> AppSettings {
+        _ = settings.menuItems
+        _ = settings.colourMode
+        _ = settings.spacing
+        _ = settings.warnRed
+        _ = settings.temperatureUnit
+        _ = settings.showIcon
+        _ = settings.networkInBits
+        _ = settings.menuLabelPlacement
+        _ = settings.aiUsage
+        return settings
+    }
+}
+
 /// Renders a `MenuBarLabel` to an NSImage for the status item (`StatusBarController`).
 @MainActor
 public enum MenuBarRenderer {
     /// Any view as an image `scale` pixels per point, sized in points; nil when nothing renders.
-    /// The one ImageRenderer-to-NSImage conversion (the menu bar, its Settings previews, a copied AI picture).
+    /// The one ImageRenderer-to-NSImage conversion (the menu bar and its Settings previews).
     static func image<V: View>(_ view: V, scale: CGFloat) -> NSImage? {
         guard let cg = bitmap(view, scale: scale) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale))

@@ -2,8 +2,8 @@ import Foundation
 import IOKit
 import IOKit.ps
 
-/// Battery state. Charge and time come from the public IOPowerSources API; health,
-/// cycles, temperature and power draw come from the AppleSmartBattery registry entry.
+/// Battery state. Charge, time and the power adapter come from the public IOPowerSources API;
+/// health, cycles, temperature and power draw come from the AppleSmartBattery registry entry.
 public final class BatterySampler {
     private var chargeLimit = ChargeLimitFile()
 
@@ -31,6 +31,7 @@ public final class BatterySampler {
             reading.condition = desc["BatteryHealth"] as? String
         }
         guard reading.present else { return reading }
+        reading.adapter = PowerAdapter.parse(IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])
 
         switch chargeLimit.read() {
         case .unknown: break

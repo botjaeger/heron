@@ -279,8 +279,6 @@ import Testing
         #expect(AIText.accountsLine([]).isEmpty)
         #expect(AIPanelView.footerText(next: now.addingTimeInterval(4 * 60), refreshing: false, now: now) == "Next update in 4m · ⌘R")
         #expect(AIPanelView.footerText(next: nil, refreshing: true, now: now) == "Updating… · ⌘R")
-        #expect(AIText.label("x@y.com", hidesEmails: true) == nil && AIText.label("x@y.com", hidesEmails: false) == "x@y.com")
-        #expect(AIText.label("Work", hidesEmails: true) == "Work")
         let stale = AIReading(fetchedAt: now.addingTimeInterval(-12 * 60))
         #expect(AIGroupCard.status([stale], refreshing: false, now: now)?.text == "◷ 12 min old")
         #expect(AIGroupCard.status([AIReading(fetchedAt: now, problem: .offline)], refreshing: false, now: now)?.text == "⚠︎ failed")

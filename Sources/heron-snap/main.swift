@@ -76,19 +76,6 @@ func render<V: View>(_ view: V, _ name: String, width: CGFloat? = nil, height: C
     }
 }
 
-/// What a panel's "Copy picture" puts on the pasteboard, in dark and light.
-@MainActor
-func renderPicture(_ kind: PopoverKind, settings: AppSettings, ai: AIUsageService, _ name: String) {
-    for dark in [true, false] {
-        guard let image = PopoverView.pictureImage(kind, monitor: monitor, settings: settings, services: services, ai: ai, dark: dark),
-            let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-        else { continue }
-        let url = output.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
-        try? png.write(to: url)
-        print("wrote", url.path, Int(image.size.width), "x", Int(image.size.height))
-    }
-}
-
 /// One menu bar item as the status bar shows it, in the light or dark mode it is rendered in.
 struct MenuBarRow: View {
     var settings: AppSettings
@@ -111,12 +98,6 @@ var menuBarSuites: [String] = []
 
 MainActor.assumeIsolated {
     for kind in PopoverKind.allCases { render(PopoverView(kind: kind), "popover-\(kind.rawValue)") }
-    // The overview in every card style: second style of each card, then third and fourth where there is one.
-    for (index, name) in [(1, "alt"), (2, "alt2"), (3, "alt3")] {
-        for card in OverviewCard.allCases { settings.setCardStyle(card, card.styles[min(index, card.styles.count - 1)]) }
-        render(PopoverView(kind: .overview), "popover-overview-\(name)")
-    }
-    settings.cardStyles = [:]
     // A custom order with a hidden section (Settings › Overview).
     settings.setOverviewOrder([.sensors, .battery, .memory, .cpu, .network, .gpu, .disk])
     settings.setHidden(.network, true)
@@ -188,27 +169,13 @@ MainActor.assumeIsolated {
     }
     settings.temperatureUnit = .celsius
 
-    // Hover panels, each at its real width as the panel window shows it: once per style of its
-    // overview card (the panel's main chart follows it), sections without styles once.
+    // Hover panels, each at its real width as the panel window shows it.
     panels.openNow(.cpu)
     render(PopoverView(kind: .overview), "popover-overview-open")
     for part in OverviewPart.allCases {
         panels.openNow(part)
-        if let card = OverviewCard(rawValue: part.rawValue) {
-            for style in card.styles {
-                settings.setCardStyle(card, style)
-                render(PopoverView(kind: PopoverKind(part)), "panel-\(part.rawValue)-\(style.rawValue)")
-            }
-        } else {
-            render(PopoverView(kind: PopoverKind(part)), "panel-\(part.rawValue)")
-        }
+        render(PopoverView(kind: PopoverKind(part)), "panel-\(part.rawValue)")
     }
-    // What each panel's "Copy picture" puts on the pasteboard (drawn by ImageRenderer, not a window).
-    // (The AI usage panel's, with its fixture accounts: `renderAIPanel`.)
-    for kind in PopoverKind.allCases where kind != .overview && kind != .ai {
-        renderPicture(kind, settings: settings, ai: ai, "picture-\(kind.rawValue)")
-    }
-    settings.cardStyles = [:]
     panels.openNow(.battery)
     render(PopoverView(kind: .battery, snapshot: edge), "panel-battery-limit")
     // A row's history (its own panel beside the open one), once per range; and a row kept at
@@ -242,10 +209,37 @@ MainActor.assumeIsolated {
     for pane in SettingsPane.allCases {
         render(SettingsView(pane: pane), "settings-\(pane.rawValue)", width: settingsSize.width, height: settingsSize.height)
     }
+    // The Heron window's pages: Overview and each hardware page at the window's size, and each
+    // page whole (taller than the window, which scrolls); then Sensors & fans with the fans near
+    // full speed and at idle.
+    render(SettingsView(page: .overview), "page-overview", width: settingsSize.width, height: settingsSize.height)
+    for part in HeronPage.hardware {
+        render(SettingsView(page: .section(part)), "page-\(part.rawValue)", width: settingsSize.width, height: settingsSize.height)
+        render(SettingsView(page: .section(part)), "page-\(part.rawValue)-whole", width: settingsSize.width, height: 1300)
+    }
+    // The window at its comfortable (largest, opening) size: the pages follow the width.
+    let wide = SettingsView.comfortableSize
+    render(SettingsView(page: .overview), "page-overview-wide", width: wide.width, height: wide.height)
+    for part in HeronPage.hardware {
+        render(SettingsView(page: .section(part)), "page-\(part.rawValue)-wide", width: wide.width, height: wide.height)
+    }
+    for pane in SettingsPane.allCases {
+        render(SettingsView(pane: pane), "settings-\(pane.rawValue)-wide", width: wide.width, height: wide.height)
+    }
+    if let fan = monitor.snapshot.fans.first {
+        for (name, share) in [("near-max", 0.95), ("idle", 0.2)] {
+            var fans = monitor.snapshot
+            fans.fans = [fan, fan].enumerated().map { i, f in
+                var f = f
+                f.id = 200 + i; f.name = i == 0 ? "Left" : "Right"; f.maxRPM = max(f.maxRPM, 6_000); f.rpm = f.maxRPM * share
+                return f
+            }
+            render(DetailPage(part: .sensors, snapshot: fans).frame(width: settingsSize.width - SettingsView.sidebarWidth, height: 700), "page-sensors-fans-\(name)")
+        }
+    }
     // Settings › Overview: each section selected, with its card and with its panel.
     for part in OverviewPart.allCases {
-        render(SettingsView(pane: .overview, section: part), "settings-overview-\(part.rawValue)-card", width: settingsSize.width, height: settingsSize.height)
-        render(SettingsView(pane: .overview, section: part, showsPanel: true), "settings-overview-\(part.rawValue)-panel", width: settingsSize.width, height: settingsSize.height)
+        render(SettingsView(pane: .overview, section: part), "settings-overview-\(part.rawValue)", width: settingsSize.width, height: settingsSize.height)
     }
     settings.setOverviewOrder([.cpu, .memory, .gpu, .network, .disk, .sensors, .battery])
     settings.setHidden(.disk, true)
@@ -253,11 +247,6 @@ MainActor.assumeIsolated {
     render(SettingsView(pane: .overview, section: .gpu), "settings-overview-moved", width: settingsSize.width, height: settingsSize.height)
     settings.setOverviewOrder(OverviewPart.allCases)
     settings.setHidden(.disk, false)
-    // Mirrored bars: the Network and Disk sections with their card and panel in that style.
-    settings.setCardStyle(.network, .mirrored); settings.setCardStyle(.disk, .mirrored)
-    render(SettingsView(pane: .overview, section: .network, showsPanel: true), "settings-overview-network-mirrored", width: settingsSize.width, height: settingsSize.height)
-    render(SettingsView(pane: .overview, section: .disk), "settings-overview-disk-mirrored", width: settingsSize.width, height: settingsSize.height)
-    settings.cardStyles = [:]
     // The Sensors card with five temperatures, no fan speed and the hottest sensor named.
     settings.sensorCard = Array(SensorSummary.cardItems(in: monitor.snapshot).prefix(SensorCardItem.limit))
     settings.sensorCardFans = false
@@ -272,6 +261,13 @@ MainActor.assumeIsolated {
     render(SettingsView(pane: .alerts), "settings-alerts-not-asked-off-rule", width: settingsSize.width, height: settingsSize.height)
     settings.alertRules = AlertRule.defaults
     services.notificationPermission = .allowed
+    // Recent: three notifications Heron sent, today, yesterday and days ago (local time).
+    settings.recordAlert(title: "Battery at 20%", body: "Plug in soon", at: Date().addingTimeInterval(-86_400 * 3))
+    settings.recordAlert(title: "CPU busy for a minute", body: "Above 90% for 60 s", at: Date().addingTimeInterval(-86_400))
+    settings.recordAlert(title: "Claude weekly limit runs low", body: "24% left", at: Date().addingTimeInterval(-600))
+    render(SettingsView(pane: .alerts), "settings-alerts-recent", width: settingsSize.width, height: 1100)
+    settings.clearRecentAlerts()
+    render(PaperConfirm(title: "Reset all settings?", message: "Menu bar items, alerts and every other setting go back to their defaults.", action: "Reset"), "dialog-reset")
     // Updates: checks off (installing off and disabled), checking now, and a build without Sparkle.
     services.automaticallyChecksForUpdates = false
     render(SettingsView(pane: .updates), "settings-updates-checks-off", width: settingsSize.width, height: settingsSize.height)
@@ -311,15 +307,6 @@ MainActor.assumeIsolated {
     services.update = .ready(offer)
     render(PopoverView(kind: .overview), "popover-overview-update-ready")
     services.update = .idle
-    // The mini window: the default tiles, editing (sizes, remove, Add), one tile, every metric.
-    render(MiniWindowView(editing: .constant(false)), "mini-window")
-    render(MiniWindowView(editing: .constant(true)), "mini-window-editing")
-    for tile in settings.miniTiles.dropFirst() { settings.removeMiniTile(tile.kind) }
-    settings.setMiniTileWide(.cpu, false)
-    render(MiniWindowView(editing: .constant(false)), "mini-window-one")
-    for kind in MenuItemKind.allCases { settings.addMiniTile(kind) }
-    settings.setMiniTileWide(.network, true)
-    render(MiniWindowView(editing: .constant(false)), "mini-window-all")
     // Settings › Menu Bar with each item selected (Temperature: the design's second board); then
     // CPU without its label, a hidden item selected, and metric colours.
     for kind in MenuItemKind.allCases where kind != .cpu {
@@ -495,6 +482,17 @@ MainActor.assumeIsolated {
     row("wild: °F, huge rates, full disk, 10 fans", snapshot: wild) { s in
         for k in MenuItemKind.allCases { s.setShown(k, true) }; s.temperatureUnit = .fahrenheit; s.networkInBits = true
     }
+    // Labels: Above (Settings › Menu bar): each tag stacked small over its value, the width kept.
+    row("labels above: tagged looks") { s in
+        for k in MenuItemKind.allCases { s.setShown(k, true) }; s.setStyle(.cpu, .text); s.setStyle(.memory, .pressure); s.setStyle(.fans, .percent); s.setStyle(.disk, .percent)
+        s.menuLabelPlacement = .above
+    }
+    row("labels above: sample") { s in
+        sample(s); s.setStyle(.cpu, .text); s.menuLabelPlacement = .above
+    }
+    row("labels above: hot, red", snapshot: hot) { s in
+        sample(s); s.setStyle(.cpu, .text); s.menuLabelPlacement = .above
+    }
     let strip = VStack(alignment: .leading, spacing: 8) {
         ForEach(rows, id: \.0) { row in
             HStack(spacing: 12) {
@@ -507,10 +505,14 @@ MainActor.assumeIsolated {
     for kind in MenuItemKind.allCases { settings.setShown(kind, [.cpu, .gpu, .memory].contains(kind)) }
     render(PopoverRoot(), "popover-root")
 
+    // The Heron window's Overview in each Right now state, and Menu bar (B8, B9).
+    renderPages()
     // AI usage: the menu bar item, the card and panel, Settings › AI Usage and its sheets.
     renderAIMenuBar()
     renderAIPanel()
     renderAISettings()
+    // The website's renders and the popover's card frames.
+    renderSite()
 }
 UserDefaults.standard.removePersistentDomain(forName: "app.heron.snap")
 UserDefaults.standard.removePersistentDomain(forName: aiSuite)

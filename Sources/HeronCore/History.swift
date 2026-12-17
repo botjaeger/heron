@@ -13,6 +13,12 @@ public struct RingBuffer: Sendable, Equatable {
         storage = [Double](repeating: 0, count: self.capacity)
     }
 
+    /// A ring holding `values`, oldest first (the newest `capacity` of them).
+    init(capacity: Int, values: [Double]) {
+        self.init(capacity: capacity)
+        for v in values.suffix(self.capacity) { append(v) }
+    }
+
     public mutating func append(_ value: Double) {
         let index = (start + count) % capacity
         storage[index] = value
@@ -125,6 +131,10 @@ public struct TieredHistory: Sendable, Equatable {
         public var span: Int { seconds * ring.capacity }
 
         init(seconds: Int, capacity: Int) { self.seconds = max(1, seconds); ring = RingBuffer(capacity: capacity) }
+        /// A tier read back from the history file (`HistoryArchive`).
+        init(seconds: Int, ring: RingBuffer, sum: Double, filled: Int) {
+            self.seconds = max(1, seconds); self.ring = ring; self.sum = sum; self.filled = filled
+        }
 
         mutating func append(_ value: Double) {
             sum += value; filled += 1
@@ -143,7 +153,7 @@ public struct TieredHistory: Sendable, Equatable {
     }
 
     public static let layout: [(seconds: Int, capacity: Int)] = [(1, 600), (10, 360), (120, 720)]
-    public private(set) var tiers: [Tier]
+    public internal(set) var tiers: [Tier]
 
     public init(layout: [(seconds: Int, capacity: Int)] = TieredHistory.layout) {
         tiers = layout.map { Tier(seconds: $0.seconds, capacity: $0.capacity) }
@@ -179,10 +189,14 @@ public struct MetricHistory: Sendable, Equatable {
     static let clockStep: TimeInterval = 3
     /// At most this many list items keep a history (13 KB each); later ones get none.
     public static let maxItems = 16
-    private var items: [ItemKey: TieredHistory] = [:]
-    private var buffers: [Metric: RingBuffer] = Dictionary(
+    // Internal, not private: `HistoryArchive` writes and reads them.
+    var items: [ItemKey: TieredHistory] = [:]
+    var buffers: [Metric: RingBuffer] = Dictionary(
         uniqueKeysWithValues: Metric.allCases.filter(\.keepsEverySecond).map { ($0, RingBuffer(capacity: MetricHistory.capacity)) })
-    private var tiered: [Metric: TieredHistory] = Dictionary(uniqueKeysWithValues: Metric.allCases.filter { !$0.keepsEverySecond }.map { ($0, TieredHistory()) })
+    var tiered: [Metric: TieredHistory] = Dictionary(uniqueKeysWithValues: Metric.allCases.filter { !$0.keepsEverySecond }.map { ($0, TieredHistory()) })
+    /// Each core's load (0...1), by its place in `CPUReading.cores` (the Heron window's "Each
+    /// core" grid): a `TieredHistory` each, so the grid follows the page's range up to 24 h.
+    var cores: [TieredHistory] = []
     private var nextSlot: Date?
     public init() {}
 
@@ -252,7 +266,19 @@ public struct MetricHistory: Sendable, Equatable {
             }
             for _ in 0..<slots { items[key]?.append(fan.rpm) }
         }
+        let loads = snapshot.cpu?.cores.map(\.load) ?? []
+        if cores.count != loads.count { cores = loads.map { _ in TieredHistory() } }
+        for (i, load) in loads.enumerated() { for _ in 0..<slots { cores[i].append(load) } }
     }
+
+    /// Core `index`'s load over the last `seconds`, oldest first, at most `points` wide (empty for
+    /// a core never seen).
+    public func coreSeries(_ index: Int, seconds: Int, points: Int = 60) -> [Double] {
+        cores.indices.contains(index) ? cores[index].series(seconds: max(1, seconds), points: points) : []
+    }
+
+    /// Seconds of history held for the cores (the grid's time axis covers only that part).
+    public var coreSeconds: Int { cores.first?.seconds ?? 0 }
 
     /// The every-second buffer of a metric; for a tiered metric, its finest tier.
     public subscript(metric: Metric) -> RingBuffer { buffers[metric] ?? tiered[metric]?.tiers.first?.ring ?? RingBuffer(capacity: 1) }
@@ -294,5 +320,6 @@ public struct MetricHistory: Sendable, Equatable {
     /// Numbers held in memory, every graph together (8 bytes each).
     public var storedValues: Int {
         buffers.values.map(\.capacity).reduce(0, +) + tiered.values.map(\.capacity).reduce(0, +) + items.values.map(\.capacity).reduce(0, +)
+            + cores.map(\.capacity).reduce(0, +)
     }
 }

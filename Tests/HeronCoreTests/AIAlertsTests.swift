@@ -123,4 +123,19 @@ import Testing
         let hidden = p.evaluate([line(used: 95, at: t), other], thresholds: .standard, enabled: [.critical], hideLabels: true, now: t)
         #expect(hidden.first?.title.hasPrefix("ChatGPT 5 hours: 5% left") == true)
     }
+
+    /// Alerts › Recent writes what it keeps to disk: never the account's label (often an email).
+    @Test func keptTextNeverNamesTheAccount() {
+        var e = AIAlertEngine()
+        let t = start.addingTimeInterval(4 * 3600)
+        let other = line(used: 10, at: t, account: "b", label: "work@example.com")
+        let mine = { (used: Double) in self.line(used: used, at: t, label: "me@example.com") }
+        _ = e.evaluate([mine(50), other], thresholds: .standard, enabled: all, now: t)
+        let fired = e.evaluate([mine(95), other], thresholds: .standard, enabled: all, now: t)
+        #expect(!fired.isEmpty)
+        #expect(fired.contains { $0.title.contains("me@example.com") })
+        for alert in fired {
+            #expect(!alert.keptTitle.contains("@") && !alert.keptBody.contains("@"))
+        }
+    }
 }

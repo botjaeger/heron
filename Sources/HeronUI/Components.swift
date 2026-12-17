@@ -6,8 +6,6 @@ struct Card<Content: View>: View {
     /// Extra room on the right, for a control drawn over the card's edge (the overview's ›).
     var trailingInset: CGFloat = 0
     var spacing: CGFloat = 8
-    /// A lift over the card colour: an overview card under the pointer, or with its panel open.
-    var highlight: Double = 0
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) { content }
@@ -15,9 +13,149 @@ struct Card<Content: View>: View {
             .padding(.trailing, trailingInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.card)
-                    .overlay(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(highlight)))
+                RoundedRectangle(cornerRadius: Paper.radius).fill(Theme.card)
+                    .paperShadow()
             }
+    }
+}
+
+/// Heron Paper's shared measures and looks: a sheet is barely rounded and casts a soft brown
+/// shadow on the stock; a well is pressed in.
+enum Paper {
+    static let radius: CGFloat = 4
+    static let wellRadius: CGFloat = 5
+    /// Small-caps labels are spaced 0.08 em (tokens: label).
+    static let labelTracking: CGFloat = 0.08
+}
+
+/// A dashed divider inside a sheet (tokens: rule): between rows, under a key and its value.
+struct DashedRule: View {
+    var body: some View {
+        Canvas { ctx, size in
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: 0.5)); p.addLine(to: CGPoint(x: size.width, y: 0.5))
+            ctx.stroke(p, with: .color(Theme.rule), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        }
+        .frame(height: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Content on a sheet: the fill and its shadow drawn on the shape behind, never on the content
+    /// (a shadow on the content shadows every glyph and line in it, and recomputes on every frame
+    /// it moves: scrolling a page did that for the whole page). Guard: `ShadowOnShapesOnlyTests`.
+    func paperSheet(_ fill: some ShapeStyle, radius: CGFloat = Paper.radius, lifted: Bool = true) -> some View {
+        background { RoundedRectangle(cornerRadius: radius).fill(fill).paperShadow(lifted: lifted, radius: radius) }
+    }
+
+    /// The shadow of a sheet lying on the stock (tokens: shadow-sheet). `lifted: false` keeps
+    /// only the contact shadow, for small things inside a sheet (a chosen segment, a switch knob).
+    /// In dark mode a brown shadow vanishes into the dark paper, and a card is the same paper as
+    /// the page under it: there the shadow is black and deeper, and a faint rim marks the edge.
+    func paperShadow(lifted: Bool = true, radius: CGFloat = Paper.radius) -> some View {
+        modifier(PaperShadow(lifted: lifted, radius: radius))
+    }
+}
+
+private struct PaperShadow: ViewModifier {
+    let lifted: Bool
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        let tint = dark ? Theme.shadowDark : Theme.shadow
+        content
+            .overlay {
+                if dark && lifted { RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.sheetRim, lineWidth: 1) }
+            }
+            .shadow(color: tint.opacity(dark ? 0.45 : 0.10), radius: 1.5, y: 2)
+            .shadow(color: tint.opacity(lifted ? (dark ? 0.5 : 0.18) : 0), radius: lifted ? 8 : 0, y: lifted ? 6 : 0)
+    }
+}
+
+/// A pressed-in well: a segmented control's or a switch's ground (tokens: shadow-well).
+struct PaperWell: View {
+    var radius: CGFloat = Paper.wellRadius
+    var fill: Color = Theme.stock
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        // As with `paperShadow`: brown vanishes into the dark paper, so dark mode presses in black.
+        let dark = scheme == .dark
+        RoundedRectangle(cornerRadius: radius)
+            .fill(fill.shadow(.inner(color: (dark ? Theme.shadowDark : Theme.shadow).opacity(dark ? 0.6 : 0.2), radius: 1.5, y: 1)))
+    }
+}
+
+/// A sheet button (tokens: .btn / .btnp): ink on a sheet, or white on navy for the primary one.
+struct PaperButtonStyle: ButtonStyle {
+    var primary = false
+    /// Smaller type and margins, for a row of four in the popover's footer.
+    var compact = false
+    /// The primary button of a step that removes something: white on the warning red.
+    var destructive = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compact ? 12 : 13, weight: .semibold)).lineLimit(1)
+            .foregroundStyle(primary ? Color.white : Color.primary)
+            .padding(.horizontal, compact ? 7 : 14).frame(minHeight: 28)
+            .paperSheet(primary ? (destructive ? Theme.destructive : Theme.navy) : Theme.sheet, lifted: !configuration.isPressed)
+            // A secondary button on a sheet (About, dialogs) would vanish into it: a rule outlines it.
+            .overlay { if !primary { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.rule, lineWidth: 1) } }
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.85 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// A paper switch (tokens: .sw): a square-cornered well, navy when on, with a sheet knob.
+struct PaperSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                PaperWell(fill: configuration.isOn ? Theme.navy : Theme.stock)
+                    .overlay {
+                        // Off: an edged well and an ink knob (Switch board, option B).
+                        if !configuration.isOn { RoundedRectangle(cornerRadius: Paper.wellRadius).strokeBorder(Theme.switchOffEdge, lineWidth: 1.5) }
+                    }
+                RoundedRectangle(cornerRadius: 3).fill(configuration.isOn ? Theme.switchKnobOn : Theme.switchKnobOff).paperShadow(lifted: false)
+                    .frame(width: 16, height: 16).padding(3)
+            }
+            .frame(width: 36, height: 22)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+/// The paper segmented control (tokens: .seg): segments in a pressed-in well, the chosen one a
+/// sheet. Every segmented control (Settings, the history ranges) draws its segments here.
+struct PaperSegment: View {
+    var label: String
+    var on: Bool
+    var size: CGFloat = 12
+    var fill = false
+    var height: CGFloat?
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(label).font(.system(size: size, weight: on ? .semibold : .medium)).lineLimit(1).fixedSize()
+                .foregroundStyle(on ? Color.primary : Theme.muted)
+                .padding(.horizontal, 8).padding(.vertical, height == nil ? 3 : 0)
+                .frame(maxWidth: fill ? .infinity : nil).frame(height: height)
+                .background {
+                    if on { RoundedRectangle(cornerRadius: 3).fill(Theme.settingsSegment).paperShadow(lifted: false) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -54,7 +192,7 @@ struct PanelCaption: View {
     var trailing: String?
     var body: some View {
         HStack {
-            Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.muted)
+            Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(Paper.labelTracking * 11).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
             if let trailing { Text(trailing).font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1) }
         }
@@ -92,28 +230,6 @@ struct ChartGuides: View {
             ctx.stroke(line(size.height - 0.5), with: color, lineWidth: 1)
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// A panel's main card head: the title in the section colour, the chart button that opens its
-/// history, and the big value on the right.
-struct MetricHeader: View {
-    var title: String
-    var color: Color
-    var history: HistoryItem?
-    var number: String
-    var unit: String = ""
-    var numberColor: Color?
-    var unitColor: Color?
-    var size: CGFloat = 28
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).lineLimit(1)
-            if let history { HistoryButton(item: history) }
-            Spacer(minLength: 8)
-            BigNumber(number: number, unit: unit, size: size, unitSize: size * 15 / 28, color: numberColor ?? color, unitColor: unitColor)
-        }
     }
 }
 
@@ -464,6 +580,92 @@ struct CoreRings: View {
         case .efficiency: return "Efficiency cores"
         case .performance: return "Performance cores"
         case .unknown: return "Cores"
+        }
+    }
+}
+
+// MARK: - Drag to reorder
+
+/// Six dots in two columns: a row you can drag.
+struct GripDots: View {
+    var body: some View {
+        Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+            ForEach(0..<3, id: \.self) { _ in
+                GridRow {
+                    Circle().frame(width: 3, height: 3)
+                    Circle().frame(width: 3, height: 3)
+                }
+            }
+        }
+        .foregroundStyle(Color.primary.opacity(0.45))
+        .frame(width: 8)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Heron's one way to reorder a list by dragging (Menu bar items, the overview's tiles, AI
+/// accounts, the AI card's limits): the whole row drags, the row it
+/// would land on draws a navy insert line along its top, the dragged row fades, and the order
+/// changes once, when you let go. Every reorderable list uses this and `GripDots`; guard:
+/// `OneDragPatternTests`.
+struct DragReorder<ID: Hashable>: ViewModifier {
+    var id: ID
+    @Binding var dragging: ID?
+    @Binding var over: ID?
+    /// What the drag carries: the row's id as text.
+    var payload: String
+    /// Moves `from` onto `to`'s place.
+    var move: (ID, ID) -> Void
+
+    func body(content: Content) -> some View {
+        let isDragged = dragging == id
+        let isTarget = dragging != nil && over == id && !isDragged
+        content
+            .overlay(alignment: .top) { if isTarget { Rectangle().fill(Theme.navy).frame(height: 2).offset(y: -1) } }
+            .opacity(isDragged ? 0.45 : 1)
+            .contentShape(Rectangle())
+            .onDrag {
+                dragging = id
+                return NSItemProvider(object: payload as NSString)
+            }
+            .onDrop(of: [.text], delegate: ReorderDropDelegate(target: id, dragging: $dragging, over: $over, move: move))
+    }
+}
+
+/// Shows where the dragged row would land (the insert line over the row the pointer is on) and
+/// moves it there on drop.
+private struct ReorderDropDelegate<ID: Hashable>: DropDelegate {
+    var target: ID
+    @Binding var dragging: ID?
+    @Binding var over: ID?
+    var move: (ID, ID) -> Void
+
+    func dropEntered(info: DropInfo) { over = target }
+
+    func dropExited(info: DropInfo) { if over == target { over = nil } }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        if let from = dragging, from != target {
+            withAnimation(.easeOut(duration: 0.15)) { move(from, target) }
+        }
+        dragging = nil; over = nil
+        return true
+    }
+}
+
+extension View {
+    /// A row of a list reordered by dragging (`DragReorder`).
+    func dragReorder<ID: Hashable>(_ id: ID, payload: String, dragging: Binding<ID?>, over: Binding<ID?>, move: @escaping (ID, ID) -> Void) -> some View {
+        modifier(DragReorder(id: id, dragging: dragging, over: over, payload: payload, move: move))
+    }
+
+    /// On the list holding `dragReorder` rows: a drag let go outside the list never drops, so the
+    /// next move over the list clears its fade and insert line.
+    func dragReorderList<ID: Hashable>(dragging: Binding<ID?>, over: Binding<ID?>) -> some View {
+        onContinuousHover { _ in
+            if dragging.wrappedValue != nil || over.wrappedValue != nil { dragging.wrappedValue = nil; over.wrappedValue = nil }
         }
     }
 }

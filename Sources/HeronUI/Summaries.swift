@@ -30,6 +30,18 @@ public enum FanSummary {
         return rated.isEmpty ? nil : rated.map { $0.rpm / $0.maxRPM }.reduce(0, +) / Double(rated.count)
     }
 
+    /// What the fans are doing, in a word (the Heron window's fans card): near full speed, idle
+    /// or running between, by `Warnings`. Nil without fans.
+    public enum State: String, Sendable {
+        case nearMax = "Near max", running = "Running", idle = "Idle"
+    }
+
+    public static func state(_ fans: [Fan]) -> State? {
+        guard !fans.isEmpty else { return nil }
+        if Warnings.fansAtMax(fans) { return .nearMax }
+        return Warnings.fansIdle(fans) ? .idle : .running
+    }
+
     /// Each fan's speed without the unit, for the overview card: "2,567 · 2,779".
     public static func speeds(_ fans: [Fan]) -> String {
         fans.map { NumberParts.split(Format.rpm($0.rpm)).number }.joined(separator: " · ")

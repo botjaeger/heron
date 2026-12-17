@@ -11,6 +11,36 @@ extension AlertRule {
     }
 }
 
+/// A question before something is removed or reset (Main mockup's dialogs: Reset all settings,
+/// Remove account): the question in the display face, what it does, Cancel and the red button.
+public struct PaperConfirm: View {
+    var title: String
+    var message: String
+    var action: String
+    var confirm: () -> Void
+    var cancel: () -> Void
+
+    public init(title: String, message: String, action: String, confirm: @escaping () -> Void = {}, cancel: @escaping () -> Void = {}) {
+        self.title = title; self.message = message; self.action = action; self.confirm = confirm; self.cancel = cancel
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(Theme.display(22)).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(message).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("Cancel", action: cancel).buttonStyle(PaperButtonStyle()).keyboardShortcut(.cancelAction)
+                Button(action, action: confirm).buttonStyle(PaperButtonStyle(primary: true, destructive: true))
+            }
+        }
+        .padding(22)
+        .frame(width: 400, alignment: .leading)
+        .background(Theme.sheet)
+    }
+}
+
 /// The rule editor's sentence, "Notify me when [CPU temperature] is [above] [95] °C for [30 s]",
 /// in the unit the user reads; memory pressure "reaches [Critical]". Pure, so the round trip
 /// from a rule to the sentence and back can be tested.
@@ -252,7 +282,7 @@ public struct AlertRuleEditor: View {
                 Button("Save") {
                     onSave(edited); dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PaperButtonStyle(primary: true))
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -337,8 +367,7 @@ public struct AlertRuleEditor: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.settingsLine, lineWidth: 1))
+        .background(PaperWell(radius: Paper.radius))
     }
 }
 
@@ -468,7 +497,7 @@ public struct OnboardingView: View {
         // Room for the traffic lights over the content (the window has no title bar of its own).
         .padding(.top, 40).padding(.horizontal, step == .welcome ? 32 : 28).padding(.bottom, step == .welcome ? 24 : 22)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .background(Theme.settingsWindow)
+        .background(Theme.sheet)
     }
 
     // MARK: Steps
@@ -478,7 +507,7 @@ public struct OnboardingView: View {
             HStack(spacing: 16) {
                 HeronMark(size: 60)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Welcome to Heron").font(.system(size: 22, weight: .bold)).tracking(-0.2)
+                    Text("Welcome to Heron").font(Theme.display(26))
                     Text("Everything your Mac is doing, one glance away.").font(.system(size: 13)).foregroundStyle(Theme.muted)
                 }
             }
@@ -500,19 +529,20 @@ public struct OnboardingView: View {
                     Self.tickEverything(settings, prefilled: &prefilled)
                     step = .items
                 }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
         }
     }
 
     private var pickItems: some View {
         let dark = colorScheme == .dark
+        MenuBarLabel.observe(settings)  // the image is drawn outside this view's observation
         let label = MenuBarLabel(snapshot: monitor.snapshot, history: monitor.history, settings: settings, ink: dark ? .white : .black, dark: dark)
         let width = MenuBarRenderer.image(for: label).size.width
         // Menu bar order; an item this Mac has no reading for (no battery, no fans) is not offered.
         let kinds = settings.menuItems.map(\.kind).filter { MenuBarLabel.hasSource($0, in: monitor.snapshot) }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Choose what sits next to the Heron icon").font(.system(size: 20, weight: .bold)).tracking(-0.2)
+            Text("Choose what sits next to the Heron icon").font(Theme.display(22))
             Text("This is how your menu bar will look. Untick everything to keep just the icon.")
                 .font(.system(size: 13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
@@ -530,7 +560,7 @@ public struct OnboardingView: View {
             footer(note: "Change it any time in Settings") {
                 Button("Back") { step = OnboardingFlow.back(.items) }
                 Button(OnboardingFlow.primaryTitle(.items, anyAlertOn: false)) { step = .alerts }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -546,7 +576,7 @@ public struct OnboardingView: View {
         }
         let anyOn = rows.contains { settings.alertRules[$0.index].enabled }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Get warned before it’s too late").font(.system(size: 20, weight: .bold)).tracking(-0.2)
+            Text("Get warned before it’s too late").font(Theme.display(22))
             Text("Heron watches in the background and sends a notification only when something needs you.")
                 .font(.system(size: 13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
@@ -568,11 +598,10 @@ public struct OnboardingView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 52)
-                    .overlay(alignment: .top) { if offset > 0 { Rectangle().fill(Theme.settingsLine).frame(height: 1) } }
+                    .overlay(alignment: .top) { if offset > 0 { DashedRule() } }
                 }
             }
-            .background(Theme.settingsCard, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.settingsLine, lineWidth: 1))
+            .paperSheet(Theme.sheet)
             .padding(.top, 18)
             Text("Change the limits or add your own rules later in Settings › Alerts.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -587,7 +616,7 @@ public struct OnboardingView: View {
                     if OnboardingFlow.asksPermission(anyAlertOn: anyOn) { services.requestNotifications() }
                     services.finishOnboarding()
                 }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -605,13 +634,14 @@ public struct OnboardingView: View {
             .accessibilityHidden(true)
             Text(OnboardingFlow.caption(step) + (note.map { " · \($0)" } ?? "")).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
             Spacer(minLength: 8)
-            HStack(spacing: 8) { buttons() }.controlSize(.large)
+            HStack(spacing: 8) { buttons() }
         }
     }
 
     /// An item to tick: the box, its tile and name, and its look as the menu bar draws it.
     private func itemTile(_ kind: MenuItemKind, dark: Bool) -> some View {
         let on = settings.isShown(kind)
+        MenuBarLabel.observe(settings)  // the image is drawn outside this view's observation
         let accent = Color(nsColor: NSColor(hex: Theme.Palette.accent))
         let image = MenuBarRenderer.image(
             of: MenuBarSegment(
@@ -644,8 +674,10 @@ public struct OnboardingView: View {
             }
             .padding(.leading, 12).padding(.trailing, 10)
             .frame(height: 50)
-            .background(on ? Theme.settingsCard : Theme.settingsWindow, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.settingsLine, lineWidth: 1))
+            // A sheet when ticked, pressed into the well when not.
+            .background {
+                if on { RoundedRectangle(cornerRadius: Paper.radius).fill(Theme.sheet).paperShadow() } else { PaperWell(radius: Paper.radius) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -698,6 +730,43 @@ public struct ChangelogEntry: Identifiable, Sendable {
 public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
+        ChangelogEntry(
+            version: "1.4.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "The Heron window",
+                            "Settings became a window of pages: an Overview of right now, one page per part of your Mac with its chart, AI usage, Menu bar and Alerts.",
+                            icon: .overview, color: Theme.cpu),
+                        ChangelogItem(
+                            "Recent alerts", "The Alerts page lists the last notifications Heron sent, in your time.", icon: .alerts, color: Theme.warning),
+                        ChangelogItem(
+                            "Labels above or beside", "Menu bar labels can sit over their value to save room.", icon: .menuBar, color: Theme.memory),
+                        ChangelogItem(
+                            "History that stays", "Graphs keep their last 24 hours when Heron quits, updates or is reinstalled. Clear history starts them again.",
+                            icon: .chart, color: Theme.cpu),
+                        ChangelogItem(
+                            "Power adapter", "The battery panel shows the charger's watts and kind.", icon: .battery, color: Theme.network),
+                    ]
+                ),
+                (
+                    "CHANGED",
+                    [
+                        ChangelogItem(
+                            "A new look", "Paper colours, app icons beside processes, and a new Heron icon.", icon: .general, color: Theme.network),
+                        ChangelogItem(
+                            "Drag to reorder", "Every list, from menu bar items to AI accounts, is put in order by dragging.", icon: .grip, color: Theme.cpu),
+                        ChangelogItem(
+                            "Update every", "Choose 1 s, 2 s, 5 s or 1 min on the Overview page.",
+                            icon: .updates, color: Theme.memory),
+                        ChangelogItem(
+                            "No more mini window", "The Heron window's Overview and the menu bar item show the same readings.",
+                            icon: .pin, color: Theme.cpu),
+                    ]
+                ),
+            ]),
         ChangelogEntry(
             version: "1.3.0", date: "December 2026",
             groups: [
@@ -784,7 +853,8 @@ public enum Changelog {
 }
 
 /// Settings › Updates › What's New: the release's version and date and its changes grouped in
-/// cards. A switch picks one of the last three releases when there are several; a link to the
+/// cards. A switch picks one of the last three releases when there are several, and an "Older"
+/// menu every release before them (the one picked from it joins the switch); a link to the
 /// notes only when they exist. It lives in Settings, not a window of its own, so closing Settings
 /// closes it too.
 struct WhatsNewSection: View {
@@ -793,14 +863,21 @@ struct WhatsNewSection: View {
     @State private var selected: String
 
     init(entries: [ChangelogEntry] = Changelog.entries) {
-        self.entries = Self.shown(entries)
+        self.entries = entries
         _selected = State(initialValue: entries.first?.version ?? "")
     }
 
     /// The releases the switch offers: the newest three.
     static func shown(_ entries: [ChangelogEntry]) -> [ChangelogEntry] { Array(entries.prefix(3)) }
+    /// Every release before those, newest first: the "Older" menu.
+    static func older(_ entries: [ChangelogEntry]) -> [ChangelogEntry] { Array(entries.dropFirst(3)) }
+    /// The switch's segments: the newest three, and the release picked from "Older" as a fourth,
+    /// so the switch never grows past four however many releases there are.
+    static func segments(_ entries: [ChangelogEntry], selected: String) -> [String] {
+        shown(entries).map(\.version) + older(entries).map(\.version).filter { $0 == selected }
+    }
     /// The switch shows only when there is more than one release to pick from.
-    static func showsPicker(_ entries: [ChangelogEntry]) -> Bool { shown(entries).count > 1 }
+    static func showsPicker(_ entries: [ChangelogEntry]) -> Bool { entries.count > 1 }
 
     var body: some View {
         let entry = entries.first { $0.version == selected } ?? entries.first
@@ -809,7 +886,18 @@ struct WhatsNewSection: View {
                 SettingsCaption("What’s New")
                 Spacer(minLength: 8)
                 if Self.showsPicker(entries) {
-                    SettingsSegments(title: "Release", selection: $selected, options: entries.map { ($0.version, $0.version) })
+                    SettingsSegments(title: "Release", selection: $selected, options: Self.segments(entries, selected: selected).map { ($0, $0) })
+                    let older = Self.older(entries)
+                    if !older.isEmpty {
+                        Menu {
+                            ForEach(older, id: \.version) { e in Button("Heron \(e.version) · \(e.date)") { selected = e.version } }
+                        } label: {
+                            Text("Older").font(.system(size: 12, weight: .semibold))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityLabel("Older releases")
+                    }
                 }
             }
             if let entry {
@@ -830,7 +918,7 @@ struct WhatsNewSection: View {
     private func release(_ entry: ChangelogEntry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Heron \(entry.version)").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                Text("Heron \(entry.version)").font(Theme.display(26)).monospacedDigit()
                 Text(entry.version == services.appVersion ? "\(entry.date) · You’re on this version" : entry.date)
                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
             }
@@ -838,7 +926,7 @@ struct WhatsNewSection: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text(group.title).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Changelog.color(group.title))
-                        Rectangle().fill(Theme.settingsLine).frame(height: 1)
+                        DashedRule()
                     }
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)], spacing: 10) {
                         ForEach(group.items, id: \.self) { ChangeCard(icon: $0.icon, color: $0.color, title: $0.title, text: $0.body) }

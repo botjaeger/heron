@@ -6,388 +6,451 @@
 <meta name="description" content="Heron is a read-only menu bar monitor for Apple silicon Macs: CPU, GPU, memory, disk, network, temperatures, fans, power, battery and AI plan usage.">
 <meta property="og:title" content="Heron for Mac">
 <meta property="og:description" content="Everything your Mac is doing, one glance away.">
-<meta property="og:image" content="https://botjaeger.github.io/heron/img/popover-overview-dark.png">
+<meta property="og:image" content="https://botjaeger.github.io/heron/img/overview-light.png">
 <link rel="icon" type="image/png" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <style>
 html, body { margin: 0; }
-html { scroll-padding-top: 96px; }
+html { scroll-padding-top: 88px; }
 img { max-width: 100%; }
-/* A light paper page for everyone, whatever the system appearance; Heron's own screens (the menu
-   bar item, the overview, the drawings) stay dark, like the app on a desk. System type, as the app
-   uses. */
+/* Heron Paper: the app's paper palette and sheets, light for everyone whatever the system
+   appearance. System type, as the app uses; display type wide and heavy. */
 :root {
   color-scheme: light;
-  --bg: #F3F3F1;
-  --surface: #FFFFFF;
-  --fg: #14163A;
-  --mute: #5A5F7E;
-  --line: rgba(20, 22, 58, .10);
-  --accent: #C8452A;
-  --on-accent: #FFFFFF;
-  --ok: #1B7F52;
-  --bar-bg: rgba(255, 255, 255, .82);
-  --shadow: rgba(20, 22, 58, .35);
-  --desk-1: #262B66;
-  --desk-2: #0B0D26;
+  --desk: #F3EEE4;
+  --sheet: #FFFDF8;
+  --sheet-2: #F7F2E8;
+  --well: #ECE5D7;
+  --bar: #E9E3D6;
+  --ink: #1C1C1F;
+  --ink-2: #3A3F47;
+  --mute: #5B626C;
+  --edge: #E4DCCB;
+  --rule: #EEE7DA;
+  --track: #ECE6DA;
+  --navy: #262B66;
+  --coral: #FF7A59;
+  --cpu: #1F62C6;
+  --gpu: #7247D6;
+  --memory: #0E744C;
+  --network: #935700;
+  --sensors: #127A85;
+  --battery: #2E8B3E;
+  --warning: #B3261E;
+  --ai: #A8327A;
+  --graphite: #474D57;
+  --shadow: 0 1px 0 rgba(60, 40, 20, .05), 0 2px 3px rgba(60, 40, 20, .10), 0 12px 22px -12px rgba(60, 40, 20, .35);
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 * { box-sizing: border-box; }
-body { background: var(--bg); color: var(--fg); font: 17px/1.55 var(--sans); }
-a { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -.02em; }
-h2 { font-size: clamp(28px, 3.6vw, 40px); line-height: 1.1; font-weight: 700; }
-p { margin: 0; max-width: 62ch; }
-.mute { color: var(--mute); }
+body { background: var(--desk); color: var(--ink); font: 16px/1.5 var(--sans); }
+a { color: var(--navy); }
+:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: 100%; max-width: 1344px; margin: 0 auto; padding-left: max(20px, 6.6vw, env(safe-area-inset-left, 0px)); padding-right: max(20px, 6.6vw, env(safe-area-inset-right, 0px)); }
+@media (min-width: 1440px) { .wrap { padding-left: 48px; padding-right: 48px; } }
+.d { font-stretch: 125%; font-weight: 800; letter-spacing: -.02em; }
+h1, h2 { margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(30px, 3.4vw, 40px); line-height: 1.05; }
+p { margin: 0; }
+.lab { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.rd { font-size: 16px; color: var(--mute); line-height: 1.5; max-width: 62ch; }
 .note { font-size: 13px; color: var(--mute); }
-.kicker { font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.sheet { background: var(--sheet); border-radius: 4px; box-shadow: var(--shadow); }
+.tile { width: 34px; height: 34px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .15), 0 1px 2px rgba(60, 40, 20, .25); }
+.tile svg { width: 19px; height: 19px; }
+.tile.s { width: 22px; height: 22px; border-radius: 6px; }
+.tile.s svg { width: 12px; height: 12px; }
+.tile.m { width: 28px; height: 28px; border-radius: 7px; }
+.tile.m svg { width: 15px; height: 15px; }
 
 /* The bar: stays at the top, Download always on its right. */
-.bar-wrap { position: sticky; top: 0; z-index: 10; padding-top: 12px; }
-.bar { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 12px 0 20px; border-radius: 16px; background: var(--bar-bg); border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 10px 30px -18px var(--shadow); }
-.bar .name { font: 700 18px var(--display); letter-spacing: -.01em; color: var(--fg); text-decoration: none; }
-.bar nav { margin-left: 24px; display: flex; gap: 22px; font-size: 14px; }
-.bar nav a { color: var(--mute); text-decoration: none; }
-.bar nav a:hover { color: var(--fg); }
-.bar .dl { margin-left: auto; min-height: 44px; padding: 8px 16px; font-size: 14px; }
-@media (max-width: 720px) { .bar nav { display: none; } .bar { height: 54px; padding-left: 12px; } }
+.top-bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--desk) 90%, transparent); border-bottom: 1px solid var(--edge);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.top-bar .wrap { display: flex; align-items: center; gap: 12px; height: 72px; }
+.top-bar .name { display: inline-flex; align-items: center; min-height: 44px; font-size: 20px; color: var(--ink); text-decoration: none; }
+.top-bar nav { margin-left: auto; display: flex; gap: 26px; font-size: 14px; font-weight: 600; }
+.top-bar nav a { color: var(--ink-2); text-decoration: none; }
+.top-bar nav a:hover { color: var(--navy); text-decoration: underline; }
+.top-bar .btn { margin-left: 18px; padding: 9px 16px; font-size: 14px; }
+@media (max-width: 860px) { .top-bar nav { display: none; } .top-bar .btn { margin-left: auto; } .top-bar .wrap { height: 60px; } }
 
-/* The download: ink on paper, paper on ink. */
-.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
-.dl { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 12px 22px; border-radius: 10px; background: var(--fg); color: var(--bg);
-  font: 600 16px var(--sans); text-decoration: none; }
-.dl:hover { background: color-mix(in srgb, var(--fg) 85%, var(--accent)); }
-.dl svg { flex: none; }
-.ghost { display: inline-flex; align-items: center; min-height: 44px; font: 600 15px var(--sans); color: var(--fg); text-decoration: none; }
-.ghost:hover { color: var(--accent); }
-.ghost span { color: var(--mute); margin-left: 6px; }
-.cta .note { font-family: var(--mono); }
+/* Buttons: navy ink on paper; the outlined one beside it. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 20px; border-radius: 4px; background: var(--navy); color: var(--sheet);
+  font: 700 15px var(--sans); text-decoration: none; box-shadow: 0 1px 0 rgba(0, 0, 0, .2), 0 8px 16px -8px rgba(38, 43, 102, .6); }
+.btn:hover { background: #1B1F4D; }
+.btn svg { flex: none; }
+.ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 12px 18px; border-radius: 4px; color: var(--navy); font: 700 15px var(--sans); text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--navy); }
+.ghost:hover { background: rgba(38, 43, 102, .06); }
 
-/* Sections */
-main { display: grid; gap: 120px; padding-block: 56px 0; }
-@media (max-width: 720px) { main { gap: 72px; padding-top: 32px; } }
-section { display: grid; gap: 24px; }
-.copy { display: grid; gap: 18px; align-content: start; }
-.desk { position: relative; border-radius: 18px; color: #E6E8F5; border: 1px solid rgba(162, 167, 207, .18);
-  background: radial-gradient(120% 90% at 80% 0%, var(--desk-1), var(--desk-2) 70%); box-shadow: 0 40px 80px -40px var(--shadow); }
+main { display: grid; gap: 96px; padding-block: 64px 0; }
+@media (max-width: 720px) { main { gap: 64px; padding-top: 32px; } }
+section { display: grid; gap: 12px; align-content: start; }
+.copy { display: grid; gap: 12px; align-content: start; }
 
-/* Top: the intro beside the live menu bar item. */
-.top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 40px; align-items: center; }
-.intro { display: grid; gap: 20px; }
-.intro h1 { font-size: clamp(40px, 6.4vw, 76px); line-height: 1.02; font-weight: 800; letter-spacing: -.035em; max-width: 14ch; }
-.intro p { font-size: clamp(17px, 1.8vw, 21px); color: var(--mute); }
-.facts { display: flex; flex-wrap: wrap; gap: 8px 20px; font: 14px var(--mono); color: var(--mute); }
-.live { padding: 22px; display: grid; gap: 14px; justify-items: end; }
-.live p { justify-self: start; font-size: 12px; color: #A2A7CF; }
-.mbar { display: flex; align-items: center; gap: 12px; height: 30px; padding: 0 10px; border-radius: 8px; background: rgba(12, 14, 40, .6); color: #F5F5F7; font: 700 12px var(--mono); white-space: nowrap; }
+/* Top: the intro beside the paper-tile icon on its sheets. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 56px; align-items: center; }
+.hero .copy { gap: 22px; }
+.hero h1 { font-size: clamp(42px, 5.4vw, 76px); line-height: .98; }
+.hero p { font-size: clamp(17px, 1.6vw, 19px); color: var(--ink-2); max-width: 600px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--mute); }
+.facts span + span::before { content: "·"; margin-right: 18px; }
+.art { position: relative; height: 440px; display: flex; align-items: center; justify-content: center; }
+.art .paper { position: absolute; width: 300px; height: 300px; }
+.art .paper.a { transform: rotate(-6deg); left: 40px; top: 60px; background: #EFEBE4 url(img/panel-memory-0.webp) top / 100% auto no-repeat; }
+.art .paper.b { transform: rotate(4deg); right: 50px; top: 80px; background: #EFEBE4 url(img/popover-0.webp) top / 100% auto no-repeat; }
+.art svg { position: relative; width: 240px; height: 240px; filter: drop-shadow(0 1px 1px rgba(60, 40, 20, .18)) drop-shadow(0 8px 12px rgba(60, 40, 20, .18)); }
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .art { height: 260px; order: -1; overflow-x: clip; }  /* the tilted papers stuck out past 320 pt and scrolled the page sideways */
+  .art .paper { width: 190px; height: 190px; }
+  .art .paper.a { left: calc(50% - 170px); top: 30px; }
+  .art .paper.b { right: calc(50% - 170px); top: 40px; }
+  .art svg { width: 160px; height: 160px; }
+}
+@media (max-width: 560px) { .hero .cta .btn, .hero .cta .ghost { width: 100%; } }
+
+/* The menu bar: Heron's one item, live, before the clock, on a light menu bar. */
+.strip { padding: 18px 22px; display: grid; gap: 12px; }
+.mbar { height: 30px; border-radius: 4px; background: var(--bar); display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 0 14px;
+  color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.item { display: flex; align-items: center; gap: 10px; padding: 2px 8px; border-radius: 5px; background: rgba(0, 0, 0, .06); font: 700 12px var(--mono); }
+.item > svg { width: 17px; height: 17px; flex: none; }
 .lb { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
 .lb em { font: 700 7.5px/7px var(--sans); font-style: normal; letter-spacing: .05em; opacity: .8; }
-.lb i { display: block; width: 26px; height: 5px; border-radius: 3px; background: rgba(245, 245, 247, .28); overflow: hidden; }
-.lb i b { display: block; width: 100%; height: 100%; border-radius: 3px; background: #F5F5F7; transform-origin: left; transition: transform .6s; }
-.mbar .t small { font-size: 8px; opacity: .8; margin-right: 3px; }
-.mbar .net { font-size: 9px; line-height: 9.5px; text-align: right; }
-@media (max-width: 860px) { .top { grid-template-columns: minmax(0, 1fr); } .live { justify-items: center; } .intro .cta .dl { width: 100%; } }
-@media (max-width: 380px) { .mbar .net { display: none; } }
+.lb i { display: block; width: 26px; height: 5px; border-radius: 3px; background: rgba(28, 28, 31, .22); overflow: hidden; }
+.lb i b { display: block; width: 100%; height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; transition: transform .6s; }
+.item .t small { font-size: 8px; opacity: .8; margin-right: 3px; }
+.item .net { font-size: 9px; line-height: 9.5px; text-align: right; }
+.clock { font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .mbar .clock, .item .net { display: none; } .mbar { justify-content: center; } }
 
 /* Try it: the overview with sample readings; the card you point at opens its panel. */
-.try { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 48px; align-items: start; }
-.try .desk { padding: 28px; display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
-.pop, .panel { border-radius: 14px; background: #1B1B1D; border: 1px solid rgba(255, 255, 255, .12); color: #ECEEF7; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .8); }
-.pop { width: 360px; padding: 12px; display: grid; gap: 8px; }
-.pophead { display: flex; align-items: center; gap: 10px; padding: 2px 2px 6px; }
-.pophead b { font: 600 15px var(--sans); }
-.pophead small { display: block; font-size: 11px; color: #A3A8B8; }
-.card { all: unset; box-sizing: border-box; border-radius: 10px; background: #262A30; padding: 10px 12px; display: grid; gap: 6px; cursor: pointer; border: 1px solid transparent; transition: border-color .15s; }
-.card[aria-pressed="true"] { border-color: rgba(255, 255, 255, .4); }
-.card:focus-visible { outline: 2px solid #FF8A6B; outline-offset: 2px; }
-.card .row { display: flex; align-items: baseline; gap: 8px; }
-.card .t { font: 600 13px var(--sans); }
-.card .v { margin-left: auto; font: 700 18px var(--sans); font-variant-numeric: tabular-nums; }
-.card .v small { font-size: 11px; color: #A3A8B8; font-weight: 600; }
-.card .sub { font-size: 11px; color: #A3A8B8; font-variant-numeric: tabular-nums; }
-.track { height: 6px; border-radius: 3px; background: #3A3E46; overflow: hidden; }
-.fill { height: 6px; border-radius: 3px; transform-origin: left; }
-.fill.live { width: 100%; transition: transform .6s; }
-.panel { width: 340px; padding: 14px; display: grid; gap: 4px; align-content: start; }
-.panel h3 { margin: 0 0 6px; font: 600 14px var(--sans); }
-.panel [data-for] { display: none; }
-.panel [data-for].on { display: grid; }
-.prow { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .08); font-variant-numeric: tabular-nums; }
-.prow span:first-child { color: #C9CCD6; }
-.cores { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; align-items: end; height: 52px; margin-bottom: 6px; }
-.cores i { display: block; height: 100%; border-radius: 2px; background: #6AA7FF; transform-origin: bottom; transition: transform .6s; }
-.cores i:nth-child(n+11) { background: #9FC2FF; }
-@media (max-width: 960px) {
-  .try { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .try .desk { flex-direction: column; align-items: stretch; padding: 14px; }
-  .pop, .panel { width: 100%; }
+.try { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 48px; align-items: start; }
+.try .copy { padding-top: 24px; }
+.well { position: relative; border-radius: 6px; background: var(--well); box-shadow: inset 0 1px 4px rgba(60, 40, 20, .18); overflow: hidden; padding: 0 0 40px; }
+.well .mbar { border-radius: 0; background: #E2DACB; }
+.stage { display: flex; flex-direction: row-reverse; justify-content: flex-start; align-items: flex-start; gap: 16px; padding: 20px 40px 0; }
+/* Real heron-snap renders: the popover and the panel of the card pointed at. */
+.shot { flex: none; width: 360px; border-radius: 10px; overflow: hidden; background: #EFEBE4;
+  box-shadow: 0 0 0 1px rgba(60, 40, 20, .12), 0 24px 48px -16px rgba(60, 40, 20, .5); }
+.shot img { display: block; width: 100%; height: auto; }
+.pop { position: relative; }
+.hot { all: unset; position: absolute; border-radius: 6px; cursor: pointer; }
+.hot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--navy); }
+.hot:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.panel { margin-top: 0; transition: margin-top .25s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+.panel img { display: none; }
+.panel img.on { display: block; }
+.panel .close { all: unset; display: none; align-items: center; justify-content: center; position: sticky; top: 0; margin: 0 8px 0 auto;
+  width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--ink); cursor: pointer; }
+.panel .close:focus-visible { outline: 2px solid var(--coral); outline-offset: -4px; border-radius: 22px; }
+@media (max-width: 1200px) { .try { grid-template-columns: minmax(0, 1fr); gap: 20px; } .try .copy { padding-top: 0; } }
+/* Below 900 pt the popover and its panel side by side (816 pt) no longer fit the well, which
+   clipped the panel: the panel becomes the sheet. The script reads the same width (sheetWidth). */
+@media (max-width: 900px) {
+  .stage { flex-direction: column; align-items: stretch; padding: 14px 14px 0; }
+  .well { padding-bottom: 14px; }
+  .shot { width: 100%; max-width: 360px; align-self: center; }
+  /* Phone: a tapped card's panel rises as a sheet from the foot of the screen, over the popover. */
+  .panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 101; width: auto; max-width: 420px; margin: 0 auto;
+    max-height: 86vh; overflow-y: auto; overscroll-behavior: contain; background: #ECECEC; border-radius: 14px 14px 0 0;
+    padding: 8px 0 env(safe-area-inset-bottom); transform: translateY(105%); visibility: hidden;
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1), visibility 0s .3s; }
+  .panel.open { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+  .panel .close { display: flex; }
+  .scrim { position: fixed; inset: 0; z-index: 100; background: rgba(28, 28, 31, .4); }
+  .scrim[hidden] { display: none; }
 }
+@media (prefers-reduced-motion: reduce) { .panel, .panel.open { transition: none; } }
 
-/* Features: one card each, a small drawing on Heron's desk. */
-.fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.fcard { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 22px; display: grid; gap: 12px; align-content: start;
-  box-shadow: 0 1px 0 rgba(20, 22, 58, .04), 0 18px 40px -28px var(--shadow); }
-.fcard .art { height: 92px; border-radius: 12px; background: radial-gradient(120% 90% at 80% 0%, var(--desk-1), var(--desk-2) 70%); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.fcard h3 { margin: 0; font: 600 16px var(--sans); }
-.fcard p { font-size: 14px; line-height: 1.45; color: var(--mute); }
+ /* No card frames (cards.json or the render failed to load): the cards become a row of buttons. */
+.pop.nomap { overflow: visible; }
+.nomap .hot { all: revert; position: static; margin: 6px 4px 0 0; min-height: 44px; padding: 0 12px; font: 600 13px var(--sans); }
+.nomap .hot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--navy); }
+
+/* Features: one sheet each, lifting under the pointer. */
+.fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 16px; }
+.feat { padding: 20px; display: grid; gap: 10px; align-content: start; transition: transform .2s, box-shadow .2s; }
+.feat:hover { transform: translateY(-3px) rotate(-.3deg); box-shadow: 0 1px 0 rgba(60, 40, 20, .05), 0 4px 6px rgba(60, 40, 20, .12), 0 22px 30px -14px rgba(60, 40, 20, .4); }
+.feat h3 { margin: 0; font-size: 16px; }
+.feat p { font-size: 14px; color: var(--mute); line-height: 1.5; }
 @media (max-width: 960px) { .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .fgrid { grid-template-columns: minmax(0, 1fr); } }
 
-/* Sources */
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 15px; }
-th, td { text-align: left; padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
-th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); font-weight: 600; }
-td code { font: 13px var(--mono); color: var(--fg); }
-.tag { font: 600 12px var(--mono); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); white-space: nowrap; color: var(--mute); }
-.tag.private { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-
-/* AI usage */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
-.split .desk { padding: 28px; display: grid; justify-items: center; }
-.split .pop { width: 340px; }
-.acct { border-radius: 10px; background: #262A30; padding: 10px 12px; display: grid; gap: 7px; }
-.acct .row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #C9CCD6; }
-.acct .row b { color: #ECEEF7; font-size: 13px; }
-.acct .row span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
-@media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); gap: 20px; } .split .copy { grid-row: 1; } .split .desk { padding: 14px; } .split .pop { width: 100%; } }
-
-/* One command per line; the Copy button sits in its own bar above them, never over a command. */
-.code { position: relative; border-radius: 12px; background: var(--desk-2); color: #E6E8F5; border: 1px solid rgba(162, 167, 207, .22);
-  padding: 50px 20px 18px; font: 14px/1.8 var(--mono); white-space: pre; overflow-x: auto; }
-.code::before { content: "Terminal"; position: absolute; top: 14px; left: 20px; font: 600 12px var(--sans); color: #8F95C4; }
-.code button { position: absolute; top: 10px; right: 10px; border: 1px solid rgba(230, 232, 245, .25); background: transparent; color: #E6E8F5; font: 600 12px var(--sans);
-  padding: 5px 10px; border-radius: 7px; cursor: pointer; }
-.code button:hover { background: rgba(255, 255, 255, .08); }
-@media (max-width: 560px) { #get .dl { width: 100%; } }
-/* Heron only reads: the text, then what Heron reads, shows and never writes, drawn on the scene's desk. */
-.lead { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px 56px; align-items: end; }
-.lead .copy { display: grid; gap: 22px; }
-.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.checks li { display: flex; align-items: center; gap: 12px; font-size: 16px; }
-.checks i { width: 26px; height: 26px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
-.flow-desk { position: relative; border-radius: 18px; padding: 30px; display: grid; gap: 22px; color: #E6E8F5; border: 1px solid rgba(162, 167, 207, .18);
-  background: radial-gradient(120% 90% at 80% 0%, var(--desk-1), var(--desk-2) 70%); box-shadow: 0 30px 80px -40px rgba(11, 13, 38, .8); }
-.flow { display: grid; grid-template-columns: minmax(0, 1.25fr) 170px auto 170px minmax(0, 1fr); align-items: center; gap: 0 8px; }
-.node { border-radius: 14px; background: rgba(11, 13, 38, .55); border: 1px solid rgba(245, 245, 247, .14); padding: 16px; display: grid; gap: 8px; align-content: start; }
-.node b, .lane b { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #A2A7CF; }
-.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.node.out .chips { grid-template-columns: 1fr; }
-.chip { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.2; padding: 7px 9px; border-radius: 8px; background: rgba(245, 245, 247, .07); }
-.chip i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.arrows { display: grid; gap: 18px; }
-.arrow { display: grid; justify-items: center; gap: 4px; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #A2A7CF; }
-.arrow.reads { color: #FF8A6B; }
-.arrow svg { width: 100%; height: 14px; }
-.hub { display: grid; justify-items: center; gap: 8px; font: 600 13px var(--sans); }
-.hub svg { width: 84px; height: 84px; }
-.flow .down { display: none; }
-.lane { border-top: 1px dashed rgba(245, 245, 247, .22); padding-top: 18px; display: grid; gap: 10px; }
-.pills { display: flex; flex-wrap: wrap; gap: 10px; }
-.pill { font-size: 13px; padding: 8px 12px; border-radius: 999px; border: 1px dashed rgba(245, 245, 247, .3); }
-.pill em { font-style: normal; color: #A2A7CF; }
-@media (max-width: 860px) {
-  .lead { grid-template-columns: minmax(0, 1fr); }
-  .flow-desk { padding: 20px; }
-  .flow { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .flow .arrows { display: none; }
-  .flow .down { display: flex; justify-content: center; align-items: center; gap: 36px; font: 600 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #A2A7CF; }
-  .flow .down span { display: inline-flex; align-items: center; gap: 8px; }
-  .flow .down .reads { color: #FF8A6B; }
-  .hub svg { width: 72px; height: 72px; }
+/* Sources: reading, source, how public its API is. */
+.table { margin-top: 16px; padding: 8px 28px 16px; }
+.tr { display: grid; grid-template-columns: 200px minmax(0, 1fr) 130px; gap: 16px; padding: 12px 0; border-top: 1px solid var(--rule); align-items: center; }
+.tr.th { border-top: 0; padding: 10px 0; }
+.tr b { font-size: 14px; }
+.tr code { font: 12.5px var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+.tag { justify-self: start; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 3px; }
+.tag.public { color: var(--memory); background: #E3F1EA; }
+.tag.undoc { color: var(--network); background: #F6ECDB; }
+.tag.private { color: var(--ai); background: #F6E3EE; }
+.table .note { margin-top: 14px; }
+@media (max-width: 720px) {
+  .table { padding: 4px 18px 16px; }
+  .tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .tr code { grid-column: 1 / -1; grid-row: 2; }
+  .tr.th span:nth-child(2) { display: none; }
 }
 
-/* Get Heron: the download and its steps, then the source build beside it. */
-.getgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 56px; align-items: start; }
-.getgrid > div { display: grid; gap: 22px; align-content: start; }
-#get h3 { font: 700 20px var(--display); letter-spacing: -.01em; margin: 0; }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: s; }
-.steps li { display: flex; gap: 12px; align-items: baseline; font-size: 15px; color: var(--mute); }
-.steps li::before { counter-increment: s; content: counter(s); flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; transform: translateY(-1px);
-  border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--mono); color: var(--accent); }
-.steps b { color: var(--fg); font-weight: 600; }
-@media (max-width: 860px) { .getgrid { grid-template-columns: minmax(0, 1fr); } }
-footer { border-top: 1px solid var(--line); margin-top: 120px; padding-block: 28px; font-size: 14px; color: var(--mute); }
-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
-@media (prefers-reduced-motion: reduce) { .lb i b, .fill.live, .cores i, .card { transition: none; } }
+/* AI usage: the copy beside the card, example accounts. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 64px; align-items: center; }
+.split .copy { gap: 14px; }
+.lab.ai { color: var(--ai); }
+.checks { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.checks i { width: 20px; height: 20px; border-radius: 50%; background: var(--navy); color: var(--sheet); display: inline-flex; align-items: center; justify-content: center; flex: none; font-style: normal; font-size: 12px; }
+.aicard { transform: rotate(1.2deg); justify-self: center; }
+.aicard .shot { width: 336px; max-width: 100%; }
+@media (max-width: 960px) { .split { grid-template-columns: minmax(0, 1fr); gap: 28px; } .aicard { transform: none; justify-self: center; width: 100%; max-width: 420px; } }
+
+/* Privacy: what Heron reads, shows, never writes, and when it goes online. */
+/* Privacy: one desk. The Mac's readings flow one way into Heron and out to your screen; a dashed
+   line out of Heron goes online, only to the three places named. */
+.flow { display: grid; grid-template-columns: auto 92px auto 76px auto minmax(0, 1fr); align-items: center; gap: 0 10px; margin-top: 24px; }
+.mac { padding: 16px 18px 18px; display: grid; gap: 12px; }
+.srcs { display: grid; grid-template-columns: repeat(2, auto); gap: 10px 18px; }
+.src { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.wire { display: grid; gap: 10px; justify-items: stretch; font-size: 12px; font-weight: 700; }
+.wire span { display: flex; justify-content: center; gap: 4px; padding-bottom: 4px; }
+.wire .go { color: var(--memory); border-bottom: 2px solid var(--memory); }
+.wire .no { color: var(--warning); border-bottom: 2px dashed var(--warning); text-decoration: line-through; }
+.hub { display: grid; justify-items: center; gap: 2px; position: relative; }
+.hub svg { width: 84px; height: 84px; filter: drop-shadow(0 10px 14px rgba(60, 40, 20, .28)); }
+.hub b { font-size: 15px; margin-top: 6px; }
+.hub small { font-size: 12px; color: var(--mute); }
+.screen { display: grid; gap: 8px; justify-items: start; }
+.screen img { width: 180px; height: 190px; object-fit: cover; object-position: top; border-radius: 8px; transform: rotate(-1.5deg);
+  box-shadow: 0 0 0 1px rgba(60, 40, 20, .12), 0 16px 32px -12px rgba(60, 40, 20, .45); }
+.online { display: grid; gap: 8px; align-content: center; margin-left: 28px; padding-left: 22px; border-left: 2px dashed var(--network); }
+.online .lab { color: var(--network); }
+.dest { display: grid; gap: 2px; padding: 10px 14px; border-radius: 6px; background: var(--sheet); font-size: 12px; color: var(--mute);
+  box-shadow: 0 1px 0 rgba(60, 40, 20, .05), 0 2px 3px rgba(60, 40, 20, .10); }
+.dest b { font-size: 13px; color: var(--ink); }
+@media (max-width: 1100px) {
+  .flow { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+  .wire { width: 120px; }
+  .online { margin: 8px 0 0; padding: 16px 0 0; border-left: 0; border-top: 2px dashed var(--network); justify-items: center; }
+}
+.pchecks { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 12px; }
+@media (max-width: 760px) { .wire { transform: rotate(90deg); width: 70px; margin: 22px 0; } }
+
+/* Get Heron: the download and its steps beside the source build. */
+.get { padding: 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
+.get > div { display: grid; gap: 16px; align-content: start; }
+.get h3 { margin: 0; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 14px; counter-reset: s; }
+.steps li { display: flex; gap: 14px; align-items: baseline; font-size: 14px; line-height: 1.5; }
+.steps li::before { counter-increment: s; content: counter(s); font-stretch: 125%; font-weight: 800; font-size: 22px; color: var(--coral); width: 22px; flex: none; }
+/* One command per line; the Copy button sits in its own bar above them, never over a command. */
+/* The bar (Terminal, Copy) stays put; only the commands scroll sideways on a narrow screen. */
+.code { border-radius: 4px; background: #1E1F24; color: var(--desk); overflow: hidden; }
+.code .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 0 20px; font: 600 12px var(--sans); color: #B4B0A6; }
+#cmds { display: block; padding: 12px 20px 18px; font: 13.5px/1.7 var(--mono); white-space: pre; overflow-x: auto; }
+.code button { border: 0; background: rgba(243, 238, 228, .12); color: var(--desk); font: 700 11px var(--sans);
+  padding: 5px 9px; border-radius: 3px; cursor: pointer; min-height: 26px; }
+.code button:hover { background: rgba(243, 238, 228, .22); }
+@media (max-width: 760px) { .code button { min-height: 44px; min-width: 44px; } }
+@media (max-width: 960px) { .get { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; gap: 36px; } }
+@media (max-width: 560px) { .get .cta .btn { width: 100%; } }
+
+footer { margin-top: 64px; padding-block: 20px 40px; font-size: 13px; color: var(--mute); }
+footer .wrap > div { border-top: 1px solid var(--edge); padding-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+footer svg { width: 20px; height: 20px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .lb i b, .feat { transition: none; } .feat:hover { transform: none; } }
 </style>
 <title>Heron for Mac</title>
 </head>
 
 <body>
+<!-- Heron's mark: the paper tile (HeronMark, no tick marks) and the menu bar glyph (HeronShape). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 100 100"><rect x="2.5" y="2.5" width="95" height="95" rx="22" fill="#FFFDF8" stroke="#E4DCCB"/><path d="M28.8 77.2 A30 30 0 1 1 71.2 77.2" fill="none" stroke="#262B66" stroke-opacity=".12" stroke-width="6" stroke-linecap="round"/><path d="M28.8 77.2 A30 30 0 0 1 70.3 33.9" fill="none" stroke="#FF7A59" stroke-width="6" stroke-linecap="round"/><path d="M50.3 49.5 L67.6 36.8 Q63.4 47.1 56.5 55.2 Z" fill="#D9573A"/><path d="M50.3 49.5 L67.6 36.8 L53.4 52.3 Z" fill="#FF7A59"/><circle cx="50" cy="56" r="8" fill="#262B66"/><circle cx="49.6" cy="54.0" r="1.8" fill="#FFFDF8"/></symbol>
+  <symbol id="glyph" viewBox="8 8 84 84"><path d="M24.5 81.5A36 36 0 1 1 75.5 81.4" fill="none" stroke="#1C1C1F" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/><path d="M24.5 81.5A36 36 0 0 1 74.3 29.5" fill="none" stroke="#1C1C1F" stroke-width="10" stroke-linecap="round"/><circle cx="50" cy="56" r="12" fill="#1C1C1F"/><path d="M50.7 48.5L70.3 33.9Q65.1 45.7 57.4 54.7Z" fill="#1C1C1F"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></g></symbol>
+  <symbol id="i-gpu" viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h4M15 14h4"/></g></symbol>
+  <symbol id="i-mem" viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 17v3M11 17v3M15 17v3M7 10v4M11 10v4M15 10v4"/></g></symbol>
+  <symbol id="i-net" viewBox="0 0 24 24"><path d="M7 4v16M7 20l-4-4M7 20l4-4M17 20V4M17 4l-4 4M17 4l4 4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-temp" viewBox="0 0 24 24"><path d="M12 3a2 2 0 0 1 2 2v9a4 4 0 1 1-4 0V5a2 2 0 0 1 2-2z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bat" viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M5 10v4M8 10v4M11 10v4"/></g></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
-<div class="bar-wrap wrap">
-  <header class="bar">
-    <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262B66"/><stop offset="1" stop-color="#0B0D26"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="22" fill="url(#t)"/><path d="M28.8 77.2 A30 30 0 1 1 71.2 77.2" fill="none" stroke="#F2F5F5" stroke-opacity=".25" stroke-width="5" stroke-linecap="round"/><path d="M28.8 77.2 A30 30 0 0 1 70.3 34.1" fill="none" stroke="#FF7A59" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="7" fill="#F2F5F5"/><path d="M50.6 49.9 L66.9 37.6 Q62.6 47.6 56.2 55.1 Z" fill="#FF7A59"/></svg>
-    <a class="name" href="#top">Heron</a>
-    <nav aria-label="Page"><a href="#try">Try it</a><a href="#features">Features</a><a href="#sources">Sources</a><a href="#ai">AI usage</a></nav>
-    <a class="dl" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download</a>
-  </header>
-</div>
+<header class="top-bar">
+  <div class="wrap">
+    <svg width="32" height="32" aria-hidden="true"><use href="#mark"/></svg>
+    <a class="name d" href="#top">Heron</a>
+    <nav aria-label="Page"><a href="#try">Try it</a><a href="#features">Features</a><a href="#sources">Sources</a><a href="#ai">AI usage</a><a href="#privacy">Privacy</a></nav>
+    <a class="btn" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="16" height="16" aria-hidden="true"><use href="#i-dl"/></svg>Download</a>
+  </div>
+</header>
 
 <main class="wrap" id="top">
-  <div class="top">
-    <section class="intro">
-      <h1>Everything your Mac is doing, one glance away.</h1>
-      <p>A menu bar monitor for Apple silicon Macs: CPU, GPU, memory, disk, network, temperatures, fans, power, battery, and how much of your Claude, ChatGPT or OpenCode plan is left. It only ever reads.</p>
-      <div class="cta"><a class="dl" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download for Mac</a><a class="ghost" href="#try">Try it below<span aria-hidden="true">↓</span></a></div>
+  <div class="hero">
+    <section class="copy">
+      <span class="lab">Menu bar monitor · Apple silicon</span>
+      <h1 class="d">Everything your Mac is doing, one glance away.</h1>
+      <p>CPU, GPU, memory, disk, network, temperatures, fans, power, battery, and how much of your Claude, ChatGPT or OpenCode plan is left. It only ever reads.</p>
+      <div class="cta"><a class="btn" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="18" height="18" aria-hidden="true"><use href="#i-dl"/></svg>Download for Mac</a><a class="ghost" href="#try">Try it below&nbsp;<span aria-hidden="true">↓</span></a></div>
       <div class="facts"><span>macOS 14 or later</span><span>Apple silicon</span><span>Free, open source (MIT)</span></div>
     </section>
-    <div class="desk live">
-      <div class="mbar" role="img" aria-label="Heron's menu bar item, with sample readings">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.3 17.7A8 8 0 1 1 17.7 17.7"/><path d="M12.8 11.2l3.6-3.6"/><circle cx="12" cy="12" r="1.8" fill="#F5F5F7" stroke="none"/></svg>
+    <div class="art" aria-hidden="true">
+      <div class="sheet paper a"></div>
+      <div class="sheet paper b"></div>
+      <svg viewBox="0 0 100 100"><use href="#mark"/></svg>
+    </div>
+  </div>
+
+  <section class="sheet strip">
+    <div class="mbar">
+      <span class="item" role="img" aria-label="Heron's menu bar item, with sample readings">
+        <svg aria-hidden="true"><use href="#glyph"/></svg>
         <span class="lb"><em>CPU</em><i><b data-bar="cpu" style="transform:scaleX(.22)"></b></i></span>
         <span class="lb"><em>GPU</em><i><b data-bar="gpu" style="transform:scaleX(.31)"></b></i></span>
         <span class="lb"><em>MEM</em><i><b data-bar="mem" style="transform:scaleX(.71)"></b></i></span>
         <span class="t"><small>CPU</small><span data-v="temp">64</span>°</span>
-        <span class="net">↓ <span data-v="down">3.4</span> MB/s<br>↑ <span data-v="up">0.8</span> MB/s</span>
-      </div>
-      <p>Your menu bar, live. Sample readings, moving as they would on your Mac.</p>
+        <span class="net">↓ <span data-v="down">3.4 MB/s</span><br>↑ <span data-v="up">0.8 MB/s</span></span>
+      </span>
+      <span class="clock" data-clock></span>
     </div>
-  </div>
+    <p class="note">Your menu bar, live. Sample readings, the same as the overview’s below.</p>
+  </section>
 
   <section class="try" id="try">
     <div class="copy">
-      <span class="kicker">Try it here</span>
-      <h2>Point at a card</h2>
-      <p class="mute">Heron’s overview, drawn here with sample readings that move as they would on your Mac. Each card opens its panel beside it, the way it does under your menu bar.</p>
+      <span class="lab">Try it here</span>
+      <h2 class="d">Point at a card</h2>
+      <p class="rd">Heron’s overview, rendered by the app itself from sample readings that move as they would on your Mac, and example accounts. Each card opens its panel beside it, the way it does under your menu bar.</p>
       <p class="note">On a phone, tap a card.</p>
     </div>
-    <div class="desk">
-      <div class="pop">
-        <div class="pophead"><svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="url(#t)" stroke="rgba(245,245,247,.18)"/><path d="M28.8 77.2 A30 30 0 1 1 71.2 77.2" fill="none" stroke="#F2F5F5" stroke-opacity=".25" stroke-width="5" stroke-linecap="round"/><path d="M28.8 77.2 A30 30 0 0 1 70.3 34.1" fill="none" stroke="#FF7A59" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="7" fill="#F2F5F5"/><path d="M50.6 49.9 L66.9 37.6 Q62.6 47.6 56.2 55.1 Z" fill="#FF7A59"/></svg><div><b>Heron</b><small>MacBook Pro 14″ · M3 Max · sample readings</small></div></div>
-        <button class="card" type="button" data-part="cpu" aria-pressed="true" aria-controls="panel"><span class="row"><span class="t" style="color:#6AA7FF">CPU</span><span class="v"><span data-v="cpu">22</span><small>%</small></span></span><span class="track"><span class="fill live" data-bar="cpu" style="display:block;background:#6AA7FF;transform:scaleX(.22)"></span></span><span class="sub"><span data-v="temp">64</span>° · 14 cores</span></button>
-        <button class="card" type="button" data-part="gpu" aria-pressed="false" aria-controls="panel"><span class="row"><span class="t" style="color:#BB92FF">GPU</span><span class="v"><span data-v="gpu">31</span><small>%</small></span></span><span class="track"><span class="fill live" data-bar="gpu" style="display:block;background:#BB92FF;transform:scaleX(.31)"></span></span></button>
-        <button class="card" type="button" data-part="memory" aria-pressed="false" aria-controls="panel"><span class="row"><span class="t" style="color:#3DDC97">Memory</span><span class="v"><span data-v="memGB">25.6</span><small> / 36 GB</small></span></span><span class="track"><span class="fill live" data-bar="mem" style="display:block;background:#3DDC97;transform:scaleX(.71)"></span></span><span class="sub">Pressure normal</span></button>
-        <button class="card" type="button" data-part="network" aria-pressed="false" aria-controls="panel"><span class="row"><span class="t" style="color:#FFB020">Network</span><span class="v"><small>↓</small> <span data-v="down">3.4</span> <small>MB/s</small></span></span><span class="sub">↑ <span data-v="up">0.8</span> MB/s · Wi-Fi</span></button>
-        <button class="card" type="button" data-part="sensors" aria-pressed="false" aria-controls="panel"><span class="row"><span class="t" style="color:#FF7E7C">Sensors</span><span class="v"><span data-v="temp">64</span>°</span></span><span class="sub">Hottest · CPU · fans 2,180 rpm</span></button>
-        <button class="card" type="button" data-part="battery" aria-pressed="false" aria-controls="panel"><span class="row"><span class="t" style="color:#3DDC97">Battery</span><span class="v">80<small>%</small></span></span><span class="track"><span class="fill" style="display:block;width:80%;background:#3DDC97"></span></span><span class="sub">Held at its 80% limit</span></button>
+    <div class="well">
+      <div class="mbar" aria-hidden="true">
+        <span class="item"><svg><use href="#glyph"/></svg><span class="lb"><em>CPU</em><i><b data-bar="cpu" style="transform:scaleX(.22)"></b></i></span><span class="lb"><em>MEM</em><i><b data-bar="mem" style="transform:scaleX(.71)"></b></i></span><span class="t"><small>CPU</small><span data-v="temp">64</span>°</span></span>
+        <span class="clock" data-clock></span>
       </div>
-      <div class="panel" id="panel" aria-live="polite">
-        <div data-for="cpu" class="on"><h3>CPU · <span data-v="cpu">22</span>%</h3><div class="cores" aria-hidden="true">
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="prow"><span>Performance cores</span><span>10</span></div><div class="prow"><span>Efficiency cores</span><span>4</span></div>
-          <div class="prow"><span>Xcode</span><span>18%</span></div><div class="prow"><span>Safari</span><span>6%</span></div><div class="prow"><span>WindowServer</span><span>4%</span></div></div>
-        <div data-for="gpu"><h3>GPU · <span data-v="gpu">31</span>%</h3><div class="prow"><span>Device</span><span><span data-v="gpu">31</span>%</span></div><div class="prow"><span>Power</span><span>1.0 W</span></div><div class="prow"><span>Temperature</span><span>62°</span></div></div>
-        <div data-for="memory"><h3>Memory · <span data-v="memGB">25.6</span> of 36 GB</h3><div class="prow"><span>App</span><span>9.4 GB</span></div><div class="prow"><span>Wired</span><span>5.9 GB</span></div><div class="prow"><span>Compressed</span><span>6.2 GB</span></div><div class="prow"><span>Swap</span><span>1.1 GB</span></div></div>
-        <div data-for="network"><h3>Network · Wi-Fi</h3><div class="prow"><span>Download</span><span><span data-v="down">3.4</span> MB/s</span></div><div class="prow"><span>Upload</span><span><span data-v="up">0.8</span> MB/s</span></div><div class="prow"><span>This session</span><span>2.4 GB ↓ · 310 MB ↑</span></div></div>
-        <div data-for="sensors"><h3>Sensors · 162 sensors, 2 fans</h3><div class="prow"><span>CPU, hottest</span><span><span data-v="temp">64</span>°</span></div><div class="prow"><span>GPU</span><span>62°</span></div><div class="prow"><span>SSD</span><span>41°</span></div><div class="prow"><span>Left fan</span><span>2,180 rpm</span></div></div>
-        <div data-for="battery"><h3>Battery · 80%</h3><div class="prow"><span>Health</span><span>83%</span></div><div class="prow"><span>Cycles</span><span>212</span></div><div class="prow"><span>Charge limit</span><span>80%</span></div><div class="prow"><span>Temperature</span><span>34°</span></div></div>
+      <div class="stage">
+        <div class="shot pop">
+          <img src="img/popover-0.webp" width="360" alt="Heron’s overview: CPU, GPU, memory, network, disk, AI usage, sensors and battery cards, with sample readings">
+          <button class="hot" type="button" data-part="cpu" aria-pressed="true" aria-controls="panel" aria-label="CPU: show its panel"></button>
+          <button class="hot" type="button" data-part="gpu" aria-pressed="false" aria-controls="panel" aria-label="GPU: show its panel"></button>
+          <button class="hot" type="button" data-part="memory" aria-pressed="false" aria-controls="panel" aria-label="Memory: show its panel"></button>
+          <button class="hot" type="button" data-part="network" aria-pressed="false" aria-controls="panel" aria-label="Network: show its panel"></button>
+          <button class="hot" type="button" data-part="disk" aria-pressed="false" aria-controls="panel" aria-label="Disk: show its panel"></button>
+          <button class="hot" type="button" data-part="ai" aria-pressed="false" aria-controls="panel" aria-label="AI usage: show its panel"></button>
+          <button class="hot" type="button" data-part="sensors" aria-pressed="false" aria-controls="panel" aria-label="Sensors: show its panel"></button>
+          <button class="hot" type="button" data-part="battery" aria-pressed="false" aria-controls="panel" aria-label="Battery: show its panel"></button>
+        </div>
+        <div class="shot panel" id="panel" aria-live="polite" aria-label="Panel">
+          <button class="close" type="button" aria-label="Close the panel">×</button>
+          <img data-for="cpu" class="on" src="img/panel-cpu-0.webp" width="360" alt="Heron’s CPU panel, with sample readings">
+          <img data-for="gpu" src="img/panel-gpu-0.webp" width="360" alt="Heron’s GPU panel, with sample readings" loading="lazy">
+          <img data-for="memory" src="img/panel-memory-0.webp" width="360" alt="Heron’s Memory panel, with sample readings" loading="lazy">
+          <img data-for="network" src="img/panel-network-0.webp" width="360" alt="Heron’s Network panel, with sample readings" loading="lazy">
+          <img data-for="disk" src="img/panel-disk-0.webp" width="360" alt="Heron’s Disk panel, with sample readings" loading="lazy">
+          <img data-for="ai" src="img/panel-ai-0.webp" width="360" alt="Heron’s AI usage panel, with sample readings" loading="lazy">
+          <img data-for="sensors" src="img/panel-sensors-0.webp" width="360" alt="Heron’s Sensors panel, with sample readings" loading="lazy">
+          <img data-for="battery" src="img/panel-battery-0.webp" width="360" alt="Heron’s Battery panel, with sample readings" loading="lazy">
+        </div>
       </div>
+      <div class="scrim" hidden></div>
     </div>
   </section>
 
   <section id="features">
-    <div class="copy"><span class="kicker">Features</span><h2>What it does, at a glance</h2></div>
+    <span class="lab">Features</span>
+    <h2 class="d">What it does, at a glance</h2>
     <div class="fgrid">
-      <div class="fcard"><div class="art"><div class="mbar" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round"><path d="M6.3 17.7A8 8 0 1 1 17.7 17.7"/><path d="M12.8 11.2l3.6-3.6"/><circle cx="12" cy="12" r="1.8" fill="#F5F5F7" stroke="none"/></svg><span class="lb"><em>CPU</em><i><b style="transform:scaleX(.3)"></b></i></span><span class="lb"><em>MEM</em><i><b style="transform:scaleX(.7)"></b></i></span><span>64°</span></div></div><h3>One menu bar item</h3><p>The Heron icon, with the readings you pick beside it, in bars, numbers or graphs.</p></div>
-      <div class="fcard"><div class="art"><svg width="120" height="64" viewBox="0 0 120 64" aria-hidden="true"><rect x="8" y="6" width="46" height="52" rx="6" fill="#1B1B1D" stroke="rgba(255,255,255,.2)"/><rect x="13" y="12" width="36" height="9" rx="3" fill="#262A30"/><rect x="13" y="24" width="36" height="9" rx="3" fill="#262A30" stroke="#6AA7FF"/><rect x="13" y="36" width="36" height="9" rx="3" fill="#262A30"/><rect x="60" y="14" width="52" height="40" rx="6" fill="#1B1B1D" stroke="rgba(255,255,255,.2)"/><path d="M66 46h40M66 38h28M66 30h34" stroke="#6AA7FF" stroke-width="2" stroke-linecap="round" opacity=".7"/></svg></div><h3>An overview, then the details</h3><p>Click once for every section; point at one and its panel opens beside it.</p></div>
-      <div class="fcard"><div class="art"><svg width="120" height="56" viewBox="0 0 120 56" aria-hidden="true"><path d="M4 44 C20 40 26 18 40 24 S62 46 76 30 S98 10 116 16" fill="none" stroke="#6AA7FF" stroke-width="2.5" stroke-linecap="round"/><path d="M4 50h112" stroke="rgba(255,255,255,.15)"/></svg></div><h3>History for any row</h3><p>A chart mark on a row opens its last minute, hour or day.</p></div>
-      <div class="fcard"><div class="art"><svg width="120" height="56" viewBox="0 0 120 56" aria-hidden="true"><g fill="#FF7E7C"><rect x="8" y="18" width="8" height="30" rx="2" opacity=".4"/><rect x="21" y="30" width="8" height="18" rx="2" opacity=".47"/><rect x="34" y="12" width="8" height="36" rx="2" opacity=".54"/><rect x="47" y="26" width="8" height="22" rx="2" opacity=".61"/><rect x="60" y="8" width="8" height="40" rx="2" opacity=".68"/><rect x="73" y="34" width="8" height="14" rx="2" opacity=".75"/><rect x="86" y="22" width="8" height="26" rx="2" opacity=".82"/><rect x="99" y="28" width="8" height="20" rx="2" opacity=".89"/></g></svg></div><h3>Sensors and fans</h3><p>Every temperature sensor, grouped and named, and each fan’s speed.</p></div>
-      <div class="fcard"><div class="art"><svg width="96" height="44" viewBox="0 0 96 44" aria-hidden="true"><rect x="3" y="6" width="80" height="32" rx="8" fill="none" stroke="#F5F5F7" stroke-opacity=".6" stroke-width="3"/><rect x="9" y="12" width="54" height="20" rx="4" fill="#3DDC97"/><rect x="86" y="16" width="6" height="12" rx="2" fill="#F5F5F7" fill-opacity=".6"/></svg></div><h3>Battery health</h3><p>Charge, health, cycles and the charge limit macOS sets.</p></div>
-      <div class="fcard"><div class="art"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#FFB020" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/></svg></div><h3>Alerts with a repeat limit</h3><p>Heat, a nearly full disk, low battery: told once, not every minute.</p></div>
-      <div class="fcard"><div class="art"><svg width="120" height="56" viewBox="0 0 120 56" aria-hidden="true"><rect x="6" y="12" width="108" height="8" rx="4" fill="rgba(255,255,255,.15)"/><rect x="6" y="12" width="78" height="8" rx="4" fill="#BB92FF"/><rect x="6" y="34" width="108" height="8" rx="4" fill="rgba(255,255,255,.15)"/><rect x="6" y="34" width="26" height="8" rx="4" fill="#FF7E7C"/></svg></div><h3>Your AI plan limits</h3><p>Claude, ChatGPT and OpenCode: what’s left, when it resets, and whether your pace runs out first.</p></div>
-      <div class="fcard"><div class="art"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#3DDC97" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg></div><h3>It only reads</h3><p>No root helper, no background service; it never changes fans or power settings.</p></div>
-      <div class="fcard"><div class="art"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#6AA7FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg></div><h3>Keeps itself up to date</h3><p>Checks once a day, marks its icon when a new version is out, installs when you say.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--navy)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></span><h3>One menu bar item</h3><p>The Heron icon, with the readings you pick beside it, in bars, numbers or graphs, labels beside or above. Drag them into your order.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--navy)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span><h3>An overview, then the details</h3><p>Click once for every section; point at one and its panel opens beside it. Open Heron for a page per part of your Mac.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--cpu)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg></span><h3>History for any row</h3><p>A row with a history opens its last minute, hour or day, with the time under your pointer.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--sensors)"><svg aria-hidden="true"><use href="#i-temp"/></svg></span><h3>Sensors and fans</h3><p>Every temperature sensor, grouped and named, and each fan’s speed.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--battery)"><svg aria-hidden="true"><use href="#i-bat"/></svg></span><h3>Battery health</h3><p>Charge, health, cycles, the charge limit macOS sets and the power adapter’s watts.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--warning)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><h3>Alerts with a repeat limit</h3><p>Heat, a nearly full disk, low battery: told once, not every minute, and the last ones kept in a list.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--ai)"><svg aria-hidden="true"><use href="#i-ai"/></svg></span><h3>Your AI plan limits</h3><p>Claude, ChatGPT and OpenCode: what’s left, when it resets, and whether your pace runs out first.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--graphite)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h3>It only reads</h3><p>No root helper, no background service; it never changes fans or power settings.</p></div>
+      <div class="sheet feat"><span class="tile" style="background:var(--network)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg></span><h3>Keeps itself up to date</h3><p>Checks once a day, marks its icon when a new version is out, installs when you say.</p></div>
     </div>
   </section>
 
   <section id="sources">
-    <div class="copy"><span class="kicker">Sources</span><h2>Where every number comes from</h2></div>
-    <p class="mute">Some readings have no public API on Apple silicon. Heron reads them the way macOS's own tools do, and never writes to them.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Reading</th><th>Source</th><th>API</th></tr></thead>
-        <tbody>
-          <tr><td>CPU per core</td><td><code>host_processor_info</code>, performance and efficiency cores from <code>IODeviceTree:/cpus</code></td><td><span class="tag">public</span></td></tr>
-          <tr><td>Memory</td><td><code>host_statistics64</code>, swap from <code>vm.swapusage</code>, pressure from <code>kern.memorystatus_level</code></td><td><span class="tag">public</span></td></tr>
-          <tr><td>Network</td><td><code>sysctl(NET_RT_IFLIST2)</code>, 64-bit counters</td><td><span class="tag">public</span></td></tr>
-          <tr><td>Battery</td><td><code>IOPSCopyPowerSourcesInfo</code> and the <code>AppleSmartBattery</code> registry</td><td><span class="tag">public</span></td></tr>
-          <tr><td>GPU</td><td><code>IOAccelerator</code> performance statistics</td><td><span class="tag">undocumented</span></td></tr>
-          <tr><td>Temperatures, fans</td><td>SMC keys (<code>T…</code>, <code>F&lt;n&gt;Ac</code>)</td><td><span class="tag private">private</span></td></tr>
-          <tr><td>Power, CPU clocks</td><td>IOReport energy model and CPU state residency</td><td><span class="tag private">private</span></td></tr>
-        </tbody>
-      </table>
+    <span class="lab">Sources</span>
+    <h2 class="d">Where every number comes from</h2>
+    <p class="rd" style="margin-top:4px;max-width:760px">Some readings have no public API on Apple silicon. Heron reads them the way macOS's own tools do, and never writes to them.</p>
+    <div class="sheet table" role="table" aria-label="Where every number comes from">
+      <div class="tr th lab" role="row"><span role="columnheader">Reading</span><span role="columnheader">Source</span><span role="columnheader">API</span></div>
+      <div class="tr" role="row"><b role="cell">CPU per core</b><code role="cell">host_processor_info, performance and efficiency cores from IODeviceTree:/cpus</code><span class="tag public" role="cell">public</span></div>
+      <div class="tr" role="row"><b role="cell">Memory</b><code role="cell">host_statistics64, swap from vm.swapusage, pressure from kern.memorystatus_level</code><span class="tag public" role="cell">public</span></div>
+      <div class="tr" role="row"><b role="cell">Network</b><code role="cell">sysctl(NET_RT_IFLIST2), 64-bit counters</code><span class="tag public" role="cell">public</span></div>
+      <div class="tr" role="row"><b role="cell">Battery</b><code role="cell">IOPSCopyPowerSourcesInfo and the AppleSmartBattery registry</code><span class="tag public" role="cell">public</span></div>
+      <div class="tr" role="row"><b role="cell">Power adapter</b><code role="cell">IOPSCopyExternalPowerAdapterDetails</code><span class="tag public" role="cell">public</span></div>
+      <div class="tr" role="row"><b role="cell">GPU</b><code role="cell">IOAccelerator performance statistics</code><span class="tag undoc" role="cell">undocumented</span></div>
+      <div class="tr" role="row"><b role="cell">Temperatures, fans</b><code role="cell">SMC keys (T…, F&lt;n&gt;Ac)</code><span class="tag private" role="cell">private</span></div>
+      <div class="tr" role="row"><b role="cell">Power, CPU clocks</b><code role="cell">IOReport energy model and CPU state residency</code><span class="tag private" role="cell">private</span></div>
+      <p class="note">The public readings (CPU, memory, network, disk, battery) are cross-checked in Heron's tests against a second macOS API, so a parsing mistake shows up as a mismatch; fans and clocks are held to their own limits.</p>
     </div>
-    <p class="note">The public readings (CPU, memory, network, disk, battery) are cross-checked in Heron's tests against a second macOS API, so a parsing mistake shows up as a mismatch; fans and clocks are held to their own limits.</p>
   </section>
-
 
   <section id="ai">
     <div class="split">
-      <div class="desk">
-        <div class="pop">
-          <div class="pophead"><svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="url(#t)" stroke="rgba(245,245,247,.18)"/><path d="M28.8 77.2 A30 30 0 1 1 71.2 77.2" fill="none" stroke="#F2F5F5" stroke-opacity=".25" stroke-width="5" stroke-linecap="round"/><path d="M28.8 77.2 A30 30 0 0 1 70.3 34.1" fill="none" stroke="#FF7A59" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="7" fill="#F2F5F5"/><path d="M50.6 49.9 L66.9 37.6 Q62.6 47.6 56.2 55.1 Z" fill="#FF7A59"/></svg><div><b>AI usage</b><small>Most urgent first · example accounts</small></div></div>
-          <div class="acct"><div class="row"><b>ChatGPT</b><span>Pro</span></div>
-            <div class="row"><span>Weekly</span><span>97% left · resets Monday</span></div><div class="track"><div class="fill" style="width:97%;background:#3DDC97"></div></div>
-            <div class="row"><span>5 hours</span><span style="color:#FF7E7C">8% left · out in 16 min</span></div><div class="track"><div class="fill" style="width:8%;background:#FF7E7C"></div></div></div>
-          <div class="acct"><div class="row"><b>Claude</b><span>Max</span></div>
-            <div class="row"><span>5 hours</span><span>26% left · resets 18:40</span></div><div class="track"><div class="fill" style="width:26%;background:#FFB020"></div></div></div>
-        </div>
-      </div>
       <div class="copy">
-        <span class="kicker">AI usage</span>
-        <h2>Your AI plan limits sit next to your CPU</h2>
-        <p class="mute">Claude, ChatGPT (Codex) and OpenCode: every limit with what’s left, when it resets, and whether the current pace runs out first. The card shows the most urgent ones, or the ones you pick, and they can sit in the menu bar too.</p>
+        <span class="lab ai">AI usage</span>
+        <h2 class="d">Your AI plan limits sit next to your CPU</h2>
+        <p class="rd">Claude, ChatGPT (Codex) and OpenCode: every limit with what’s left, when it resets, and whether the current pace runs out first. The card shows the most urgent ones, or the ones you pick, and they can sit in the menu bar too.</p>
         <ul class="checks">
-          <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>A borrowed Claude Code or Codex sign-in is only read, never renewed</li>
-          <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>Limit resets on a 30-day strip; Heron asks before spending one</li>
-          <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>Today and Yesterday are your own days, in your time zone</li>
+          <li><i aria-hidden="true">✓</i>A borrowed Claude Code or Codex sign-in is only read, never renewed</li>
+          <li><i aria-hidden="true">✓</i>Limit resets on a 30-day strip; Heron asks before spending one</li>
+          <li><i aria-hidden="true">✓</i>Today and Yesterday are your own days, in your time zone</li>
         </ul>
+      </div>
+      <div class="aicard">
+        <div class="shot"><img src="img/ai-card.webp" width="336" alt="Heron’s AI usage card: the limits running out first, across example Claude, ChatGPT and OpenCode accounts" loading="lazy"></div>
       </div>
     </div>
   </section>
 
   <section id="privacy">
-    <span class="kicker">Privacy</span>
-    <div class="lead">
-      <div class="copy">
-        <h2>Heron only reads</h2>
-        <p class="mute">It never changes fan speeds, power settings or anything else on your Mac, so it needs no root helper and no background service. Your readings stay on your Mac. It goes online for a short list: a check for a new version once a day, which Settings › Updates turns off; your AI plan usage, straight to each provider, when you add an account; and your public IP address when you ask for it.</p>
+    <span class="lab">Privacy</span>
+    <h2 class="d">Heron only reads</h2>
+    <p class="rd" style="margin-top:4px;max-width:820px">It never changes fan speeds, power settings or anything else on your Mac, so it needs no root helper and no background service. Your readings stay on your Mac. It goes online for a short list: a check for a new version once a day, which Settings › Updates turns off; your AI plan usage, straight to each provider, when you add an account; and your public IP address when you ask for it.</p>
+    <div class="flow" role="img" aria-label="Heron reads your Mac's processor, graphics, memory, network, temperatures, fans and battery, and shows them on your screen: the menu bar, the overview and the Heron window. It never writes back. It goes online only for three things: the update check once a day, your AI plan usage straight to each provider, and your public IP address when you ask.">
+      <div class="sheet mac"><span class="lab">Your Mac</span>
+        <div class="srcs"><span class="src"><span class="tile m" style="background:var(--cpu)"><svg aria-hidden="true"><use href="#i-cpu"/></svg></span>Processor</span><span class="src"><span class="tile m" style="background:var(--gpu)"><svg aria-hidden="true"><use href="#i-gpu"/></svg></span>Graphics</span><span class="src"><span class="tile m" style="background:var(--memory)"><svg aria-hidden="true"><use href="#i-mem"/></svg></span>Memory</span><span class="src"><span class="tile m" style="background:var(--network)"><svg aria-hidden="true"><use href="#i-net"/></svg></span>Network</span><span class="src"><span class="tile m" style="background:var(--sensors)"><svg aria-hidden="true"><use href="#i-temp"/></svg></span>Heat and fans</span><span class="src"><span class="tile m" style="background:var(--battery)"><svg aria-hidden="true"><use href="#i-bat"/></svg></span>Battery</span></div></div>
+      <div class="wire" aria-hidden="true">
+        <span class="go">reads <b>→</b></span>
+        <span class="no"><b>←</b> never writes</span>
       </div>
-      <ul class="checks">
-        <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>No root helper, no background service</li>
-        <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>Never writes to the SMC, power settings or fans</li>
-        <li><i><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.3l2.6 2.5L11 4.3"/></svg></i>Your readings stay on your Mac</li>
-      </ul>
-    </div>
-    <div class="flow-desk" role="img" aria-label="Heron reads your Mac's CPU, GPU, memory, disk, network, temperatures, fans, power and battery, and shows them in the menu bar, the overview and notifications. It never writes back. It goes online only to check for updates once a day, for AI plan usage, and for your public IP address when you ask.">
-      <div class="flow">
-        <div class="node"><b>Your Mac</b><div class="chips">
-          <span class="chip"><i style="background:#6E9BFF"></i>CPU, GPU, memory</span>
-          <span class="chip"><i style="background:#F3B562"></i>Disk and network</span>
-          <span class="chip"><i style="background:#FF7A59"></i>Temperatures and fans</span>
-          <span class="chip"><i style="background:#5FD69C"></i>Power and battery</span>
-        </div></div>
-        <div class="arrows">
-          <div class="arrow reads">Reads<svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M4 7H92M86 2l7 5-7 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div class="arrow"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M8 7H96" stroke="rgba(245,245,247,.45)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/><path d="M14 2L7 7l7 5" fill="none" stroke="rgba(245,245,247,.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 1l12 12M56 1L44 13" stroke="#FF8A6B" stroke-width="2.2" stroke-linecap="round"/></svg>Never writes</div>
-        </div>
-        <div class="down"><span class="reads"><svg width="14" height="40" viewBox="0 0 14 40"><path d="M7 3V35M2 29l5 7 5-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Reads</span><span><svg width="16" height="16" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="#FF8A6B" stroke-width="2" stroke-linecap="round"/></svg>Never writes</span></div>
-        <div class="hub"><svg viewBox="0 0 100 100"><defs><linearGradient id="hubTile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262B66"/><stop offset="1" stop-color="#0B0D26"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="22" fill="url(#hubTile)" stroke="rgba(245,245,247,.18)"/><path d="M28.8 77.2 A30 30 0 1 1 71.2 77.2" fill="none" stroke="#F2F5F5" stroke-opacity=".25" stroke-width="5" stroke-linecap="round"/><path d="M28.8 77.2 A30 30 0 0 1 70.3 34.1" fill="none" stroke="#FF7A59" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="56" r="7" fill="#F2F5F5"/><path d="M50.6 49.9 L66.9 37.6 Q62.6 47.6 56.2 55.1 Z" fill="#FF7A59"/></svg>Heron</div>
-        <div class="arrows"><div class="arrow">Shows<svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M4 7H92M86 2l7 5-7 5" fill="none" stroke="#E6E8F5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
-        <div class="down"><svg width="14" height="40" viewBox="0 0 14 40"><path d="M7 3V35M2 29l5 7 5-7" fill="none" stroke="#E6E8F5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-        <div class="node out"><b>Your screen</b><div class="chips"><span class="chip">Menu bar</span><span class="chip">Overview and panels</span><span class="chip">Notifications</span></div></div>
-      </div>
-      <div class="lane"><b>When it goes online</b>
-        <div class="pills"><span class="pill">Updates <em>· a check once a day, off in Settings</em></span><span class="pill">Claude, ChatGPT, OpenCode <em>· plan usage, straight to each provider</em></span><span class="pill">Public IP address <em>· when you ask for it</em></span></div>
+      <div class="hub"><svg aria-hidden="true"><use href="#mark"/></svg><b>Heron</b><small>on your Mac</small></div>
+      <div class="wire" aria-hidden="true"><span class="go">shows <b>→</b></span></div>
+      <div class="screen"><span class="lab">Your screen</span><img src="img/popover-0.webp" width="180" alt="" loading="lazy"></div>
+      <div class="online" aria-hidden="true">
+        <span class="lab">Online, only for</span>
+        <span class="dest"><b>Updates</b>once a day · off in Settings</span>
+        <span class="dest"><b>Claude · ChatGPT · OpenCode</b>your plan usage, straight to each</span>
+        <span class="dest"><b>Public IP</b>only when you ask</span>
       </div>
     </div>
+    <ul class="checks pchecks">
+      <li><i aria-hidden="true">✓</i>No root helper, no background service</li>
+      <li><i aria-hidden="true">✓</i>Never writes to the SMC, power settings or fans</li>
+      <li><i aria-hidden="true">✓</i>Your readings stay on your Mac</li>
+    </ul>
   </section>
 
   <section id="get">
-    <div class="copy"><span class="kicker">Get Heron</span><h2>Free, for every Apple silicon Mac</h2></div>
-    <div class="getgrid">
+    <div class="sheet get">
       <div>
-        <p class="mute">For Apple silicon Macs with macOS 14 or later.</p>
-        <div class="cta"><a class="dl" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download Heron</a><span class="note">Heron.dmg · newest release</span></div>
+        <span class="lab">Get Heron</span>
+        <h2 class="d">Free, for every Apple silicon Mac</h2>
+        <p class="rd">For Apple silicon Macs with macOS 14 or later.</p>
+        <div class="cta"><a class="btn" href="https://github.com/botjaeger/heron/releases/latest/download/Heron.dmg"><svg width="18" height="18" aria-hidden="true"><use href="#i-dl"/></svg>Download Heron</a><span class="note">Heron.dmg · newest release</span></div>
         <ol class="steps">
           <li><span>Open <b>Heron.dmg</b> and drag Heron to <b>Applications</b>.</span></li>
           <li><span>Open Heron. Apple has not notarized it, so macOS stops it the first time.</span></li>
@@ -396,9 +459,9 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
         <p class="note">Every release and its notes: <a href="https://github.com/botjaeger/heron/releases">github.com/botjaeger/heron/releases</a></p>
       </div>
       <div id="source">
-        <h3>Or build it from source</h3>
-        <p class="mute">With Xcode 26 or later on an Apple silicon Mac, this builds Heron and installs it in Applications:</p>
-        <div class="code" id="code"><button type="button" id="copy">Copy</button><span id="cmds">git clone https://github.com/botjaeger/heron.git
+        <span class="lab">Or build it from source</span>
+        <p class="rd">With Xcode 26 or later on an Apple silicon Mac, this builds Heron and installs it in Applications:</p>
+        <div class="code" id="code"><div class="bar"><span>Terminal</span><button type="button" id="copy">Copy</button></div><span id="cmds">git clone https://github.com/botjaeger/heron.git
 cd heron
 packaging/install.sh</span></div>
         <p class="note">Source, issues and the developer docs: <a href="https://github.com/botjaeger/heron">github.com/botjaeger/heron</a></p>
@@ -407,46 +470,120 @@ packaging/install.sh</span></div>
   </section>
 </main>
 
-<footer><div class="wrap"><span>Heron · MIT © 2026 botjaeger · Not made or endorsed by Apple.</span><span>AI usage follows <a href="https://github.com/robinebers/openusage">OpenUsage</a> (MIT).</span></div></footer>
+<footer><div class="wrap"><div><svg aria-hidden="true"><use href="#mark"/></svg><span>Heron · MIT © 2026 botjaeger · Not made or endorsed by Apple. AI usage follows <a href="https://github.com/robinebers/openusage">OpenUsage</a> (MIT).</span></div></div></footer>
 
 <script>
 (() => {
-  // Sample readings: a slow random walk, so the menu bar item and the overview look alive. Never a
-  // reading of the visitor's Mac. Still with reduced motion.
+  // The menu bar item shows the same sample readings as the overview render beside it
+  // (img/cards.json, written by heron-snap with the renders). Never a reading of the visitor's Mac.
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const s = { cpu: 22, gpu: 31, mem: 71, temp: 64, down: 3.4, up: 0.8, cores: [62, 40, 33, 71, 18, 25, 9, 14, 52, 30, 22, 11, 8, 19] };
-  const cores = [...document.querySelectorAll(".cores i")];
-  const step = (v, lo, hi, d) => Math.max(lo, Math.min(hi, v + (Math.random() - 0.5) * d));
+  const s = { cpu: 0, gpu: 0, mem: 0, temp: 0, down: 0, up: 0 };
+  // The clock beside the item: the visitor's own time, as the menu bar shows it.
+  const clock = () => new Date().toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  // MB/s as the menu bar shows it: KB/s under 1 MB/s.
+  const rate = (mb) => (mb < 1 ? `${Math.round(mb * 1000)} KB/s` : `${mb.toFixed(1)} MB/s`);
   function draw() {
-    const text = { cpu: Math.round(s.cpu), gpu: Math.round(s.gpu), temp: Math.round(s.temp), memGB: (36 * s.mem / 100).toFixed(1), down: s.down.toFixed(1), up: s.up.toFixed(1) };
+    const text = { cpu: Math.round(s.cpu), gpu: Math.round(s.gpu), temp: Math.round(s.temp), memGB: (36 * s.mem / 100).toFixed(1), down: rate(s.down), up: rate(s.up) };
     document.querySelectorAll("[data-v]").forEach((el) => { el.textContent = text[el.dataset.v]; });
     document.querySelectorAll("[data-bar]").forEach((el) => { el.style.transform = `scaleX(${(s[el.dataset.bar] / 100).toFixed(3)})`; });
-    cores.forEach((el, i) => { el.style.transform = `scaleY(${(s.cores[i] / 100).toFixed(3)})`; });
+    document.querySelectorAll("[data-clock]").forEach((el) => { el.textContent = clock(); });
   }
-  function tick() {
-    s.cpu = step(s.cpu, 8, 78, 14); s.gpu = step(s.gpu, 4, 70, 12); s.mem = step(s.mem, 58, 80, 3);
-    s.temp = step(s.temp, 52, 88, 5); s.down = step(s.down, 0.2, 48, 9); s.up = step(s.up, 0.1, 9, 2);
-    s.cores = s.cores.map((c) => step(c, 4, 100, 30));
-    draw();
-  }
-  draw();
-  let timer = null;
-  const run = () => { if (!reduce && !document.hidden && !timer) timer = setInterval(tick, 1000); };
-  const stop = () => { clearInterval(timer); timer = null; };
-  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : run()));
-  run();
+  // Until cards.json arrives the item keeps the readings written in the page.
+  document.querySelectorAll("[data-clock]").forEach((el) => { el.textContent = clock(); });
+  setInterval(() => document.querySelectorAll("[data-clock]").forEach((el) => { el.textContent = clock(); }), 30000);
 
   // Try it: the card you point at (or tap, or focus) opens its panel.
-  const cards = [...document.querySelectorAll(".card[data-part]")], panels = [...document.querySelectorAll("#panel [data-for]")];
+  const cards = [...document.querySelectorAll(".hot[data-part]")], panels = [...document.querySelectorAll("#panel [data-for]")];
+  // Each card's frame in the popover render (points, from heron-snap), as a share of its size.
+  const shot = document.querySelector(".pop img");
+  // As under the menu bar: the panel's top level with its card's, kept within the popover.
+  const panelBox = document.getElementById("panel");
+  const sheetWidth = "(max-width: 900px)";
+  const align = (part) => {
+    const card = document.querySelector(`.hot[data-part="${part}"]`);
+    if (!card || matchMedia(sheetWidth).matches) { panelBox.style.marginTop = ""; return; }
+    const room = shot.offsetHeight - panelBox.offsetHeight;
+    panelBox.style.marginTop = `${Math.max(0, Math.min(card.offsetTop, room))}px`;
+  };
+  // A panel's height is known once its picture loads: align again then.
+  panelBox.querySelectorAll("img").forEach((img) => img.addEventListener("load", () => {
+    if (img.classList.contains("on")) align(img.dataset.for);
+  }));
+  // Without the cards' frames the cards are still there: a row of buttons under the popover.
+  const noMap = () => {
+    shot.parentElement.classList.add("nomap");
+    cards.forEach((c) => { c.hidden = false; c.textContent = c.getAttribute("aria-label").split(":")[0]; });
+  };
+  fetch("img/cards.json").then((r) => r.json()).then((frames) => {
+    // Live: the frames heron-snap rendered from a run of sample readings, one a second and a
+    // half, popover, open panel and menu bar item together. Still with reduced motion; paused in
+    // a background tab.
+    const count = frames.frames || 1, samples = frames.samples || [];
+    let frame = 0;
+    const panelImgs = [...document.querySelectorAll("#panel img[data-for]")];
+    const show = () => {
+      Object.assign(s, samples[frame] || {});
+      draw();
+      shot.src = `img/popover-${frame}.webp`;
+      panelImgs.forEach((img) => { if (img.classList.contains("on")) img.src = `img/panel-${img.dataset.for}-${frame}.webp`; });
+    };
+    // Load every frame first, so a change never waits on the network.
+    for (let f = 0; f < count; f++) new Image().src = `img/popover-${f}.webp`;
+    show();
+    let loop = null;
+    const play = () => { if (!reduce && !document.hidden && !loop && count > 1) loop = setInterval(() => { frame = (frame + 1) % count; show(); }, 1500); };
+    const pause = () => { clearInterval(loop); loop = null; };
+    document.addEventListener("visibilitychange", () => (document.hidden ? pause() : play()));
+    play();
+    window.heronFrame = () => frame;
+    const place = () => {
+      const w = 360, h = shot.naturalHeight / 2;
+      cards.forEach((c) => {
+        const f = frames[c.dataset.part];
+        if (!f) { c.hidden = true; return; }
+        Object.assign(c.style, { left: `${f[0] / w * 100}%`, top: `${f[1] / h * 100}%`, width: `${f[2] / w * 100}%`, height: `${f[3] / h * 100}%` });
+      });
+    };
+    const placed = () => { place(); const on = cards.find((c) => c.getAttribute("aria-pressed") === "true"); if (on) align(on.dataset.part); };
+    if (shot.complete && shot.naturalHeight) placed();
+    else { shot.addEventListener("load", placed, { once: true }); shot.addEventListener("error", noMap, { once: true }); }
+  }).catch(noMap);
   const show = (part) => {
     cards.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.part === part)));
-    panels.forEach((p) => p.classList.toggle("on", p.dataset.for === part));
+    panels.forEach((p) => {
+      p.classList.toggle("on", p.dataset.for === part);
+      if (p.dataset.for === part && window.heronFrame) p.src = `img/panel-${part}-${window.heronFrame()}.webp`;
+    });
+    align(part);
   };
+  const phone = () => matchMedia(sheetWidth).matches;
+  const scrim = document.querySelector(".scrim"), closeBtn = panelBox.querySelector(".close");
+  let opener = null;
+  const openSheet = (card) => {
+    opener = card; panelBox.classList.add("open"); scrim.hidden = false;
+    panelBox.setAttribute("role", "dialog"); panelBox.setAttribute("aria-modal", "true");
+    panelBox.scrollTop = 0; document.body.style.overflow = "hidden"; closeBtn.focus({ preventScroll: true });
+  };
+  const closeSheet = () => {
+    if (!panelBox.classList.contains("open")) return;
+    panelBox.classList.remove("open"); scrim.hidden = true; document.body.style.overflow = "";
+    panelBox.removeAttribute("role"); panelBox.removeAttribute("aria-modal");
+    if (opener) opener.focus({ preventScroll: true });
+  };
+  closeBtn.addEventListener("click", closeSheet);
+  scrim.addEventListener("click", closeSheet);
+  document.addEventListener("keydown", (e) => {
+    if (!panelBox.classList.contains("open")) return;
+    if (e.key === "Escape") closeSheet();
+    // The sheet is modal: its close button is the one control in it, so Tab stays on it.
+    if (e.key === "Tab") { e.preventDefault(); closeBtn.focus({ preventScroll: true }); }
+  });
+  matchMedia(sheetWidth).addEventListener("change", (m) => { if (!m.matches) closeSheet(); });
   cards.forEach((c) => {
     c.addEventListener("click", () => {
       show(c.dataset.part);
-      // Stacked (phone): the panel sits under every card, so bring it to where the tap was seen.
-      if (matchMedia("(max-width: 960px)").matches) document.getElementById("panel").scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+      // Phone: the panel opens as a sheet over the popover, where the tap was.
+      if (phone()) openSheet(c);
     });
     c.addEventListener("focus", () => show(c.dataset.part));
     c.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(c.dataset.part); });

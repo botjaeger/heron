@@ -64,6 +64,29 @@ import Testing
         #expect(battery.compactMap { $0.history?.source } == [.metric(.batteryHealth), .metric(.batteryCycles), .metric(.batteryPower), .metric(.batteryTemperature)])
     }
 
+    /// The adapter's rating and kind, from `IOPSCopyExternalPowerAdapterDetails` (this Mac's
+    /// dictionary, heron-probe 2026-12-17); without a rating, only whether one is connected.
+    @Test func thePowerAdapterRowShowsItsWattsAndKind() {
+        let details: [String: Any] = [
+            "AdapterVoltage": 20000, "Description": "pd charger", "Current": 5000, "AdapterPowerTier": 2, "AdapterID": 0,
+            "FamilyCode": -536_854_518, "Watts": 100, "IsWireless": 0,
+        ]
+        #expect(PowerAdapter.parse(details) == PowerAdapter(watts: 100, kind: "USB-C Power Delivery"))
+        #expect(PowerAdapter.parse(["Watts": 30, "Name": "MagSafe 3"])?.text == "30 W · MagSafe 3")
+        #expect(PowerAdapter.parse(["Watts": 15, "IsWireless": 1])?.kind == "Wireless")
+        #expect(PowerAdapter.parse(["Watts": 60])?.text == "60 W")
+        #expect(PowerAdapter.parse(["Watts": 0, "Description": "pd charger"]) == nil)
+        #expect(PowerAdapter.parse(nil) == nil)
+        var s = Snapshot()
+        var b = BatteryReading(present: true, percent: 0.5, isCharging: true, onAC: true)
+        b.adapter = PowerAdapter.parse(details)
+        s.battery = b
+        #expect(PanelRows.battery(s, unit: .celsius).first { $0.key == "Power adapter" }?.value == "100 W · USB-C Power Delivery · charging")
+        b.onAC = false; b.isCharging = false
+        s.battery = b
+        #expect(PanelRows.battery(s, unit: .celsius).first { $0.key == "Power adapter" }?.value == "Not connected")
+    }
+
     @Test func theChargeLimitRowReadsOffOnlyWhenHeronCouldReadTheSetting() {
         var s = Snapshot()
         var b = BatteryReading(present: true, percent: 0.5, isCharging: false, onAC: true)

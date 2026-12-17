@@ -5,7 +5,7 @@ import SwiftUI
 /// design's SVG data on a 24-unit grid, kept verbatim (rect, circle and path `d` strings) so the app
 /// and the prototype cannot drift apart. Drawn as a stroke: 1.8 units, round caps and joins.
 public enum HeronIcon: String, CaseIterable, Sendable {
-    case cpu, gpu, memory, network, disk, sensors, fan, list, activity
+    case cpu, gpu, memory, network, disk, sensors, fan, list
     // Settings sidebar.
     case general, menuBar, overview, alerts, updates, battery
     // Settings controls: the sidebar search, Overview's eye, Alerts' "Add rule…".
@@ -13,13 +13,13 @@ public enum HeronIcon: String, CaseIterable, Sendable {
     // Settings › Menu Bar: the drag handle on each item.
     case grip
     // Popover and panels: a row with history, the card's "…", rate arrows, the card's chevron.
-    case chart, more, arrowDown, arrowUp, chevronRight
+    case chart, more, arrowDown, arrowUp, chevronRight, chevronLeft
     // The first run's ticked item; About's "up to date".
     case check
     // AI usage: its Settings pane and card (the design's sparkle); a pinned limit.
     case ai, pin
-    // A panel's "Copy picture": two overlapping sheets.
-    case copy
+    // A process with no icon of its own: a terminal window (DefaultProcessIcon).
+    case terminal
 
     enum Element {
         case rect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, radius: CGFloat)
@@ -50,7 +50,6 @@ public enum HeronIcon: String, CaseIterable, Sendable {
                 .path("M12 10.2c0-4 1-7 4-7 2.5 0 2.5 3.5-1 5.5M13.6 12.9c3.5 2 5.5 4.3 4 6.9-1.3 2.2-4.3.5-4.2-3.6M10.4 12.9c-3.5 2-6.4 2.5-7.9-.1-1.2-2.2 1.8-3.9 5.4-1.8"),
             ]
         case .list: return [.path("M8 6h12M8 12h12M8 18h12"), .circle(x: 4, y: 6, radius: 0.6), .circle(x: 4, y: 12, radius: 0.6), .circle(x: 4, y: 18, radius: 0.6)]
-        case .activity: return [.path("M3 12h4l3-7 4 14 3-7h4")]
         case .general:
             return [.path("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1")]
         case .menuBar: return [.path("M3 5.5h18v4H3zM15 7.5h3M3 13.5h18M3 17.5h11")]
@@ -72,14 +71,11 @@ public enum HeronIcon: String, CaseIterable, Sendable {
         case .arrowDown: return [.path("M12 5v14M6.5 13.5 12 19l5.5-5.5")]
         case .arrowUp: return [.path("M12 19V5M6.5 10.5 12 5l5.5 5.5")]
         case .chevronRight: return [.path("M9 6l6 6-6 6")]
+        case .chevronLeft: return [.path("M15 6l-6 6 6 6")]
         case .check: return [.path("M5 12.6l4.6 4.4L19 7")]
         case .ai: return [.path("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z")]
         case .pin: return [.path("M15 3l6 6-3 1-4 4 1 5-2 2-4-5-5 5-1-1 5-5-5-4 2-2 5 1 4-4z")]
-        case .copy:
-            return [
-                .rect(x: 8.5, y: 8.5, width: 12, height: 12, radius: 2.5),
-                .path("M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"),
-            ]
+        case .terminal: return [.rect(x: 3, y: 4, width: 18, height: 16, radius: 2), .path("M7 9l3 3-3 3M12 15h5")]
         }
     }
 
@@ -413,9 +409,13 @@ struct StatusPill: View {
         static func < (a: Level, b: Level) -> Bool { a.rawValue < b.rawValue }
     }
 
+    /// What an issue is about: the Overview page's Right now hero picks its state and page by it.
+    enum Subject: Equatable { case hot, busy, fans, memory, disk, battery }
+
     struct Issue: Equatable {
         var text: String
         var level: Level
+        var subject: Subject = .hot
     }
 
     /// Everything that needs attention, the most serious first (ties keep this order).
@@ -423,25 +423,25 @@ struct StatusPill: View {
         var list: [Issue] = []
         let cpuHot = SensorSummary.value(.cpu, in: s).map(Warnings.isHot) ?? false
         let gpuHot = SensorSummary.value(.gpu, in: s).map(Warnings.isHot) ?? false
-        if cpuHot { list.append(Issue(text: "CPU running hot", level: .alarm)) }
-        if gpuHot { list.append(Issue(text: "GPU running hot", level: .alarm)) }
+        if cpuHot { list.append(Issue(text: "CPU running hot", level: .alarm, subject: .hot)) }
+        if gpuHot { list.append(Issue(text: "GPU running hot", level: .alarm, subject: .hot)) }
         // One sensor over the limit while its component's average is not: name the sensor, not the
         // component, so the pill agrees with the CPU card (normal) and the Sensors card (hot).
         if !cpuHot && !gpuHot, let hottest = s.hottest, Warnings.isHot(hottest.celsius) {
-            list.append(Issue(text: "\(hottest.name) running hot", level: .alarm))
+            list.append(Issue(text: "\(hottest.name) sensor running hot", level: .alarm, subject: .hot))
         }
-        if Warnings.isBusy(lowestLastMinute: s.cpuLowestLastMinute) { list.append(Issue(text: "CPU busy for a minute", level: .alarm)) }
-        if Warnings.isBusy(lowestLastMinute: s.gpuLowestLastMinute) { list.append(Issue(text: "GPU busy for a minute", level: .alarm)) }
-        if Warnings.fansAtMax(s.fans) { list.append(Issue(text: "Fans near full speed", level: .alarm)) }
+        if Warnings.isBusy(lowestLastMinute: s.cpuLowestLastMinute) { list.append(Issue(text: "CPU busy for a minute", level: .alarm, subject: .busy)) }
+        if Warnings.isBusy(lowestLastMinute: s.gpuLowestLastMinute) { list.append(Issue(text: "GPU busy for a minute", level: .alarm, subject: .busy)) }
+        if Warnings.fansAtMax(s.fans) { list.append(Issue(text: "Fans near full speed", level: .alarm, subject: .fans)) }
         switch s.memory?.pressure {
-        case .critical: list.append(Issue(text: "Memory pressure critical", level: .alarm))
-        case .warning: list.append(Issue(text: "Memory pressure high", level: .caution))
+        case .critical: list.append(Issue(text: "Memory pressure critical", level: .alarm, subject: .memory))
+        case .warning: list.append(Issue(text: "Memory pressure high", level: .caution, subject: .memory))
         default: break
         }
         if let root = s.rootVolume, Warnings.isNearlyFull(root) {
-            list.append(Issue(text: "Disk nearly full", level: .alarm))
+            list.append(Issue(text: "Disk nearly full", level: .alarm, subject: .disk))
         }
-        if let b = s.battery, Warnings.isLow(b) { list.append(Issue(text: "Battery low", level: .alarm)) }
+        if let b = s.battery, Warnings.isLow(b) { list.append(Issue(text: "Battery low", level: .alarm, subject: .battery)) }
         return list.enumerated().sorted { $0.element.level != $1.element.level ? $0.element.level > $1.element.level : $0.offset < $1.offset }.map(\.element)
     }
 
@@ -539,43 +539,6 @@ struct BigRing: View {
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption.isEmpty ? value + unit : "\(caption.capitalized) \(value)\(unit)")
-    }
-}
-
-/// CPU history as two areas: user load in the CPU colour at the bottom, system load in grey on
-/// top of it, each with its edge line (the stacked bars' twin, `UserSystemBars`).
-struct UserSystemArea: View {
-    var total: [Double]
-    var system: [Double]
-    var height: CGFloat = 40
-    var points = 60
-
-    var body: some View {
-        let stacks = Array(UserSystemBars.stacks(total: total, system: system).suffix(points))
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height, n = stacks.count
-            let x = { (i: Int) in n > 1 ? w * CGFloat(i) / CGFloat(n - 1) : w }
-            let y = { (v: Double) in h - CGFloat(v.unitClamped) * (h - 2) - 1 }
-            let top = stacks.enumerated().map { CGPoint(x: x($0.offset), y: y($0.element.user + $0.element.system)) }
-            let mid = stacks.enumerated().map { CGPoint(x: x($0.offset), y: y($0.element.user)) }
-            if n > 1 {
-                ZStack {
-                    Path { p in
-                        p.addLines(top + mid.reversed()); p.closeSubpath()
-                    }.fill(UserSystemBars.systemColor.opacity(0.35))
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: h))
-                        for point in mid { p.addLine(to: point) }
-                        p.addLine(to: CGPoint(x: w, y: h))
-                        p.closeSubpath()
-                    }.fill(Theme.cpu.opacity(0.2))
-                    Path { p in p.addLines(top) }.stroke(UserSystemBars.systemColor, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-                    Path { p in p.addLines(mid) }.stroke(Theme.cpu, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                }
-            }
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
     }
 }
 

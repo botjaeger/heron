@@ -11,5 +11,11 @@ xcuserdata/
 .impeccable/
 .playwright-cli/
 
+# One-off reports from sweeps, audits and plans: kept locally, not part of the project.
+# The defect-class ledgers in docs/workstreams/ stay tracked.
+docs/workstreams/*-sweep-*.md
+docs/workstreams/*-audit-*.md
+docs/workstreams/*-plan.md
+
 # heron-snap's default output folder
 snapshots/

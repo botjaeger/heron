@@ -9,6 +9,7 @@ struct AIOverviewControls: View {
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(\.settingsNavigate) private var navigate
     @State private var dragging: String?
+    @State private var over: String?
 
     /// The section row's second line: "Most urgent · 3 rows", "Chosen · 4 limits".
     static func hint(_ o: AIUsageSettings) -> String {
@@ -25,31 +26,23 @@ struct AIOverviewControls: View {
     var body: some View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 0) {
-            ColumnCaption("Card shows")
-            // Three choices as radio buttons: as segments they ran past the narrow column.
-            Picker("Card shows", selection: $settings.aiUsage.cardShows) {
-                Text("Most urgent").tag(AIUsageSettings.CardShows.mostUrgent)
-                Text("Pinned").tag(AIUsageSettings.CardShows.pinned)
-                Text("Chosen").tag(AIUsageSettings.CardShows.chosen)
+            OptionRow(title: "Card shows", hint: "Your chosen limits, or the pinned ones first", first: true) {
+                CompactSegments(
+                    title: "Card shows", selection: $settings.aiUsage.cardShows,
+                    options: [(.mostUrgent, "Most urgent"), (.pinned, "Pinned"), (.chosen, "Chosen")], size: 12)
             }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
             if settings.aiUsage.cardShows == .chosen {
                 chosenList.padding(.top, 8)
             }
             // Chosen shows every ticked limit, so Rows is only for Most urgent and Pinned.
             if settings.aiUsage.cardShows != .chosen {
-                ColumnCaption("Rows").padding(.top, 14)
-                CompactSegments(
-                    title: "Rows on the card", selection: $settings.aiUsage.cardRows,
-                    options: (1...5).map { ($0, "\($0)") }, fill: true)
-            }
-            OptionCard {
-                OptionRow(title: "Summary pill", hint: "“2 running out · 1 used up”", first: true) {
-                    SettingsSwitch(title: "Summary pill", isOn: $settings.aiUsage.cardPill)
+                OptionRow(title: "Rows", hint: "How many limits the card lists") {
+                    CompactSegments(title: "Rows on the card", selection: $settings.aiUsage.cardRows, options: (1...5).map { ($0, "\($0)") }, size: 12)
                 }
             }
-            .padding(.top, 14)
+            OptionRow(title: "Summary pill", hint: "“2 running out · 1 used up”") {
+                SettingsSwitch(title: "Summary pill", isOn: $settings.aiUsage.cardPill)
+            }
             Text("Left or used, reset format, pace marks and logo or name apply everywhere.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
@@ -78,6 +71,7 @@ struct AIOverviewControls: View {
                 }
                 .frame(maxHeight: 210)
             }
+            .dragReorderList(dragging: $dragging, over: $over)
         }
     }
 
@@ -86,24 +80,23 @@ struct AIOverviewControls: View {
         let on = settings.aiUsage.cardChosen.contains(id)
         let initials = ai?.initials(line.account)
         let name = "\(line.account.provider.name)\(initials.map { " \($0)" } ?? "") \(line.metric.title)"
-        return HStack(spacing: 6) {
-            HeronIconView(.grip, size: 12, weight: 2.6).foregroundStyle(Theme.muted).opacity(on ? 1 : 0.4).accessibilityHidden(true)
-            Toggle(name, isOn: Binding(get: { on }, set: { setChosen(id, $0) }))
-                .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Show \(name) on the card")
+        return HStack(spacing: 8) {
+            GripDots().opacity(on ? 1 : 0.4)
             AIProviderBadge(provider: line.account.provider, initials: initials, size: 13).padding(.trailing, initials == nil ? 0 : 4)
-            Text(line.metric.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            Text(line.metric.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 0)
+            SettingsSwitch(title: "Show \(name) on the card", isOn: Binding(get: { on }, set: { setChosen(id, $0) }))
         }
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .frame(minHeight: 30)
-        .contentShape(Rectangle())
-        .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.settingsLine).frame(height: 1) } }
-        .help(on ? "\(line.account.label): drag to reorder" : "\(line.account.label): tick to show it on the card")
-        .onDrag {
-            dragging = id
-            return NSItemProvider(object: id as NSString)
+        .padding(.horizontal, 6).padding(.vertical, 5)
+        .frame(minHeight: 34)
+        .overlay(alignment: .top) { if !first { DashedRule() } }
+        .help(on ? "\(line.account.label): drag to reorder" : "\(line.account.label): switch on to show it on the card")
+        // Only the chosen limits have an order: a drop involving an unchosen one does nothing.
+        .dragReorder(id, payload: id, dragging: $dragging, over: $over) { from, to in
+            let chosen = settings.aiUsage.cardChosen
+            guard chosen.contains(from), chosen.contains(to) else { return }
+            settings.aiUsage.cardChosen = OverviewArrange.move(chosen, from, onto: to)
         }
-        .onDrop(of: [.text], delegate: AICardChosenDropDelegate(target: id, dragging: $dragging, settings: settings))
         .contextMenu {
             Button("Move Up") { step(id, by: -1) }.disabled(!on || settings.aiUsage.cardChosen.first == id)
             Button("Move Down") { step(id, by: 1) }.disabled(!on || settings.aiUsage.cardChosen.last == id)
@@ -123,25 +116,5 @@ struct AIOverviewControls: View {
 
     private func step(_ id: String, by offset: Int) {
         settings.aiUsage.cardChosen = OverviewArrange.step(settings.aiUsage.cardChosen, id, by: offset)
-    }
-}
-
-/// Moves the dragged chosen limit onto the chosen row the pointer enters, so the order follows the drag.
-private struct AICardChosenDropDelegate: DropDelegate {
-    var target: String
-    @Binding var dragging: String?
-    var settings: AppSettings
-
-    func dropEntered(info: DropInfo) {
-        let chosen = settings.aiUsage.cardChosen
-        guard let from = dragging, from != target, chosen.contains(from), chosen.contains(target) else { return }
-        withAnimation(.easeOut(duration: 0.15)) { settings.aiUsage.cardChosen = OverviewArrange.move(chosen, from, onto: target) }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
     }
 }

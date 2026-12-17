@@ -60,6 +60,7 @@ func sourceFiles(_ target: String) -> [(name: String, text: String)] {
         let options: [(String, (AppSettings) -> Void)] = [
             ("default", { _ in }), ("hottest named", { $0.nameHottest = true }),
             ("labels off", { s in for k in MenuItemKind.allCases { s.setLabel(k, false) } }),
+            ("labels above", { $0.menuLabelPlacement = .above }),
         ]
         for (name, configure) in options {
             let settings = AppSettings(defaults: scratchDefaults("tight"))
@@ -137,14 +138,13 @@ extension NoOrphanedTypesTests {
 }
 
 /// Class: colours written as hex where they are used escape the contrast tests. Every colour lives
-/// in `Theme.Palette` (the Settings tiles' table excepted: white glyphs on fixed fills, checked below).
+/// in `Theme.Palette`.
 @Suite struct PaletteOnlyColoursTests {
     @Test func noHexColourOutsideTheTheme() throws {
         let hex = try Regex(#"0x[0-9A-Fa-f]{6}"#)
         for file in sourceFiles("HeronUI") where file.name != "Theme.swift" {
             for line in file.text.split(separator: "\n") where line.contains(hex) {
-                let tileTable = line.contains("return 0x")  // SettingsPane.tileHex
-                #expect(tileTable, "\(file.name): \(line.trimmingCharacters(in: .whitespaces))")
+                Issue.record("\(file.name): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
     }
@@ -157,9 +157,9 @@ extension NoOrphanedTypesTests {
         #expect(Theme.contrast(Theme.Palette.badge.text, Theme.Palette.badge.fill) >= 4.5)
     }
 
-    /// White glyphs on the fixed fills and on every Settings tile: 3:1 (non-text contrast).
+    /// White glyphs on the fixed fills: 3:1 (non-text contrast).
     @Test func whiteGlyphsOnFixedFillsMeetNonTextContrast() {
-        for fill in [Theme.Palette.accent, Theme.Palette.success] + SettingsPane.allCases.map(\.tileHex) {
+        for fill in [Theme.Palette.accent, Theme.Palette.success] {
             #expect(Theme.contrast(0xFFFFFF, fill) >= 3, "\(String(fill, radix: 16))")
         }
     }
@@ -393,7 +393,7 @@ extension NoOrphanedTypesTests {
             #expect(covered >= axes, "\(file.name): \(axes) time axes, \(covered) covered graphs")
             total += axes
         }
-        #expect(total >= 5)  // the history, the CPU panel (bars and graph), the GPU line and the network graph
+        #expect(total >= 1)  // the row history (a panel's lead chart has no axis labels)
 
     }
 }

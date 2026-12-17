@@ -26,8 +26,8 @@ import UserNotifications
         #expect(line(.gpu) == "Hidden. The menu bar and alerts still read it.")
         #expect(line(.cpu) == "2nd of 6 in the popover")
         #expect(line(.disk) == "5th of 6 in the popover")
-        #expect(OverviewPane.hint(.gpu, settings: s) == "Hidden")
-        #expect(OverviewPane.hint(.cpu, settings: s) == "Bars")
+        #expect(OverviewPane.hint(.gpu, settings: s) == "Hidden. The menu bar and alerts still read it.")
+        #expect(OverviewPane.hint(.cpu, settings: s) == "Load, user and system")
         #expect(OverviewPane.hint(.sensors, settings: s) == "3 temperatures")
         snapshot.battery = nil
         #expect(line(.battery) == "This Mac has no battery, so the popover leaves it out.")
@@ -41,12 +41,11 @@ import UserNotifications
         let fresh = AppSettings(defaults: scratchDefaults("overview-restore-fresh"))
         s.setOverviewOrder([.battery, .sensors, .disk, .network, .memory, .gpu, .cpu])
         s.setHidden(.gpu, true)
-        s.setCardStyle(.cpu, .ring)
         s.showCores = false; s.showCPUProcesses = false; s.showMemoryProcesses = false; s.networkInBits = true; s.showPublicIP = true
         s.hideDiskImages = false; s.sensorCard = [.ssd]; s.sensorCardFans = false; s.nameHottest = true; s.hideUnknownSensors = false
         s.interval = 5; s.alertCooldown = false; s.setShown(.cpu, true)
         s.restoreOverviewDefaults()
-        #expect(s.overviewOrder == fresh.overviewOrder && s.hiddenSections == fresh.hiddenSections && s.cardStyles == fresh.cardStyles)
+        #expect(s.overviewOrder == fresh.overviewOrder && s.hiddenSections == fresh.hiddenSections)
         #expect(
             s.showCores == fresh.showCores && s.showCPUProcesses == fresh.showCPUProcesses && s.showMemoryProcesses == fresh.showMemoryProcesses
                 && s.networkInBits == fresh.networkInBits)
@@ -55,18 +54,6 @@ import UserNotifications
         // Other panes' settings stay, and the restore is saved.
         #expect(s.interval == 5 && !s.alertCooldown && s.isShown(.cpu))
         #expect(AppSettings(defaults: d).overviewOrder == OverviewPart.allCases)
-    }
-
-    /// Card | Panel is one choice for every section: picking another section keeps it.
-    @Test func thePreviewChoiceStaysAcrossSections() {
-        var editor = OverviewEditorState(selected: .cpu)
-        #expect(!editor.showsPanel)
-        editor.showsPanel = true
-        editor.select(.sensors)
-        #expect(editor.selected == .sensors && editor.showsPanel)
-        editor.showsPanel = false
-        editor.select(.battery)
-        #expect(editor.selected == .battery && !editor.showsPanel)
     }
 
     /// A rule read into the editor's sentence and saved back is the same rule, in °C and °F;

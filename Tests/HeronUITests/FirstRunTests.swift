@@ -47,6 +47,11 @@ import Testing
         #expect(!WhatsNewSection.showsPicker([one]))
         #expect(WhatsNewSection.showsPicker([e("1.1.0"), one]))
         #expect(WhatsNewSection.shown([e("1.3.0"), e("1.2.0"), e("1.1.0"), one]).map(\.version) == ["1.3.0", "1.2.0", "1.1.0"])
+        // Every release stays reachable: the rest under "Older", the one picked there a fourth segment.
+        let many = (0..<20).map { e("1.\(20 - $0).0") }
+        #expect(WhatsNewSection.older(many).count == 17)
+        #expect(WhatsNewSection.segments(many, selected: "1.20.0") == ["1.20.0", "1.19.0", "1.18.0"])
+        #expect(WhatsNewSection.segments(many, selected: "1.5.0") == ["1.20.0", "1.19.0", "1.18.0", "1.5.0"])
         // No release-notes page is known for any release yet: no link to a page that may not exist.
         #expect(Changelog.entries.allSatisfy { $0.notesURL == nil })
     }

@@ -3,7 +3,7 @@ import Testing
 
 @testable import HeronCore
 
-// AUD-002 (docs/workstreams/heron-audit-2026-11-25.md). Here, not with the UI guards: those render
+// AUD-002, the 2026-11-25 audit. Here, not with the UI guards: those render
 // on the main thread for tens of seconds, and this test needs the main queue to apply samples.
 
 @MainActor

@@ -98,7 +98,6 @@ import Testing
             #expect(s.showIcon && s.colourMode == .monochrome && s.spacing == .regular && s.warnRed)
             #expect(MenuItemKind.allCases.allSatisfy(s.showsLabel))
             #expect(s.overviewOrder == [.cpu, .gpu, .memory, .network, .disk, .ai, .sensors, .battery] && s.hiddenSections.isEmpty)
-            #expect(s.cardStyle(.memory) == .rings)
             let defaults: [MenuItemKind: MenuItemStyle] = [
                 .cpu: .bar, .gpu: .bar, .memory: .bar, .temperature: .hottest,
                 .network: .both, .disk: .free, .fans: .rpm, .battery: .both, .ai: .text,

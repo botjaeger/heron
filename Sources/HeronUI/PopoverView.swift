@@ -30,10 +30,6 @@ public struct PopoverView: View {
     /// Optional: views without AI accounts (tests, older hosts) draw without it.
     @Environment(AIUsageService.self) private var ai: AIUsageService?
 
-    /// Drawn for "Copy picture": the panel without its Copy picture button.
-    var picture = false
-    @Environment(\.colorScheme) private var scheme
-
     public init(kind: PopoverKind, snapshot: Snapshot? = nil, debugMenu: OverviewPart? = nil) {
         self.kind = kind; self.snapshot = snapshot; self.debugMenu = debugMenu
     }
@@ -81,7 +77,7 @@ public struct PopoverView: View {
                                 if kind == .overview, let part { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(part) } }
                             }
                     }
-                    if kind == .overview { footer.layoutPriority(1) }
+                    if kind == .overview { footer.layoutPriority(1) } else if kind != .ai { panelFooter.layoutPriority(1) }
                 }
                 .padding(kind == .overview ? Self.overviewPadding : 14)
             }
@@ -89,7 +85,7 @@ public struct PopoverView: View {
             VStack(alignment: .leading, spacing: kind == .overview ? 8 : 10) {
                 header
                 sections
-                if kind == .overview { footer }
+                if kind == .overview { footer } else if kind != .ai { panelFooter }
             }
             .padding(kind == .overview ? Self.overviewPadding : 14)
         }
@@ -118,47 +114,30 @@ public struct PopoverView: View {
 
     @ViewBuilder private var header: some View {
         if kind == .overview {
-            // The mark, "Heron" over the Mac's name and uptime, and the status pill beside them;
-            // when a long pill leaves the name no room, the pill moves up beside "Heron" and the
-            // name gets the full width under it.
-            let name = Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted)
+            // The mark, "Heron 1.3.0" (the version from the bundle, as About shows it) over the
+            // Mac's name and uptime, and the status pill always on its own line under them, all
+            // normal or not: a pill that moved beside the name when short shifted the header.
             HStack(spacing: 10) {
-                HeronMark(size: 30)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(title).font(.system(size: 15, weight: .bold))
-                            name.fixedSize()
-                        }
-                        Spacer(minLength: 8)
-                        StatusPill(snapshot: s)
+                HeronMark(size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Heron").font(Theme.display(18))
+                        Text(services.appVersion).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted).monospacedDigit()
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) {
-                            Text(title).font(.system(size: 15, weight: .bold))
-                            Spacer(minLength: 8)
-                            StatusPill(snapshot: s)
-                        }
-                        name.lineLimit(1).truncationMode(.middle)
-                    }
+                    .fixedSize()
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
+                    StatusPill(snapshot: s)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 2).padding(.top, 2).padding(.bottom, 4)
+            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 6)
         } else {
-            // A panel: the section's icon tile, its title and a line of facts under it.
+            // A panel: the section's icon tile, its title in the display face and a line of facts
+            // under it.
             HStack(spacing: 10) {
                 if let part = kind.part { IconTile(part: part, battery: s.battery, size: 30) }
                 VStack(alignment: .leading, spacing: 1) {
-                    // "Copy picture" sits on the title's line, over it rather than beside the
-                    // header: the subtitle keeps the full width (the CPU line needs all of it) and
-                    // the header is as tall with the button as without.
-                    Text(title).font(.system(size: 15, weight: .bold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(alignment: .trailing) {
-                            if Self.showsCopyButton(kind, on: settings.copyPicture, picture: picture) {
-                                CopyPictureButton { copyPicture() }
-                            }
-                        }
+                    Text(title).font(Theme.display(18)).frame(maxWidth: .infinity, alignment: .leading)
                     if !subtitle.isEmpty {
                         Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
                     }
@@ -167,34 +146,6 @@ public struct PopoverView: View {
             }
             .padding(.horizontal, 2).padding(.bottom, 2)
         }
-    }
-
-    /// A panel's header button: on with Settings › General › Copy picture, never on the overview,
-    /// never in the picture itself. The same button on every panel, the AI usage panel's too.
-    static func showsCopyButton(_ kind: PopoverKind, on: Bool, picture: Bool) -> Bool {
-        on && !picture && kind != .overview
-    }
-
-    /// This panel at its full height, header and every section, as "Copy picture" draws it. The AI
-    /// usage panel: its header and account cards without the footer, account names hidden in
-    /// Privacy Mode.
-    static func picture(_ kind: PopoverKind, snapshot: Snapshot, monitor: Monitor, settings: AppSettings, services: AppServices, ai: AIUsageService?) -> AnyView {
-        if kind == .ai, let ai {
-            return AnyView(
-                AIPanelPicture()
-                    .padding(14)
-                    .frame(width: Self.width)
-                    .environment(monitor).environment(settings).environment(ai).environment(services)
-                    .environment(\.aiHidesEmails, settings.aiUsage.privacyMode))
-        }
-        var page = PopoverView(kind: kind, snapshot: snapshot)
-        page.picture = true
-        let content = page.environment(monitor).environment(settings).environment(services)
-        return ai.map { AnyView(content.environment($0)) } ?? AnyView(content)
-    }
-
-    private func copyPicture() {
-        PanelPicture.copy(Self.picture(kind, snapshot: s, monitor: monitor, settings: settings, services: services, ai: ai), scheme: scheme)
     }
 
     private var title: String { kind.title }
@@ -221,18 +172,6 @@ public struct PopoverView: View {
         }
     }
 
-    /// heron-snap: the picture "Copy picture" puts on the pasteboard for `kind`'s panel.
-    public static func pictureImage(_ kind: PopoverKind, monitor: Monitor, settings: AppSettings, services: AppServices, ai: AIUsageService?, dark: Bool) -> NSImage? {
-        PanelPicture.image(picture(kind, snapshot: monitor.snapshot, monitor: monitor, settings: settings, services: services, ai: ai), scheme: dark ? .dark : .light, scale: 2)
-    }
-
-    /// "Settings…" opens what this popover shows: General for the overview, Settings › Overview
-    /// on its section for a panel.
-    var settingsRoute: SettingsRoute {
-        guard let part = kind.part else { return SettingsRoute(.general) }
-        return .overview(part)
-    }
-
     private var footer: some View {
         VStack(spacing: 0) {
             if let offer = services.update.waiting { UpdateStrip(offer: offer, state: services.update) { services.showUpdate() }.padding(.bottom, 10) }
@@ -240,23 +179,29 @@ public struct PopoverView: View {
         }
     }
 
-    private var footerButtons: some View {
-        HStack(spacing: 6) {
-            Button {
-                services.openActivityMonitor()
-            } label: {
-                HStack(spacing: 6) {
-                    HeronIconView(.activity, size: 13).foregroundStyle(Theme.muted); Text("Activity Monitor")
-                }
+    /// A panel's foot: "Open in Heron", its page in the Heron window (the AI panel has its own
+    /// footer, whose Accounts… opens that page).
+    private var panelFooter: some View {
+        HStack {
+            if let part = kind.part {
+                Button("Open in Heron") { services.openSettings(.page(part)) }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.navyText)
             }
             Spacer()
-            Button("Settings…") { services.openSettings(settingsRoute) }
-            Button("Quit") { services.quit() }
         }
-        .buttonStyle(FooterButtonStyle())
-        .padding(.top, 10)
-        .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1) }
-        .padding(.top, 2)
+        .padding(.horizontal, 2).padding(.top, 2)
+    }
+
+    /// Activity Monitor · Open Heron · Quit as paper buttons on the stock (Panels mockup).
+    private var footerButtons: some View {
+        HStack(spacing: 4) {
+            Button("Activity Monitor") { services.openActivityMonitor() }.fixedSize()
+            Spacer(minLength: 0)
+            Button("Open Heron") { services.openSettings(.home) }.fixedSize()
+            Button("Quit") { services.quit() }.fixedSize()
+        }
+        .buttonStyle(PaperButtonStyle(compact: true))
+        .padding(.top, 4)
     }
 }
 
@@ -273,18 +218,5 @@ struct CappedHeight: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
-    }
-}
-
-/// The overview footer's small bordered buttons.
-struct FooterButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-            .contentShape(Rectangle())
     }
 }

@@ -40,20 +40,45 @@ the menu bar item (only when its picture changes) and evaluates the alert rules.
 
 **History.** One value per second whatever the sampling interval, so "10 min" always covers ten
 minutes. The main graphs keep every second for 24 hours. Panel rows (power rails, memory parts,
-sensor groups, fans) keep a `TieredHistory`: every second for 10 minutes, 10-second averages for an
-hour, 2-minute averages for 24 hours.
+sensor groups, fans, each core) keep a `TieredHistory`: every second for 10 minutes, 10-second
+averages for an hour, 2-minute averages for 24 hours.
 
-**Menu bar.** One status item. By default it is the Heron icon alone; Settings › Menu Bar turns on
-metrics drawn inside it, each in a variant: CPU, GPU and memory as a labelled bar, a percentage, a
-bar graph or a gauge; memory used or available GB and pressure; the hottest, CPU, GPU or SSD
-temperature; network up and down; disk free, used or %; fans in rpm or % of maximum; the battery
-icon and %; AI plan limits. Plus colour, spacing, the icon and "turn red" options.
+**History kept across restarts.** `HistoryArchive` writes every graph to one flat binary file,
+`~/Library/Application Support/Heron/history.bin` (about 7 MB when full), every 5 minutes off the
+main thread, on quit and before a reload (one serial queue, so Clear never races a write; mode 0600), and reads it once at launch. Not a database: the graphs
+are fixed-size rings read whole, so a write is one sequential block and nothing touches the disk
+in between (measured, debug build, full history: write 0.16 s, read 0.22 s). A file that is damaged
+(FNV-1a checksum), from another format version or older than 24 h is ignored. The time Heron was
+not running is not filled in. Settings › General › History › Clear… empties every graph and deletes
+the file. The smoke run, tests and heron-snap never touch it.
+
+**Menu bar.** One status item. By default it is the Heron icon alone; the Heron window's Menu bar
+page turns on metrics drawn inside it, each in a variant: CPU, GPU and memory as a labelled bar, a
+percentage, a bar graph or a gauge; memory used or available GB and pressure; the hottest, CPU,
+GPU or SSD temperature; network up and down; disk free, used or %; fans in rpm or % of maximum;
+the battery icon and %; AI plan limits. Plus colour, spacing, the icon, "turn red", and labels
+beside their value or above it (`AppSettings.menuLabelPlacement`; the AI label stacks too). The
+items are dragged into order; the page previews the item live (`MenuBarStrip`, the same strip
+Settings › General's Menu bar card shows) on a light or dark bar, normal or hot.
 
 **Popover and panels.** Clicking the item opens the overview: every section as a card in
-Settings › Overview order. Resting the pointer on a card (or clicking it, or ↑ ↓ → Return) opens its
-detail panel beside the popover; resting on a row with a history opens that history beside the
-panel, like a submenu, 1 minute to 24 hours. Esc steps back. A closed popover and hidden panels let
-go of their views, so Heron idles at about 1% CPU.
+Settings › Overview order, top processes with their app's icon (`ProcessIcon`: the running app's,
+else its bundle's, else `DefaultProcessIcon`). Resting the pointer on a card (or clicking it, or
+↑ ↓ → Return) opens its detail panel beside the popover; resting on a row with a history opens that
+history beside the panel, like a submenu, 1 minute to 24 hours. Esc steps back. Its footer opens
+Activity Monitor, the Heron window and Settings. A closed popover and hidden panels let go of their
+views, so Heron idles at about 1% CPU.
+
+**The Heron window.** One window (`SettingsView`, routed by `SettingsRoute`) with a sidebar of
+pages over the machine card: Overview (`OverviewPage`: Right now, the most serious state from
+`Warnings` and the AI limits; the quick column; At a glance tiles in overview order; Update every,
+1 s, 2 s, 5 s or 1 min, bound to the sampling interval), one page per hardware section
+(`HeronPages`: range, chart with the hover time in local time, stat cards, Details rows whose
+history opens inline), AI usage, Menu bar, Alerts (the rules, then Recent: the last 20
+notifications sent, local time, `AppSettings.recentAlerts`) and Settings (General, Overview,
+Updates). ⌘, opens Settings › General; About and What's New open inside the window. Every list in
+it is reordered by dragging (`dragReorder`). The window's charts stop redrawing while it is not
+active; sampling, the menu bar and alerts go on.
 
 **Concurrency.** Swift 6 language mode with strict data-race checking. UI types are `@MainActor`;
 anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying why it is safe.
@@ -67,6 +92,7 @@ anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying
 | Disk | `FileManager.mountedVolumeURLs`, throughput and bytes since boot from `IOBlockStorageDriver` "Statistics" | yes |
 | Network | `sysctl(NET_RT_IFLIST2)` (64-bit counters), primary interface from SystemConfiguration | yes |
 | Battery | `IOPSCopyPowerSourcesInfo` + `AppleSmartBattery` registry (`BatteryData` for health) | yes |
+| Power adapter | `IOPSCopyExternalPowerAdapterDetails`: `Watts`, and the kind from `Name`, `Description` ("pd charger": USB-C Power Delivery) or `IsWireless` | yes |
 | Top processes | `proc_listallpids` + `proc_pid_rusage` (CPU time converted with the mach timebase) | yes |
 | GPU | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %` | undocumented |
 | Temperatures | SMC `T…` keys (fallback: HID sensors, page 0xff00 usage 5) | private |
@@ -148,6 +174,10 @@ build). `scripts/install-hooks.sh` turns on `.githooks` in a git clone: pre-comm
 staged files, pre-push runs the full `check.sh`. Formatter and linter choices and their reasons:
 [docs/tooling.md](docs/tooling.md).
 
+The website's images are not a gate: after a change to a surface the site shows, run
+`swift run heron-snap <folder>` then `scripts/site-images.sh <folder>` (WebP frames and
+`cards.json` into `site/img`, see [Website](#website)).
+
 By hand, never in `check.sh`:
 
 | Check | Command |
@@ -219,14 +249,20 @@ icon and share image in `site/img`. `.github/workflows/pages.yml` publishes it t
 `site/` changes on `main` (Settings › Pages › Source: GitHub Actions; the free plan needs a public
 repo). `scripts/check.sh` checks that every local file and `#anchor` the page links to exists.
 
-- **Light paper, dark screens.** The page is light for everyone, whatever the system appearance; everything that stands for
-  Heron itself (the menu bar item, the overview, the feature drawings, the read/write diagram) sits
-  on the app's dark desk. Download is ink on paper, in the bar that stays at the top and in Get Heron.
-- **Try it on the page.** The menu bar item and the overview are drawn in HTML with sample readings
-  that drift every second (still with reduced motion, paused in a background tab). Pointing at,
-  tapping or focusing a card opens its panel; they say they are sample readings, never the visitor's
-  Mac. Keep their layout in step with the app's (`PopoverView`, `MenuBarLabel`).
-- **The share image is a real render**: `img/popover-overview-dark.png` from `heron-snap`. Never
+- **Heron Paper.** The page is light for everyone, whatever the system appearance, in the app's
+  paper palette: sheets on a warm desk, the paper-tile icon (`HeronMark`'s geometry, no tick
+  marks), metric colours from `Theme.Palette`. Download is navy on paper, in the bar that stays at
+  the top, in the intro and in Get Heron.
+- **Try it on the page.** The overview, its panels and the AI usage card are real `heron-snap`
+  renders (`site-*`: ten minutes of seeded sample readings around a calm Mac, no process list, an
+  example local IP, the example AI accounts). Eight frames of the popover and of each panel, four
+  seconds apart, loop every 1.5 s (still with reduced motion, paused in a background tab), so
+  numbers and graphs move as they would. `scripts/site-images.sh <snap folder>` turns them into
+  WebP in `site/img` with `cards.json`: each card's frame in the popover, where the page puts the
+  button that opens its panel, and each frame's readings, which the HTML menu bar item uses so the
+  two agree. `Monitor.preview` gives the frames their history.
+- **The share image is a real render**: `img/overview-light.png`, `heron-snap`'s
+  `page-overview-cool-light.png` (the Overview page: no process list, no account). Never
   publish a render that shows your own data (process lists, real AI account names); use the example
   accounts (`heron-snap` fixtures).
 - **Claims stay true.** No feature, release or number on the page that the app or repo does not have.
@@ -293,4 +329,5 @@ A reading order, each file small enough for one sitting:
 | [AGENTS.md](AGENTS.md) | Rules for changing the code: product rules, engineering rules, safety |
 | [CLAUDE.md](CLAUDE.md) | Claude Code's entry point; imports AGENTS.md |
 | [docs/tooling.md](docs/tooling.md) | Why each formatter and linter setting is what it is |
-| [docs/workstreams/](docs/workstreams/) | Defect-class ledgers: every class, its rule, its guard, its instances |
+| [docs/workstreams/](docs/workstreams/) | Defect-class ledgers: every class, its rule, its guard, its instances (one-off sweep, audit and plan reports stay untracked) |
+| [site/index.html](site/index.html) | The website; its images come from `heron-snap` through `scripts/site-images.sh` |

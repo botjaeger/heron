@@ -14,6 +14,9 @@ public struct AIFiredAlert: Equatable, Sendable {
     public var lineID: String
     public var title: String
     public var body: String
+    /// The same text without the account's label (often an email): what Alerts › Recent keeps on disk.
+    public var keptTitle: String
+    public var keptBody: String
 }
 
 public struct AIAlertEngine: Sendable {
@@ -66,7 +69,8 @@ public struct AIAlertEngine: Sendable {
             let several = (providerCounts[line.account.provider]?.count ?? 0) > 1
             for kind in kinds where enabled.contains(kind) {
                 let (title, body) = Self.text(kind, line, thresholds: thresholds, named: several && !hideLabels, now: now)
-                fired.append(AIFiredAlert(kind: kind, lineID: line.id, title: title, body: body))
+                let (keptTitle, keptBody) = Self.text(kind, line, thresholds: thresholds, named: false, now: now)
+                fired.append(AIFiredAlert(kind: kind, lineID: line.id, title: title, body: body, keptTitle: keptTitle, keptBody: keptBody))
             }
         }
         // Forget limits that are gone (removed account, metric no longer reported).

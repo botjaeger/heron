@@ -51,9 +51,10 @@ public struct UpdateView: View {
                     HStack(spacing: 14) {
                         HeronMark(size: 48)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(Self.heading(state)).font(.system(size: 20, weight: .bold)).tracking(-0.2)
+                            SettingsCaption("Update")
+                            Text(Self.heading(state)).font(Theme.display(26))
                             if let offer = state.offer {
-                                Text(Self.facts(offer, current: services.appVersion)).font(.system(size: 12)).foregroundStyle(Theme.muted).monospacedDigit()
+                                Text(Self.facts(offer, current: services.appVersion)).font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
                             }
                         }
                     }
@@ -62,7 +63,7 @@ public struct UpdateView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
                                     Text(group.title).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Changelog.color(group.title))
-                                    Rectangle().fill(Theme.settingsLine).frame(height: 1)
+                                    DashedRule()
                                 }
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)], spacing: 10) {
                                     ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
@@ -81,41 +82,45 @@ public struct UpdateView: View {
                 ProgressView(value: progress).padding(.horizontal, 32).padding(.bottom, 10)
                     .accessibilityLabel(state.statusLine ?? "Downloading")
             }
-            Toggle(
-                "Install updates automatically from now on",
-                isOn: Binding(
-                    get: { services.automaticallyChecksForUpdates && services.automaticallyDownloadsUpdates },
-                    set: { on in
-                        if on && !services.automaticallyChecksForUpdates { services.setAutomaticChecks(true) }
-                        services.setAutomaticDownloads(on)
-                    })
-            )
-            .toggleStyle(.checkbox).font(.system(size: 13))
+            // PaperSwitchStyle draws only the switch: the words sit beside it.
+            HStack(spacing: 10) {
+                SettingsSwitch(
+                    title: "Install updates automatically from now on",
+                    isOn: Binding(
+                        get: { services.automaticallyChecksForUpdates && services.automaticallyDownloadsUpdates },
+                        set: { on in
+                            if on && !services.automaticallyChecksForUpdates { services.setAutomaticChecks(true) }
+                            services.setAutomaticDownloads(on)
+                        }))
+                Text("Install updates automatically from now on").font(.system(size: 13))
+                    .accessibilityHidden(true)
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 32).padding(.bottom, 14)
+            // Clear of the notes' last card when no progress bar sits between them.
+            .padding(.horizontal, 32).padding(.top, state.progress == nil ? 10 : 0).padding(.bottom, 14)
             footer(state)
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(Theme.settingsWindow)
+        .background(Theme.sheet)
     }
 
     private func footer(_ state: UpdateState) -> some View {
         let primary = Self.primary(state)
         return HStack(spacing: 8) {
             if case .available = state {
-                Button("Skip This Version") { services.skipUpdate() }.buttonStyle(.link).font(.system(size: 13, weight: .medium))
+                Button("Skip This Version") { services.skipUpdate() }.buttonStyle(PaperButtonStyle())
             }
             Spacer()
-            Button(laterTitle(state)) { services.laterUpdate() }.controlSize(.large)
+            Button(laterTitle(state)) { services.laterUpdate() }.buttonStyle(PaperButtonStyle()).keyboardShortcut(.cancelAction)
             Button(primary.title) {
                 if case .ready = state { services.restartToUpdate() } else { services.installUpdate() }
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+            .buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             .disabled(!primary.enabled)
         }
         .padding(.leading, 32).padding(.trailing, 20)
         .frame(height: 56)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
+        .overlay(alignment: .top) { DashedRule() }
     }
 
     /// "Later" while you decide; once downloaded, the same button lets it install when Heron quits.
@@ -151,7 +156,7 @@ struct UpdateStrip: View {
             }
             Spacer(minLength: 6)
             Button(state.isReady ? "Restart…" : "Update…", action: open)
-                .buttonStyle(.borderedProminent).controlSize(.small)
+                .buttonStyle(PaperButtonStyle(primary: true)).controlSize(.small)
         }
         .padding(.vertical, 9).padding(.leading, 12).padding(.trailing, 10)
         .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
@@ -192,7 +197,6 @@ struct ChangeCard: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.settingsCard, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.settingsLine, lineWidth: 1))
+        .paperSheet(Theme.sheet, lifted: false)
     }
 }

@@ -16,5 +16,8 @@ What follows is only how they play out in a Claude Code session.
   pattern kills, no real pointer, scratch defaults only) and verify its claims before relaying them:
   open the diff, re-run its tests.
 - **UI changes:** mockup first; the maintainer reviews the design canvas, not the built app, so a UI
-  change built in Swift goes to the mockup in the same turn.
+  change built in Swift goes to the mockup in the same turn. If the website shows that surface,
+  re-render its images too (`scripts/site-images.sh`) and check the page in a headless browser.
+- **While iterating** on UI the maintainer may ask to skip the full `check.sh`: then `--fast`,
+  `swift test` after code changes, `make-app.sh` + `codesign`, `install.sh`.
 - **Never** commit, push or branch unless asked; never run `git init` unasked.

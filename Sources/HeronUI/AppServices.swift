@@ -57,7 +57,7 @@ public final class AppServices {
         self.buildNumber = buildNumber
     }
 
-    public static let website = URL(string: "https://github.com/botjaeger/heron")!
+    public static let website = URL(string: "https://botjaeger.github.io/heron/")!
     /// System Settings › Notifications, and › Battery.
     public static let notificationSettings = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
     public static let batterySettings = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!

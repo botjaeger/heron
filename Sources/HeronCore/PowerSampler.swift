@@ -110,18 +110,20 @@ public enum PowerMath {
         for c in channels {
             let watts = joules(c.value, unit: c.unit) / seconds
             // "CPU Energy" is the total; EACC_CPU / PACC0_CPU are parts of it and must not be added.
+            // macOS 27.2 publishes every CPU, DRAM and display energy channel as 0 mJ: that is no reading,
+            // not 0 W. The Neural Engine's 0 is a real idle reading and stays.
             if c.name.hasSuffix("CPU Energy") {
-                cpu += watts; sawCPU = true
+                if c.value != 0 { cpu += watts; sawCPU = true }
             } else if c.name == "GPU Energy" || c.name.hasPrefix("GPU") && c.name.hasSuffix("Energy") {
                 gpu += watts; sawGPU = true
             } else if c.name.hasPrefix("ANE") {
                 ane += watts; sawANE = true
             } else if c.name.hasPrefix("DRAM") {
-                dram += watts; sawDRAM = true
+                if c.value != 0 { dram += watts; sawDRAM = true }
             }
             // DISP0 (built-in display) and DISPEXT0 (external displays): the display engines.
             else if c.name.hasPrefix("DISP") {
-                display += watts; sawDisplay = true
+                if c.value != 0 { display += watts; sawDisplay = true }
             }
         }
         return PowerReading(

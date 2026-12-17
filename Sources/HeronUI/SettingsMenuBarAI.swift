@@ -3,8 +3,8 @@ import HeronCore
 import SwiftUI
 
 /// Settings › Menu Bar with AI usage selected: what the item shows (the most urgent limits or the
-/// ones you choose, each tile rendered as the menu bar draws it), the chosen limits (tick and
-/// drag), how many "most urgent" shows, Always show, providers as logo or name, and the limit's name.
+/// ones you choose), the limits in the menu bar as a checklist grouped by account, how many "most
+/// urgent" shows, Always show, providers as logo or name, and the limit's name.
 /// Everything is stored in `AppSettings.aiUsage`.
 struct AIMenuBarOptions: View {
     var dark: Bool
@@ -12,149 +12,132 @@ struct AIMenuBarOptions: View {
     @Environment(AppSettings.self) private var settings
     /// Optional: without the service (no accounts yet) the lists are empty, never invented.
     @Environment(AIUsageService.self) private var ai: AIUsageService?
-    @State private var dragging: String?
 
     var body: some View {
+        @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 0) {
-            SettingsCaption("Shows").padding(.top, 14)
-            HStack(spacing: 10) {
-                modeTile(.mostUrgent, "Most urgent")
-                modeTile(.chosen, "Chosen limits")
+            row("Shows", settings.aiUsage.menuMode == .mostUrgent ? "The limits running out first" : "Exactly the limits ticked below", stacked: true) {
+                CompactSegments(
+                    title: "Which AI limits show in the menu bar", selection: $settings.aiUsage.menuMode,
+                    options: [(.mostUrgent, "Most urgent"), (.chosen, "Chosen")], size: 12)
             }
-            .padding(2)
-            .padding(.top, 6)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Which AI limits show in the menu bar")
             if !shown {
                 Text("Hidden from the menu bar. Turn it on in the list to show it.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.muted).padding(.top, 10)
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 6)
             }
-            SettingsCaption("Chosen limits · tick and drag").padding(.top, 14)
-            chosenList.padding(.top, 6)
-            options.padding(.top, 10)
+            checklist.padding(.top, 10)
+            options.padding(.top, 6)
         }
     }
 
-    // MARK: Shows
+    // MARK: Limits in the menu bar
 
     /// Every limit with a percentage, as the menu bar can show it.
     private var lines: [AILimitLine] { ai?.lines.filter { $0.percentLeft != nil } ?? [] }
 
-    private func modeTile(_ mode: AIUsageSettings.MenuMode, _ title: String) -> some View {
-        @Bindable var settings = settings
-        let chosen = settings.aiUsage.menuMode == mode
-        let accent = Color(nsColor: NSColor(hex: Theme.Palette.accent))
-        var options = settings.aiUsage
-        options.menuMode = mode
-        let image = ai.flatMap { Self.image(AIMenuBarItem(service: $0, options: options, warnRed: settings.warnRed), dark: dark, metric: settings.colourMode == .metric) }
-        return Button {
-            settings.aiUsage.menuMode = mode
-        } label: {
-            VStack(spacing: 6) {
-                Group {
-                    if let image {
-                        Image(nsImage: image)
-                            .resizable().interpolation(.high).scaledToFit()
-                            .frame(maxWidth: image.size.width, maxHeight: image.size.height)
-                    } else {
-                        Text(lines.isEmpty ? "No accounts yet" : mode == .chosen ? "None chosen" : "Nothing running out")
-                            .font(.system(size: 11)).foregroundStyle(MenuBarPane.ink(dark).opacity(0.7))
-                    }
-                }
-                .padding(.horizontal, 5)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(MenuBarPane.barColor(dark), in: RoundedRectangle(cornerRadius: 5))
-                Text(title).font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(chosen ? Color.primary : Color.primary.opacity(0.8))
-                    .lineLimit(1)
-            }
-            .padding(6)
-            .background(Theme.settingsWindow, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(chosen ? accent : Theme.settingsLine, lineWidth: chosen ? 2 : 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
     /// The limits as the menu bar draws them in this strip's ink; nil when there is nothing to draw.
     @MainActor
-    static func image(_ item: AIMenuBarItem, dark: Bool, metric: Bool = false, scale: CGFloat = NSScreen.main?.backingScaleFactor ?? 2) -> NSImage? {
+    static func image(
+        _ item: AIMenuBarItem, dark: Bool, metric: Bool = false, labelsAbove: Bool = false, scale: CGFloat = NSScreen.main?.backingScaleFactor ?? 2
+    ) -> NSImage? {
         guard !item.isEmpty else { return nil }
-        return MenuBarRenderer.image(AIMenuBarView(item: item, ink: MenuBarPane.ink(dark), dark: dark, metric: metric).frame(height: 18).fixedSize(), scale: scale)
+        return MenuBarRenderer.image(
+            AIMenuBarView(item: item, ink: MenuBarPane.ink(dark), dark: dark, metric: metric, labelsAbove: labelsAbove).frame(height: 18).fixedSize(), scale: scale)
     }
-
-    // MARK: Chosen limits
 
     /// The chosen limits first, in their order, then the others in account order.
     static func listOrder(_ lines: [AILimitLine], chosen: [String]) -> [AILimitLine] {
         chosen.compactMap { id in lines.first { $0.id == id } } + lines.filter { !chosen.contains($0.id) }
     }
 
+    /// The limits grouped by account, in account order (the checklist's groups).
+    static func groups(_ lines: [AILimitLine]) -> [(account: AIAccount, lines: [AILimitLine])] {
+        var result: [(account: AIAccount, lines: [AILimitLine])] = []
+        for line in lines {
+            if let i = result.firstIndex(where: { $0.account.id == line.account.id }) { result[i].lines.append(line) } else { result.append((line.account, [line])) }
+        }
+        return result
+    }
+
     @ViewBuilder
-    private var chosenList: some View {
-        let rows = Self.listOrder(lines, chosen: settings.aiUsage.menuChosen)
-        if rows.isEmpty {
-            Text("Add an account in Settings › AI Usage to choose its limits.")
-                .font(.system(size: 12)).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
-        } else {
-            VStack(spacing: 0) {
-                ForEach(rows) { chosenRow($0) }
+    private var checklist: some View {
+        let chosen = settings.aiUsage.menuChosen
+        let groups = Self.groups(lines)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                SettingsCaption("Limits in the menu bar")
+                Spacer(minLength: 8)
+                if !lines.isEmpty {
+                    Text("\(lines.filter { chosen.contains($0.id) }.count) of \(lines.count) shown").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                }
+            }
+            if groups.isEmpty {
+                Text("Add an account in AI usage to choose its limits.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.account.id) { i, group in
+                        if i > 0 { DashedRule() }
+                        groupView(group.account, group.lines)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 2)
+                .background(PaperWell(radius: Paper.radius))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Limits in the menu bar")
+                .opacity(settings.aiUsage.menuMode == .chosen ? 1 : 0.45)
+                .disabled(settings.aiUsage.menuMode != .chosen)
+                .help(settings.aiUsage.menuMode == .chosen ? "" : "Shows: Chosen picks the limits ticked here")
             }
         }
     }
 
-    private func chosenRow(_ line: AILimitLine) -> some View {
+    private func groupView(_ account: AIAccount, _ lines: [AILimitLine]) -> some View {
+        let initials = ai?.initials(account)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                ProviderMarkView(account.provider, size: 14)
+                Text(account.provider.name + (initials.map { " \($0)" } ?? "")).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                Text(account.label).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 8).padding(.bottom, 2)
+            ForEach(lines) { checkRow($0, account: account, initials: initials) }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func checkRow(_ line: AILimitLine, account: AIAccount, initials: String?) -> some View {
         let id = line.id
         let on = settings.aiUsage.menuChosen.contains(id)
-        let initials = ai?.initials(line.account)
-        let name = "\(line.account.provider.name)\(initials == nil ? "" : " \(line.account.label)") \(line.metric.title)"
-        return HStack(spacing: 8) {
-            HeronIconView(.grip, size: 14, weight: 2.6).foregroundStyle(Theme.muted).opacity(on ? 1 : 0.4).accessibilityHidden(true)
-            Toggle(name, isOn: Binding(get: { on }, set: { setChosen(id, $0) }))
-                .toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Show \(name) in the menu bar")
-            HStack(alignment: .bottom, spacing: 1) {
-                ProviderMarkView(line.account.provider, size: 15)
-                if let initials {
-                    Text(initials).font(.system(size: 8, weight: .heavy)).foregroundStyle(Theme.muted).fixedSize().offset(y: 2)
+        let name = "\(account.provider.name)\(initials.map { " \($0)" } ?? "") \(line.metric.title)"
+        return Button {
+            setChosen(id, !on)
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 3).fill(on ? Theme.navy : Theme.sheet)
+                    if !on { RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.muted, lineWidth: 1.5) }
+                    if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white) }
                 }
+                .frame(width: 16, height: 16)
+                Text(line.metric.title).font(.system(size: 13)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(AIMenuBarItem.valueText(line, settings.aiUsage.display)).font(.system(size: 12)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
             }
-            Text(line.metric.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-            if initials != nil {
-                Text(line.account.label).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 0)
+            .padding(.leading, 22).padding(.vertical, 5)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 6)
-        .frame(minHeight: 32)
-        .contentShape(Rectangle())
-        .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
-        .help(on ? "Drag to reorder" : "Tick to show it in the menu bar")
-        .onDrag {
-            dragging = id
-            return NSItemProvider(object: id as NSString)
-        }
-        .onDrop(of: [.text], delegate: AIChosenDropDelegate(target: id, dragging: $dragging, settings: settings))
-        .contextMenu {
-            Button("Move Up") { step(id, by: -1) }.disabled(!on || settings.aiUsage.menuChosen.first == id)
-            Button("Move Down") { step(id, by: 1) }.disabled(!on || settings.aiUsage.menuChosen.last == id)
-        }
-        .accessibilityAction(named: "Move up") { step(id, by: -1) }
-        .accessibilityAction(named: "Move down") { step(id, by: 1) }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Show \(name) in the menu bar")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     /// Ticking adds the limit at the end of the chosen order; unticking removes it.
     private func setChosen(_ id: String, _ on: Bool) {
         if on { if !settings.aiUsage.menuChosen.contains(id) { settings.aiUsage.menuChosen.append(id) } } else { settings.aiUsage.menuChosen.removeAll { $0 == id } }
-    }
-
-    private func step(_ id: String, by offset: Int) {
-        settings.aiUsage.menuChosen = OverviewArrange.step(settings.aiUsage.menuChosen, id, by: offset)
     }
 
     // MARK: The other options
@@ -164,57 +147,49 @@ struct AIMenuBarOptions: View {
         let display = settings.aiUsage.display
         let value = lines.first.map { AIMenuBarItem.menuText($0, display) } ?? (display == .left ? "49%" : "51%")
         let tag = lines.first?.metric.title.uppercased() ?? "WEEKLY"
+        let urgent = settings.aiUsage.menuMode == .mostUrgent
         return VStack(spacing: 0) {
-            row("How many", "For Most urgent; more show as “+N”") {
-                CompactSegments(
-                    title: "How many limits Most urgent shows", selection: $settings.aiUsage.menuCount,
-                    options: [(0, "Icon only")] + (1...5).map { ($0, "\($0)") })
+            greyed(urgent, why: "For Most urgent only") {
+                row("How many", "For Most urgent; more show as “+N”", stacked: true) {
+                    CompactSegments(
+                        title: "How many limits Most urgent shows", selection: $settings.aiUsage.menuCount,
+                        options: [(0, "Icon only")] + (1...5).map { ($0, "\($0)") })
+                }
             }
-            row("Always show", "Pinned, running out, use it or lose it, then used up") {
-                SettingsSwitch(title: "Always show limits, not only those running out", isOn: $settings.aiUsage.alwaysShow)
+            greyed(urgent, why: "For Most urgent only") {
+                row("Always show", "Pinned, running out, use it or lose it, then used up") {
+                    SettingsSwitch(title: "Always show limits, not only those running out", isOn: $settings.aiUsage.alwaysShow)
+                }
             }
-            row("Providers as", nil) {
-                CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")])
+            row("Providers as", "Each limit starts with its provider’s logo, or its name", stacked: true) {
+                CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")], size: 12)
             }
-            row("Show the limit’s name", "“\(tag) \(value)” or just “\(value)”") {
+            row("Show the limit’s name", "“\(tag) \(value)” or just “\(value)”; Labels sets beside or above") {
                 SettingsSwitch(title: "Show the limit’s name", isOn: $settings.aiUsage.showLimitName)
             }
         }
     }
 
-    private func row<Control: View>(_ title: String, _ hint: String?, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 12) {
+    /// An option this mode can't use: faded, not clickable, its reason as the tooltip.
+    private func greyed<Content: View>(_ ok: Bool, why: String, @ViewBuilder content: () -> Content) -> some View {
+        content().opacity(ok ? 1 : 0.45).disabled(!ok).help(ok ? "" : why)
+    }
+
+    /// `stacked`: a segmented control under its words, as on the Menu bar page's own options.
+    private func row<Control: View>(_ title: String, _ hint: String?, stacked: Bool = false, @ViewBuilder control: () -> Control) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium))
+                Text(title).font(.system(size: 14, weight: .semibold)).fixedSize()
                 if let hint {
-                    Text(hint).font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(hint).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             control()
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .frame(minHeight: 44)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
-    }
-}
-
-/// Moves the dragged chosen limit onto the chosen row the pointer enters, so the order follows the drag.
-private struct AIChosenDropDelegate: DropDelegate {
-    var target: String
-    @Binding var dragging: String?
-    var settings: AppSettings
-
-    func dropEntered(info: DropInfo) {
-        let chosen = settings.aiUsage.menuChosen
-        guard let from = dragging, from != target, chosen.contains(from), chosen.contains(target) else { return }
-        withAnimation(.easeOut(duration: 0.15)) { settings.aiUsage.menuChosen = OverviewArrange.move(chosen, from, onto: target) }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
+        .overlay(alignment: .bottom) { DashedRule() }
     }
 }

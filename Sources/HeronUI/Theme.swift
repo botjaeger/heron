@@ -29,31 +29,53 @@ public enum Theme {
         public static let claudeText: (light: UInt32, dark: UInt32) = (0x9E4A2A, 0xE59478)
         /// Amber, for a warning that is not yet red: memory pressure "Warning", the status pill.
         public static let caution: (light: UInt32, dark: UInt32) = (0x8A5A00, 0xE0A33A)
-        public static let text = [cpu, gpu, memory, network, warning, muted, settingsPickedText, upload, caution, ai, claudeText]
+        public static let text = [cpu, gpu, memory, network, warning, muted, upload, caution, ai, claudeText, navyText]
 
-        public static let card: (light: UInt32, dark: UInt32) = (0xEEF0F3, 0x262A30)
-        public static let track: (light: UInt32, dark: UInt32) = (0xDDE1E6, 0x30353C)
+        // Heron Paper (the design system's tokens; light from tokens.json, dark designed to match):
+        // sheets of paper lying on a paper stock.
+        /// The paper stock: the window and sidebar ground, and the inside of a pressed-in well.
+        public static let stock: (light: UInt32, dark: UInt32) = (0xF3EEE4, 0x1E1C19)
+        /// A sheet laid on the stock: every card, tag, button and the chosen segment.
+        public static let sheet: (light: UInt32, dark: UInt32) = (0xFFFDF8, 0x2B2824)
+        /// Dashed dividers inside a sheet (never text).
+        public static let rule: (light: UInt32, dark: UInt32) = (0xCFC6B8, 0x4A453D)
+        /// Heron's navy: a switch that is on, the primary button, a chosen chip (white text on it).
+        public static let navy: (light: UInt32, dark: UInt32) = (0x262B66, 0x4950A6)
+        /// Navy as text (a link such as a panel's "Open in Heron"): the fill's dark value reached
+        /// only 1.6–2.4:1 on the dark surfaces, so dark mode lifts it.
+        public static let navyText: (light: UInt32, dark: UInt32) = (0x262B66, 0xA3A9F5)
+        /// The red fill of a button that removes or resets (white text on it): the warning red in
+        /// light mode; a deeper red in dark, where the warning red is a text colour too pale for white.
+        public static let destructive: (light: UInt32, dark: UInt32) = (0xBF2C20, 0xB3261E)
+        /// The brown every paper shadow is cast in (rgba(60,40,20,…) in the tokens).
+        public static let shadow: UInt32 = 0x3C2814
+        /// The shadow in dark mode: brown vanishes into the dark paper.
+        public static let shadowDark: UInt32 = 0x000000
+        /// The edge of a sheet in dark mode, where a card is the same paper as the page under it.
+        public static let sheetRim: UInt32 = 0x3A3631
 
-        // The Settings window's surfaces (the Settings design canvas, which is drawn dark; the
-        // light values are its counterparts).
-        public static let settingsWindow: (light: UInt32, dark: UInt32) = (0xF5F5F7, 0x28282B)
-        public static let settingsSidebar: (light: UInt32, dark: UInt32) = (0xEAEAED, 0x232326)
-        public static let settingsCard: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x303034)
-        public static let settingsPreview: (light: UInt32, dark: UInt32) = (0xEDEDF0, 0x1C1C1F)
-        /// Behind a popover or panel drawn in Settings: the popover's own background.
-        public static let settingsPanel: (light: UInt32, dark: UInt32) = (0xFBFBFC, 0x2E2E31)
+        public static let card: (light: UInt32, dark: UInt32) = sheet
+        /// A bar's or chart's track, and the well a segmented control or switch is pressed into.
+        public static let track: (light: UInt32, dark: UInt32) = (0xECE5D9, 0x3A3631)
+
+        // The Settings window's surfaces, on paper: the stock, a sheet for each card.
+        public static let settingsCard: (light: UInt32, dark: UInt32) = sheet
+        public static let settingsPreview: (light: UInt32, dark: UInt32) = (0xEAE4D9, 0x161412)
         /// Card borders and the lines between rows.
-        public static let settingsLine: (light: UInt32, dark: UInt32) = (0xDCDCE1, 0x3D3D42)
+        public static let settingsLine: (light: UInt32, dark: UInt32) = rule
         /// The selected sidebar row, small square buttons and the chart readouts' box. Text of any
         /// colour sits on it, so it is in `textBackgrounds` (light was 0xDCDCE1: the metric colours
         /// fell to 4.2:1 there).
-        public static let settingsSelection: (light: UInt32, dark: UInt32) = (0xE4E4E8, 0x3A3A3F)
+        public static let settingsSelection: (light: UInt32, dark: UInt32) = (0xEFE9DF, 0x3A3631)
         /// The chosen segment of Settings › Menu Bar's compact segmented controls (primary text on it).
-        public static let settingsSegment: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x5A5A60)
-        /// The selected row of Settings › Overview's section list, and the text that sits on it
-        /// (names in primary; the hint, grip and eye in `settingsPickedText`, 4.5:1 on the fill).
-        public static let settingsPicked: (light: UInt32, dark: UInt32) = (0xDCE8FA, 0x2B4A72)
-        public static let settingsPickedText: (light: UInt32, dark: UInt32) = (0x3D4A5C, 0xC9D6EA)
+        public static let settingsSegment: (light: UInt32, dark: UInt32) = (0xFFFDF8, 0x4A4640)
+        /// A switch's knob when on: paper on the navy well in both modes (in dark, the segment grey
+        /// on navy read as a switch turned off or disabled).
+        public static let switchKnobOn: (light: UInt32, dark: UInt32) = (0xFFFDF8, 0xF4F1EA)
+        /// A switch that is off: the edge round its well (3:1 on a sheet) and its knob, the muted
+        /// ink (4.5:1 on the well), so off reads as off and not as missing.
+        public static let switchOffEdge: (light: UInt32, dark: UInt32) = (0x8B8478, 0x7D776E)
+        public static let switchKnobOff = muted
         /// The fan colour: the fans' menu bar tile and glyph (never text).
         public static let fan: (light: UInt32, dark: UInt32) = (0x127A85, 0x5FC9D3)
         /// AI usage: its card title, tile and bars.
@@ -68,19 +90,38 @@ public enum Theme {
         public static let accent: UInt32 = 0x0071E3
         public static let success: UInt32 = 0x2E8B3E
         public static let badge: (text: UInt32, fill: UInt32) = (0x1C1C1F, 0xFFB020)
+        /// The default process icon's graphite tile (white glyph on it, 3:1).
+        public static let processTile: UInt32 = 0x8A8F98
+
+        /// The Overview page's Right now hero (B8): its ground, the sheet tilted behind it, the
+        /// wave, the line, and the ink of its small words. Warm when all is cool, red when the
+        /// Mac needs a look, the AI colour for a limit. Each has a designed dark pair (D1).
+        public struct Hero: Sendable {
+            public var ground, back, wave, line, label: (light: UInt32, dark: UInt32)
+        }
+        public static let heroWarm = Hero(
+            ground: (0xFFE3D8, 0x3A2219), back: (0xF3C9B8, 0x4A2C20), wave: (0xFF7A59, 0xB4532F), line: (0xE0552F, 0xFF8A66), label: (0x7A2E16, 0xFFC2AD))
+        public static let heroHot = Hero(
+            ground: (0xF9DAD6, 0x3D1F1C), back: (0xEDBDB6, 0x4F2723), wave: (0xD9503F, 0xA23A30), line: (0xBF2C20, 0xFF7E7C), label: (0x8A1F14, 0xFFB8B0))
+        public static let heroAI = Hero(
+            ground: (0xF3DCEA, 0x37202F), back: (0xE4BFD6, 0x47293C), wave: (0xD88AB8, 0x96507A), line: (0xA8327A, 0xF08CC8), label: (0x7A2259, 0xF7C2E2))
+        public static let heroes = [heroWarm, heroHot, heroAI]
+
+        /// The ink text is drawn in on the paper (`Color.primary`), light and dark.
+        public static let ink: (light: UInt32, dark: UInt32) = (0x1C1C1F, 0xF5F5F7)
 
         /// Surfaces text sits on: our cards, plus approximations of the system popover, window,
         /// grouped-form row and sheet backgrounds in each mode, and the Settings window's surfaces.
         public static let textBackgrounds: (light: [UInt32], dark: [UInt32]) = (
             [
                 card.light, 0xECECEC, 0xFFFFFF, 0xF5F5F5, 0xE5E5E5,
-                settingsWindow.light, settingsSidebar.light, settingsCard.light, settingsPreview.light, settingsPanel.light,
-                settingsSelection.light,
+                settingsCard.light, settingsPreview.light,
+                settingsSelection.light, stock.light, sheet.light,
             ],
             [
                 card.dark, 0x323232, 0x2A2A2A, 0x3A3A3A, 0x1E1E1E,
-                settingsWindow.dark, settingsSidebar.dark, settingsCard.dark, settingsPreview.dark, settingsPanel.dark,
-                settingsSelection.dark,
+                settingsCard.dark, settingsPreview.dark,
+                settingsSelection.dark, stock.dark, sheet.dark,
             ]
         )
 
@@ -133,18 +174,32 @@ public enum Theme {
     /// The control blue: buttons, and an update that waits for you (the icon dot, the popover strip).
     public static let accent = Color(nsColor: NSColor(hex: Palette.accent))
 
-    static let settingsWindow = dynamic(Palette.settingsWindow)
-    static let settingsSidebar = dynamic(Palette.settingsSidebar)
     static let settingsCard = dynamic(Palette.settingsCard)
     static let settingsPreview = dynamic(Palette.settingsPreview)
-    static let settingsPanel = dynamic(Palette.settingsPanel)
     static let settingsLine = dynamic(Palette.settingsLine)
     static let settingsSelection = dynamic(Palette.settingsSelection)
     static let settingsSegment = dynamic(Palette.settingsSegment)
-    static let settingsPicked = dynamic(Palette.settingsPicked)
-    static let settingsPickedText = dynamic(Palette.settingsPickedText)
+    static let switchKnobOn = dynamic(Palette.switchKnobOn)
+    static let switchOffEdge = dynamic(Palette.switchOffEdge)
+    static let switchKnobOff = dynamic(Palette.switchKnobOff)
     static let fan = dynamic(Palette.fan)
     public static let ai = dynamic(Palette.ai)
+
+    static let stock = dynamic(Palette.stock)
+    static let sheet = dynamic(Palette.sheet)
+    static let rule = dynamic(Palette.rule)
+    static let navy = dynamic(Palette.navy)
+    static let navyText = dynamic(Palette.navyText)
+    static let destructive = dynamic(Palette.destructive)
+    static let shadow = Color(nsColor: NSColor(hex: Palette.shadow))
+    static let shadowDark = Color(nsColor: NSColor(hex: Palette.shadowDark))
+    static let sheetRim = Color(nsColor: NSColor(hex: Palette.sheetRim))
+    static let processTile = Color(nsColor: NSColor(hex: Palette.processTile))
+
+    /// Display numbers and titles (D7): the system font, expanded and heavy, with tabular digits.
+    public static func display(_ size: CGFloat) -> Font {
+        .system(size: size, weight: .heavy).width(.expanded).monospacedDigit()
+    }
 
     /// A pill or box tinted with a colour, with text in that colour on it (the status pill, a
     /// card's chip, the AI pill, "In the menu bar", the hottest sensor, the resets advice): the
@@ -216,7 +271,7 @@ public enum HeronShape {
         public let value: CGPath  // the dial up to the needle
         public let head: CGPath
         public let beak: CGPath
-        public let mouth: CGPath
+        public let upperBeak: CGPath  // the beak's top half, the light side of the fold
         public let eye: CGPath
     }
 
@@ -249,55 +304,57 @@ public enum HeronShape {
                 let p = CGPoint(x: c.x + 30 * k * cos(t), y: c.y + 30 * k * sin(t))
                 if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
-            return path.copy(strokingWithWidth: glyph ? 10 : 5, lineCap: .round, lineJoin: .round, miterLimit: 10)
+            return path.copy(strokingWithWidth: glyph ? 10 : 6, lineCap: .round, lineJoin: .round, miterLimit: 10)
         }
-        let headRadius: CGFloat = glyph ? 10 : 7
+        let headRadius: CGFloat = glyph ? 10 : 8
+        // The icon's beak is a little longer and wider, still short of the dial.
+        let (length, width): (CGFloat, CGFloat) = glyph ? (25, 3.8) : (26, 4.2)
         let beak = CGMutablePath()
-        beak.move(to: at(5, -3.75))
-        beak.addLine(to: at(25))
-        beak.addQuadCurve(to: at(5, 3.8), control: at(14.85, 3.5))
+        beak.move(to: at(5, -width))
+        beak.addLine(to: at(length))
+        beak.addQuadCurve(to: at(5, width), control: at(length * 0.6, width * 0.92))
         beak.closeSubpath()
-        let mouth = CGMutablePath()
-        mouth.move(to: at(5))
-        mouth.addLine(to: at(17))
-        let eye = at(1.06, -1.51)
+        let upperBeak = CGMutablePath()
+        upperBeak.move(to: at(5, -width))
+        upperBeak.addLine(to: at(length))
+        upperBeak.addLine(to: at(5))
+        upperBeak.closeSubpath()
+        let eye = at(1.2, -1.6)
         return Parts(
             track: arc(to: 405),
             value: arc(to: needle),
             head: CGPath(ellipseIn: CGRect(x: c.x - headRadius, y: c.y - headRadius, width: headRadius * 2, height: headRadius * 2), transform: nil),
             beak: beak,
-            mouth: mouth.copy(strokingWithWidth: 0.9, lineCap: .round, lineJoin: .round, miterLimit: 10),
+            upperBeak: upperBeak,
             eye: CGPath(ellipseIn: CGRect(x: eye.x - 1.8, y: eye.y - 1.8, width: 3.6, height: 3.6), transform: nil)
         )
     }
 }
 
-/// The Heron app icon: the gauge heron on a midnight-indigo tile.
+/// The Heron app icon: the gauge heron printed in navy and coral on a warm paper tile.
 public struct HeronMark: View {
     var size: CGFloat
     public init(size: CGFloat) { self.size = size }
 
     /// Brand colours, used only by the mark (metric colours stay in `Palette`).
-    static let tileTop: UInt32 = 0x262B66, tileBottom: UInt32 = 0x0B0D26
-    static let coral: UInt32 = 0xFF7A59, feather: UInt32 = 0xF2F5F5
+    static let paper: UInt32 = 0xFFFDF8, paperEdge: UInt32 = 0xE4DCCB, navy: UInt32 = 0x262B66
+    static let coral: UInt32 = 0xFF7A59, coralFold: UInt32 = 0xD9573A
 
     public var body: some View {
         Canvas { context, canvasSize in
             let s = canvasSize.width / 100
             context.scaleBy(x: s, y: s)
-            context.fill(
-                Path(roundedRect: CGRect(x: 2, y: 2, width: 96, height: 96), cornerRadius: 22),
-                with: .linearGradient(
-                    Gradient(colors: [Color(nsColor: NSColor(hex: Self.tileTop)), Color(nsColor: NSColor(hex: Self.tileBottom))]),
-                    startPoint: CGPoint(x: 0, y: 2), endPoint: CGPoint(x: 0, y: 98)))
+            func ink(_ hex: UInt32) -> Color { Color(nsColor: NSColor(hex: hex)) }
+            let tile = Path(roundedRect: CGRect(x: 2.5, y: 2.5, width: 95, height: 95), cornerRadius: 22)
+            context.fill(tile, with: .color(ink(Self.paper)))
+            context.stroke(tile, with: .color(ink(Self.paperEdge)), lineWidth: 1)
             let parts = HeronShape.parts(glyph: false)
-            let coral = Color(nsColor: NSColor(hex: Self.coral)), feather = Color(nsColor: NSColor(hex: Self.feather))
-            context.fill(Path(parts.track), with: .color(feather.opacity(0.25)))
-            context.fill(Path(parts.value), with: .color(coral))
-            context.fill(Path(parts.head), with: .color(feather))
-            context.fill(Path(parts.beak), with: .color(coral))
-            context.fill(Path(parts.mouth), with: .color(Color(nsColor: NSColor(hex: Self.tileBottom))))
-            context.fill(Path(parts.eye), with: .color(Color(nsColor: NSColor(hex: Self.tileBottom))))
+            context.fill(Path(parts.track), with: .color(ink(Self.navy).opacity(0.12)))
+            context.fill(Path(parts.value), with: .color(ink(Self.coral)))
+            context.fill(Path(parts.beak), with: .color(ink(Self.coralFold)))
+            context.fill(Path(parts.upperBeak), with: .color(ink(Self.coral)))
+            context.fill(Path(parts.head), with: .color(ink(Self.navy)))
+            context.fill(Path(parts.eye), with: .color(ink(Self.paper)))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

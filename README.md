@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/heron-logo.png" width="160" alt="Heron logo: a gauge whose hub is a heron's head and whose needle is its coral beak">
+  <img src="docs/images/heron-logo.png" width="160" alt="Heron logo: a gauge on a paper tile; its hub is a heron's head and its needle the coral beak">
 </p>
 
 <h1 align="center">Heron</h1>
@@ -7,7 +7,8 @@
 <p align="center">Everything your Mac is doing, one glance away.<br>A menu bar system monitor for macOS on Apple silicon.</p>
 
 <p align="center">
-  macOS 14+ · Apple silicon · Swift 6 · MIT
+  macOS 14+ · Apple silicon · Swift 6 · MIT<br>
+  <a href="https://botjaeger.github.io/heron/">Website</a> · <a href="https://github.com/botjaeger/heron/releases/latest">Download</a>
 </p>
 
 Heron shows CPU, GPU, memory, disk, network, temperatures, fans, power and battery, plus your AI
@@ -22,20 +23,25 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
 
 - **One menu bar item.** The Heron icon alone by default, or any metrics you choose drawn inside
   it, each in its own style: labelled bars, percentages, graphs, gauges, temperatures, free space,
-  fan speed, battery, AI limits. Monochrome or metric colours, three spacings, red when something
-  runs hot, the CPU or GPU stays busy for a minute, the fans near full speed, memory or a disk
-  runs short, or an AI limit runs low.
-- **Overview.** Every section as a card, in your order; hide the ones you don't need. Each card
-  has its own look (bars, graph, ring), set in Settings.
-- **Detail panels.** Hover, click or use the arrow keys. Rest on a row with a history (or click
-  it) and the history opens beside the panel, like a submenu. Copy picture puts a whole panel on
-  the clipboard as an image (Settings › General turns the button off).
-- **Mini window.** The metrics you pick, in a small window that floats over the others on every
-  Space: each tile half or full width (with a graph), dragged into your order in Edit. Click a
-  tile for its panel. Open it from the menu bar item's right-click menu, the popover's footer or
-  Settings › General.
+  fan speed, battery, AI limits. Labels beside their value or above it, monochrome or metric
+  colours, three spacings, red when something runs hot, the CPU or GPU stays busy for a minute,
+  the fans near full speed, memory or a disk runs short, or an AI limit runs low. Drag the items
+  into your order on the Menu bar page, which previews the item live on a light or dark bar.
+- **Overview.** Every section as a card, in your order (drag to move); hide the ones you don't
+  need. Top processes carry their app's icon.
+- **Detail panels.** Hover, click or use the arrow keys: the reading, its last 10 minutes, then
+  the rows. Rest on a row with a history (or click it) and the history opens beside the panel,
+  like a submenu.
+- **History that stays.** The graphs keep their last 24 hours across restarts, updates and
+  reinstalls; Settings › General › History clears them.
+- **The Heron window.** Open Heron from the overview: a sidebar of pages. Overview says what
+  matters right now, with the quick readings and every section at a glance, and how often Heron
+  reads (every 1 s, 2 s, 5 s or 1 min). Each part of the Mac has its own page: a chart from
+  1 minute to 24 hours with the time under the pointer, its stats and its details. AI usage, Menu bar,
+  Alerts (with the last notifications sent) and Settings live there too.
 - **Readings most monitors don't show.** Memory pressure as a percentage, the battery charge
-  limit, display power, CPU cluster clock speeds, bytes read and written since boot.
+  limit, the power adapter's watts, display power, CPU cluster clock speeds, bytes read and written
+  since boot.
 - **AI plan usage.** Claude, ChatGPT (Codex) and OpenCode, the way
   [OpenUsage](https://github.com/robinebers/openusage) shows them: every account's limits, money
   and tokens; the most urgent (or your chosen) limits on the overview card and in the menu bar;
@@ -43,7 +49,8 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
   would refill now and whether to use it before it is lost, spendable after a confirmation; warning and
   critical notifications. Sign in in the browser, with a device code, or borrow the sign-in Claude
   Code or Codex already saved, read-only. `Heron usage --json` prints the last readings.
-- **Alerts.** Notifications for heat, full disks, low battery and more, with a repeat limit.
+- **Alerts.** Notifications for heat, full disks, low battery and more, with a repeat limit; the
+  Alerts page lists the last ones sent, in your local time.
 - **Updates.** Checks once a day and marks its menu bar icon when a new version is out; installs
   it when you say, or on its own. Signed releases, a beta channel.
 
@@ -76,6 +83,7 @@ scripts/check.sh          # format, lint, site links, debug + release builds, te
 scripts/check.sh --fast   # format, lint, site links, debug build
 scripts/check.sh --fix    # apply the formatter and SwiftLint's autofixes
 scripts/install-hooks.sh  # pre-commit and pre-push hooks (in a git clone)
+swift run heron-snap /tmp/snaps && scripts/site-images.sh /tmp/snaps   # the website's renders
 ```
 
 - [docs.md](docs.md): architecture, where every number comes from, AI usage, checks, releases,

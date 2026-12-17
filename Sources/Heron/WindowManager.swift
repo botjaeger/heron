@@ -34,15 +34,30 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 DispatchQueue.main.async { if let parent { parent.setPrivate(parent.sharingType == .none) } }
             }
         }
+        // A display removed or made smaller while the Heron window is open: it shrinks to what
+        // the screen now holds (it opened at a size taken from the screen's `visibleFrame`).
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fitHeronWindow() }
+        }
+    }
+
+    private func fitHeronWindow() {
+        guard let window = windows["settings"], let screen = window.screen ?? NSScreen.main else { return }
+        let fit = SettingsView.openingSize(on: screen.visibleFrame.size)
+        let size = window.contentRect(forFrameRect: window.frame).size
+        if size.width > fit.width || size.height > fit.height {
+            window.setContentSize(CGSize(width: min(size.width, fit.width), height: min(size.height, fit.height)))
+            window.center()
+        }
     }
 
     func showSettings(_ route: SettingsRoute = SettingsRoute(.general)) {
         // A new hosting view each time so the requested pane (and Overview section) is selected.
         windows["settings"]?.close()
-        // A fixed size, like macOS's own Settings windows: the panes are laid out in fixed columns
-        // for 900 × 700, so a larger (or zoomed) window only left empty space (2026-11-23).
-        // Long panes scroll.
-        show("settings", title: "Heron Settings", sidebar: true) { SettingsView(route: route) }
+        // Resizable between `SettingsView.size` (the panes' columns) and `comfortableSize` (the
+        // Main mockup's window, where it opens); the pages follow the width. Long pages scroll.
+        // The Heron window (D8): Overview, the hardware pages and Settings in one window.
+        show("settings", title: SettingsView.windowTitle, sidebar: true) { SettingsView(route: route) }
     }
 
     func showOnboarding() { show("onboarding", title: "Welcome to Heron", untitled: true) { OnboardingView() } }
@@ -74,7 +89,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         let controller = NSHostingController(rootView: root)
         let window = NSWindow(contentViewController: controller)
         window.title = title
-        // Every window is a fixed size (no resize, no zoom); their content scrolls where it runs long.
+        // Every window but the Heron window is a fixed size; content scrolls where it runs long.
         window.styleMask = [.titled, .closable]
         if sidebar || untitled {
             window.styleMask.insert(.fullSizeContentView)
@@ -82,8 +97,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
             window.titleVisibility = .hidden
         }
         if sidebar {
+            window.styleMask.insert(.resizable)
             window.contentMinSize = SettingsView.size
-            window.setContentSize(SettingsView.size)
+            window.contentMaxSize = SettingsView.comfortableSize
+            window.setContentSize(SettingsView.openingSize(on: NSScreen.main?.visibleFrame.size))
         }
         window.isReleasedWhenClosed = false
         window.setPrivate(privacy)

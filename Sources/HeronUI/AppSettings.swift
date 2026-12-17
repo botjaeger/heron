@@ -30,18 +30,14 @@ public final class AppSettings {
     public var spacing: MenuBarSpacing { didSet { save(spacing.rawValue, "spacing") } }
     /// Values turn red when `Warnings` says so: hot, critical memory pressure, a nearly full startup disk, a low battery.
     public var warnRed: Bool { didSet { save(warnRed, "warnRed") } }
+    /// Where a value's label sits: beside it ("CPU 18%") or small, stacked above it.
+    public var menuLabelPlacement: MenuLabelPlacement { didSet { save(menuLabelPlacement.rawValue, "menuLabelPlacement") } }
 
     // Overview
     /// The overview's sections, top to bottom. Always every section exactly once.
     public private(set) var overviewOrder: [OverviewPart] { didSet { save(overviewOrder.map(\.rawValue), "overviewOrder") } }
     /// Sections left out of the overview. Never all of them.
     public private(set) var hiddenSections: Set<OverviewPart> { didSet { save(OverviewPart.allCases.filter(hiddenSections.contains).map(\.rawValue), "hiddenSections") } }
-
-    // Mini window
-    /// The mini window is open (Settings › General, the menu bar item's menu, the popover's footer).
-    public var miniWindowShown: Bool { didSet { save(miniWindowShown, "miniWindowShown") } }
-    /// The mini window's tiles, in order; at least one (`MiniTile.cleaned`).
-    public private(set) var miniTiles: [MiniTile] { didSet { saveJSON(miniTiles, "miniTiles") } }
 
     // Modules
     public var graphRange: GraphRange { didSet { save(graphRange.rawValue, "graphRange") } }
@@ -54,8 +50,6 @@ public final class AppSettings {
     public var showPublicIP: Bool { didSet { save(showPublicIP, "showPublicIP") } }
     public var hideDiskImages: Bool { didSet { save(hideDiskImages, "hideDiskImages") } }
     public var hideUnknownSensors: Bool { didSet { save(hideUnknownSensors, "hideUnknownSensors") } }
-    /// "Copy picture" on every panel (and in the AI usage panel's footer and menus).
-    public var copyPicture: Bool { didSet { save(copyPicture, "copyPicture") } }
     /// The temperatures on the overview's Sensors card, in order: one to `SensorCardItem.limit`.
     public var sensorCard: [SensorCardItem] { didSet { save(sensorCard.map(\.rawValue), "sensorCard") } }
     /// The fan glyph and speed in the Sensors card's title row.
@@ -68,12 +62,12 @@ public final class AppSettings {
         get { style(of: .temperature).sensor ?? .hottest }
         set { setStyle(.temperature, MenuItemStyle(sensor: newValue)) }
     }
-    /// How each overview card draws its value (OverviewCard raw value → CardStyle raw value).
-    public var cardStyles: [String: String] { didSet { saveJSON(cardStyles, "cardStyles") } }
 
     // Alerts
     public var alertRules: [AlertRule] { didSet { saveJSON(alertRules, "alertRules") } }
     public var alertCooldown: Bool { didSet { save(alertCooldown, "alertCooldown") } }
+    /// The last notifications Heron sent, newest first, at most `RecentAlert.limit` (Alerts › Recent).
+    public private(set) var recentAlerts: [RecentAlert] { didSet { saveJSON(recentAlerts, "recentAlerts") } }
 
     // AI usage (accounts live in AIUsageService; these are how they show)
     public var aiUsage: AIUsageSettings { didSet { saveJSON(aiUsage, "aiUsage") } }
@@ -94,7 +88,8 @@ public final class AppSettings {
         }
         appearance = Appearance(rawValue: get("appearance", "system")) ?? .system
         temperatureUnit = Format.TemperatureUnit(rawValue: get("temperatureUnit", "celsius")) ?? .celsius
-        // Only the intervals the picker offers; anything else (hand-edited defaults) shows no selection.
+        // Only the intervals the picker offers; anything else (0.5 s of earlier versions, hand-edited
+        // defaults) becomes 1 s.
         interval = Self.intervals.contains(get("interval", 1.0)) ? get("interval", 1.0) : 1.0
         slowOnLowBattery = get("slowOnLowBattery", true)
         // Styles of earlier versions become the variant that shows the same thing; the menu bar
@@ -119,12 +114,11 @@ public final class AppSettings {
         colourMode = MenuBarColour(rawValue: get("colourMode", "monochrome")) ?? .monochrome
         spacing = MenuBarSpacing(rawValue: get("spacing", "regular")) ?? .regular
         warnRed = get("warnRed", true)
+        menuLabelPlacement = MenuLabelPlacement(rawValue: get("menuLabelPlacement", "beside")) ?? .beside
         overviewOrder = OverviewPart.ordered(get("overviewOrder", [String]()))
         let hidden = Set(get("hiddenSections", [String]()).compactMap(OverviewPart.init(rawValue:)))
         // An overview with every section hidden would be empty: show them all again.
         hiddenSections = hidden.count < OverviewPart.allCases.count ? hidden : []
-        miniWindowShown = get("miniWindowShown", false)
-        miniTiles = MiniTile.cleaned(json("miniTiles", MiniTile.defaults))
         graphRange = GraphRange(rawValue: get("graphRange", 600)) ?? .tenMinutes
         // One "showTopProcesses" switch of earlier versions became one per panel: both start from it.
         let legacyTop = defaults.object(forKey: "showTopProcesses") as? Bool
@@ -139,13 +133,12 @@ public final class AppSettings {
         showPublicIP = get("showPublicIP", false)
         hideDiskImages = get("hideDiskImages", true)
         hideUnknownSensors = get("hideUnknownSensors", true)
-        copyPicture = get("copyPicture", true)
         sensorCard = SensorCardItem.cleaned(get("sensorCard", [String]()))
         sensorCardFans = get("sensorCardFans", true)
         nameHottest = get("nameHottest", false)
-        cardStyles = json("cardStyles", [:])
         alertRules = json("alertRules", AlertRule.defaults)
         alertCooldown = get("alertCooldown", true)
+        recentAlerts = Array(json("recentAlerts", [RecentAlert]()).prefix(RecentAlert.limit))
         aiUsage = json("aiUsage", AIUsageSettings())
         betaUpdates = get("betaUpdates", false)
         onboardingDone = get("onboardingDone", false)
@@ -165,55 +158,66 @@ public final class AppSettings {
         appearance = fresh.appearance; temperatureUnit = fresh.temperatureUnit; interval = fresh.interval
         slowOnLowBattery = fresh.slowOnLowBattery; menuItems = fresh.menuItems
         showIcon = fresh.showIcon; colourMode = fresh.colourMode; spacing = fresh.spacing; warnRed = fresh.warnRed
+        menuLabelPlacement = fresh.menuLabelPlacement
         overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections
         graphRange = fresh.graphRange; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; showCores = fresh.showCores
         networkInBits = fresh.networkInBits
         showPublicIP = fresh.showPublicIP; hideDiskImages = fresh.hideDiskImages; hideUnknownSensors = fresh.hideUnknownSensors
         sensorCard = fresh.sensorCard; sensorCardFans = fresh.sensorCardFans; nameHottest = fresh.nameHottest
-        cardStyles = fresh.cardStyles
-        alertRules = fresh.alertRules; alertCooldown = fresh.alertCooldown; betaUpdates = fresh.betaUpdates
-        aiUsage = fresh.aiUsage; copyPicture = fresh.copyPicture
-        miniWindowShown = fresh.miniWindowShown; miniTiles = fresh.miniTiles
+        alertRules = fresh.alertRules; alertCooldown = fresh.alertCooldown; recentAlerts = fresh.recentAlerts; betaUpdates = fresh.betaUpdates
+        aiUsage = fresh.aiUsage
     }
+
+    /// Notes a notification Heron just sent, for Alerts › Recent: newest first, the oldest past
+    /// `RecentAlert.limit` dropped.
+    public func recordAlert(title: String, body: String, at date: Date = Date()) {
+        recentAlerts = Array(([RecentAlert(title: title, body: body, date: date)] + recentAlerts).prefix(RecentAlert.limit))
+    }
+
+    /// Alerts › Recent's Clear.
+    public func clearRecentAlerts() { recentAlerts = [] }
 
     /// Settings › Overview › Restore defaults: every setting that pane holds (`SettingsPane.overview.keys`)
     /// back as Heron ships it; the rest stays.
     public func restoreOverviewDefaults() {
         for key in SettingsPane.overview.keys { defaults.removeObject(forKey: key) }
         let fresh = AppSettings(defaults: defaults)
-        overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections; cardStyles = fresh.cardStyles
+        overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections
         showCores = fresh.showCores; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; networkInBits = fresh.networkInBits
         showPublicIP = fresh.showPublicIP; hideDiskImages = fresh.hideDiskImages; sensorCard = fresh.sensorCard
         sensorCardFans = fresh.sensorCardFans; nameHottest = fresh.nameHottest; hideUnknownSensors = fresh.hideUnknownSensors
     }
 
-    /// Sampling intervals offered in Settings › General.
-    public static let intervals: [Double] = [0.5, 1, 2, 5]
+    /// Sampling intervals offered by the Overview page's Update every (D4).
+    public static let intervals: [Double] = [1, 2, 5, 60]
+
+    /// An interval as Update every names it: "1 s", "5 s", "1 min".
+    public static func intervalLabel(_ value: Double) -> String {
+        if value >= 60, value.truncatingRemainder(dividingBy: 60) == 0 { return "\(Int(value / 60)) min" }
+        return (value == value.rounded() ? String(Int(value)) : String(value)) + " s"
+    }
 
     static let keys = [
         "appearance", "temperatureUnit", "interval", "slowOnLowBattery", "menuItems",
-        "showIcon", "colourMode", "spacing", "warnRed", "overviewOrder", "hiddenSections", "graphRange",
+        "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "overviewOrder", "hiddenSections", "graphRange",
         "showCPUProcesses", "showMemoryProcesses", "showCores", "networkInBits", "showPublicIP", "hideDiskImages", "hideUnknownSensors",
-        "sensorCard", "sensorCardFans", "nameHottest", "cardStyles", "alertRules", "alertCooldown", "aiUsage", "betaUpdates", "onboardingDone", "lastSeenVersion",
-        "copyPicture", "miniWindowShown", "miniTiles",
+        "sensorCard", "sensorCardFans", "nameHottest", "alertRules", "alertCooldown", "recentAlerts", "aiUsage", "betaUpdates", "onboardingDone", "lastSeenVersion",
     ]
 
     /// Stored by earlier versions; removed at launch. "menuBarSensor" became the temperature item's
     /// variant; "barLabels" and "valueLabels" became each item's own label; "showTopProcesses" became
-    /// "showCPUProcesses" and "showMemoryProcesses".
-    static let retiredKeys = ["combineItems", "fanMode", "fanCurve", "fanRiskAccepted", "menuBarSensor", "barLabels", "valueLabels", "showTopProcesses"]
+    /// "showCPUProcesses" and "showMemoryProcesses"; "cardStyles" went when every overview card got one
+    /// look, "copyPicture" with the panels' picture button (Heron Paper), "miniWindowShown" and
+    /// "miniTiles" with the mini window.
+    static let retiredKeys = [
+        "combineItems", "fanMode", "fanCurve", "fanRiskAccepted", "menuBarSensor", "barLabels", "valueLabels", "showTopProcesses", "cardStyles", "copyPicture",
+        "miniWindowShown", "miniTiles",
+    ]
 
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
     private func saveJSON<T: Encodable>(_ value: T, _ key: String) {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
-
-    /// The style an overview card draws with; a stored style the card doesn't offer falls back to its default.
-    public func cardStyle(_ card: OverviewCard) -> CardStyle {
-        guard let raw = cardStyles[card.rawValue], let style = CardStyle(rawValue: raw), card.styles.contains(style) else { return card.styles[0] }
-        return style
-    }
-    public func setCardStyle(_ card: OverviewCard, _ style: CardStyle) { cardStyles[card.rawValue] = style.rawValue }
 
     public func isShown(_ kind: MenuItemKind) -> Bool { menuItems.first { $0.kind == kind }?.enabled ?? false }
     public func style(of kind: MenuItemKind) -> MenuItemStyle {
@@ -258,35 +262,6 @@ public final class AppSettings {
     public func setLabel(_ kind: MenuItemKind, _ shown: Bool) {
         guard let i = menuItems.firstIndex(where: { $0.kind == kind }) else { return }
         menuItems[i].label = shown
-    }
-
-    /// Adds a metric's tile at the end, half width.
-    public func addMiniTile(_ kind: MenuItemKind) {
-        guard !miniTiles.contains(where: { $0.kind == kind }) else { return }
-        miniTiles.append(MiniTile(kind: kind, wide: false))
-    }
-
-    /// Removes a metric's tile; the last tile stays (the window is never empty).
-    public func removeMiniTile(_ kind: MenuItemKind) {
-        guard miniTiles.count > 1 else { return }
-        miniTiles.removeAll { $0.kind == kind }
-    }
-
-    public func setMiniTileWide(_ kind: MenuItemKind, _ wide: Bool) {
-        guard let i = miniTiles.firstIndex(where: { $0.kind == kind }) else { return }
-        miniTiles[i].wide = wide
-    }
-
-    /// A dragged tile takes another's place in the mini window.
-    public func moveMiniTile(_ kind: MenuItemKind, onto target: MenuItemKind) {
-        let order = OverviewArrange.move(miniTiles.map(\.kind), kind, onto: target)
-        miniTiles = order.compactMap { k in miniTiles.first { $0.kind == k } }
-    }
-
-    /// One place earlier (-1) or later (+1): VoiceOver's Move actions.
-    public func stepMiniTile(_ kind: MenuItemKind, by offset: Int) {
-        let order = OverviewArrange.step(miniTiles.map(\.kind), kind, by: offset)
-        miniTiles = order.compactMap { k in miniTiles.first { $0.kind == k } }
     }
 
     /// Moves an item onto another's place in the menu bar order (Settings › Menu Bar, drag or ⌥⌘↑ ↓).
@@ -470,43 +445,6 @@ public struct MenuItemConfig: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// How an overview card draws its value.
-public enum CardStyle: String, CaseIterable, Codable, Sendable {
-    /// `rings`: two rings side by side, memory pressure and memory used.
-    /// `mirrored`: one bar per second, the first series up from a centre line, the second down.
-    case stacked, bar, ring, graph, text, rings, mirrored
-    public var title: String {
-        switch self {
-        case .rings: return "Rings"
-        case .mirrored: return "Mirrored"
-        case .stacked: return "Bars"
-        case .bar: return "Bar"
-        case .ring: return "Ring"
-        case .graph: return "Graph"
-        case .text: return "Numbers"
-        }
-    }
-}
-
-/// The overview cards whose look can be chosen in Settings.
-public enum OverviewCard: String, CaseIterable, Sendable {
-    case cpu, gpu, memory, network, disk
-
-    /// Styles this card offers; the first is the default (today's look; memory: the two rings).
-    public var styles: [CardStyle] {
-        switch self {
-        case .cpu: return [.stacked, .graph, .ring]
-        case .gpu: return [.bar, .ring, .graph]
-        case .memory: return [.rings, .bar, .ring, .graph]
-        case .network: return [.text, .graph, .mirrored]
-        case .disk: return [.bar, .ring, .mirrored]
-        }
-    }
-
-    /// The card a section of Settings › Overview controls.
-    public init?(_ kind: MenuItemKind) { self.init(rawValue: kind.rawValue) }
-}
-
 /// A temperature the overview's Sensors card can show (Settings › Overview › Sensors › On the card).
 /// "Hottest" is the hottest named sensor, the menu bar's ▲; the others are component averages.
 public enum SensorCardItem: String, CaseIterable, Codable, Sendable {
@@ -567,6 +505,12 @@ public enum MenuBarColour: String, CaseIterable, Codable, Sendable {
     public var title: String { self == .monochrome ? "Monochrome" : "Metric colours" }
 }
 
+/// Where a menu bar value's label sits: beside it, or small and stacked above it (same width kept).
+public enum MenuLabelPlacement: String, CaseIterable, Codable, Sendable {
+    case beside, above
+    public var title: String { rawValue.capitalized }
+}
+
 /// Space between the parts of the menu bar item.
 public enum MenuBarSpacing: String, CaseIterable, Codable, Sendable {
     case compact, regular, wide
@@ -599,4 +543,14 @@ public enum PopoverKind: String, CaseIterable, Identifiable {
         case .ai: return "AI usage"
         }
     }
+}
+
+/// A notification Heron sent: what it said and when (Alerts › Recent).
+public struct RecentAlert: Codable, Equatable, Hashable, Sendable {
+    public var title: String
+    public var body: String
+    public var date: Date
+    public init(title: String, body: String, date: Date) { self.title = title; self.body = body; self.date = date }
+    /// How many Alerts › Recent keeps.
+    public static let limit = 20
 }

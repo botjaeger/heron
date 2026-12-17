@@ -22,7 +22,7 @@ public final class Monitor {
     public var includeUnnamedSensors = false
     public private(set) var hasPowerReadings = false
 
-    /// Seconds between samples (0.5, 1, 2 or 5).
+    /// Seconds between samples (1, 2, 5 or 60).
     public var interval: TimeInterval = 1 { didSet { if timer != nil { restart() } } }
     /// Sample every 5 s while on battery below 20%, if enabled in settings.
     public var slowOnLowBattery = true
@@ -46,6 +46,72 @@ public final class Monitor {
     @ObservationIgnored private let samplers = Samplers()
 
     public init() {}
+
+    // MARK: History kept across restarts (`HistoryArchive`)
+
+    /// Where the history is kept; nil (tests, heron-snap) keeps it in memory only.
+    @ObservationIgnored public private(set) var historyURL: URL?
+    /// The live monitor a still copy was made from (`frozenCopy`).
+    @ObservationIgnored private weak var source: Monitor?
+    @ObservationIgnored private var lastHistorySave = Date()
+    /// Seconds between writes of the history file: 5 minutes, one sequential block each.
+    public static let historySaveInterval: TimeInterval = 300
+    @ObservationIgnored let historyQueue = DispatchQueue(label: "app.heron.history", qos: .utility)
+
+    /// Keeps the history in the file at `url`: reads what is there now (before the first sample),
+    /// then writes it every `historySaveInterval` and on `saveHistory()`.
+    public func keepHistory(at url: URL) {
+        historyURL = url
+        if let saved = HistoryArchive.load(from: url) { history = saved }
+        lastHistorySave = Date()
+    }
+
+    /// Writes the history now, on this thread (quitting: the process may end right after).
+    public func saveHistory() {
+        guard let historyURL else { return }
+        let copy = history
+        // On the history queue, after any timed write still running: an older copy never lands
+        // on top of this one.
+        historyQueue.sync { try? HistoryArchive.save(copy, to: historyURL) }
+        lastHistorySave = Date()
+    }
+
+    /// Empties every graph and deletes the file (Settings › General › Clear history).
+    public func clearHistory() {
+        // A still copy (the Heron window while inactive) clears the live monitor it came from too.
+        source?.clearHistory()
+        history = MetricHistory()
+        // After any timed write still running, or it would bring the cleared file back.
+        if let historyURL { historyQueue.sync { try? FileManager.default.removeItem(at: historyURL) } }
+        lastHistorySave = Date()
+    }
+
+    /// Every `historySaveInterval`, the history written off the main thread.
+    func saveHistoryIfDue(_ now: Date) {
+        guard let historyURL, now.timeIntervalSince(lastHistorySave) >= Self.historySaveInterval else { return }
+        lastHistorySave = now
+        let copy = history
+        historyQueue.async { try? HistoryArchive.save(copy, to: historyURL, at: now) }
+    }
+
+    /// A still copy of the readings and history, never started: the Heron window draws from it
+    /// while it is not the active window, so its charts stop redrawing (sampling goes on here).
+    public func frozenCopy() -> Monitor {
+        let copy = Monitor()
+        copy.source = self
+        copy.snapshot = snapshot; copy.history = history; copy.hasSMC = hasSMC
+        copy.unnamedSensorCount = unnamedSensorCount; copy.hasPowerReadings = hasPowerReadings
+        return copy
+    }
+
+    /// A monitor that is never started, holding `readings` (oldest first) as its history and the
+    /// last as the reading now: heron-snap's website frames, whose graphs move from one to the next.
+    public static func preview(_ readings: [Snapshot]) -> Monitor {
+        let m = Monitor()
+        for r in readings { m.history.record(r) }
+        if let last = readings.last { m.snapshot = last }
+        return m
+    }
 
     public func start() {
         guard timer == nil else { return }
@@ -119,6 +185,7 @@ public final class Monitor {
         snapshot = s
         // A history point with no CPU reading would draw as 0%.
         if !s.awaitingReadings { history.record(s) }
+        saveHistoryIfDue(s.date)
         busy = false
         onSample?(s)
         if effectiveInterval != wasSlow { restart() }

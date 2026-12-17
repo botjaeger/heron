@@ -54,17 +54,13 @@ private func appSource(_ file: String) -> String? { sourceFiles("Heron").first {
             guard line.contains(" = "), !line.hasPrefix("let "), !line.hasPrefix("//"), !line.hasPrefix("case ") else { continue }
             let compared = line.hasPrefix("if ") && line.contains("!=")
             #expect(
-                compared || line.hasPrefix("statusBar.privacy =") || line.hasPrefix("windows.privacy =") || line.hasPrefix("mini.privacy =") || line == "mini.apply()",
+                compared || line.hasPrefix("statusBar.privacy =") || line.hasPrefix("windows.privacy ="),
                 "unguarded per-sample assignment: \(line)")
         }
         let status = try #require(appSource("StatusBarController.swift"))
         #expect(status.contains("didSet { if privacy != oldValue"), "StatusBarController.privacy must ignore an unchanged value")
         let windows = try #require(appSource("WindowManager.swift"))
         #expect(windows.contains("didSet { if privacy != oldValue"), "WindowManager.privacy must ignore an unchanged value")
-        let mini = try #require(appSource("MiniWindowController.swift"))
-        #expect(mini.contains("didSet { if privacy != oldValue"), "MiniWindowController.privacy must ignore an unchanged value")
-        let applyMini = try #require(body(of: "apply", in: mini))
-        #expect(applyMini.contains("!isVisible") && applyMini.contains(", isVisible"), "MiniWindowController.apply must act only when the window and the setting disagree")
     }
 
     /// Class: a second copy of a window. Every window `WindowManager` keeps is open (closing
@@ -117,7 +113,7 @@ private func appSource(_ file: String) -> String? { sourceFiles("Heron").first {
         let all = files.map(\.text).joined(separator: "\n")
         let declaration = try Regex(#"func ([A-Za-z_][A-Za-z0-9_]*)"#)
         let calledByTheSystem: Set<String> = [
-            "applicationDidFinishLaunching", "userNotificationCenter", "windowWillClose", "popoverDidClose", "allowedChannels",
+            "applicationDidFinishLaunching", "applicationWillTerminate", "userNotificationCenter", "windowWillClose", "popoverDidClose", "allowedChannels",
             "updaterDidNotFindUpdate", "updater",
             // SPUUserDriver: Sparkle calls every one (HeronUserDriver).
             "show", "showUserInitiatedUpdateCheck", "showUpdateFound", "showUpdateReleaseNotes", "showUpdateReleaseNotesFailedToDownloadWithError",

@@ -20,30 +20,6 @@ extension SettingsPane {
         }
     }
 
-    /// The tile behind the glyph (the same in light and dark mode, like System Settings).
-    var tileHex: UInt32 {
-        switch self {
-        case .general: return 0x8E8E93
-        case .menuBar: return 0x5E5CE6
-        case .overview: return 0x3D45A8
-        case .aiUsage: return 0xC2408F
-        case .alerts: return 0xE0453A
-        case .updates: return Theme.Palette.accent
-        }
-    }
-
-    /// The line under the pane's title.
-    var subtitle: String {
-        switch self {
-        case .general: return "How Heron looks, how often it reads your Mac, what screen sharing shows, the mini window, and when it starts."
-        case .menuBar: return "The one Heron item: what it shows, in which order, and how it looks."
-        case .overview: return "The sections of the popover, in order. Select one to set it up."
-        case .aiUsage: return "Your AI coding plans: accounts, how usage shows, and when to warn."
-        case .alerts: return "Every notification Heron can send, in one list."
-        case .updates: return "How Heron keeps itself up to date."
-        }
-    }
-
     /// The panes the sidebar lists. About is the About window, opened from the sidebar's footer.
     public static let sidebar: [SettingsPane] = [.general, .menuBar, .overview, .aiUsage, .alerts, .updates]
 
@@ -52,13 +28,13 @@ extension SettingsPane {
         switch self {
         case .general:
             return [
-                "Launch at login", "Appearance", "Light", "Dark", "Temperature", "Celsius", "Fahrenheit", "°C", "°F", "Copy picture", "Screenshot",
-                "Update every", "Interval", "Graphs show the last", "Graph history", "Slow down on low battery", "Reset all settings",
-                "Privacy Mode", "Screen sharing", "Screen recording", "Mini window", "Floating window", "Widget",
+                "Open at login", "Launch at login", "Notifications", "Appearance", "Light", "Dark", "Temperature", "Celsius", "Fahrenheit", "°C", "°F",
+                "Graphs show the last", "Graph history", "History", "Clear history", "Slow down on low battery", "Reset all settings", "What’s New", "What's New",
+                "Privacy Mode", "Screen sharing", "Screen recording", "Menu bar",
             ]
         case .menuBar:
             return [
-                "Heron icon", "Colour", "Monochrome", "Metric", "Spacing", "Compact", "Wide", "Red warnings",
+                "Heron icon", "Colour", "Monochrome", "Metric", "Spacing", "Compact", "Wide", "Red warnings", "Labels", "Beside", "Above",
                 "Items", "Shows as", "Order", "Label above the bar", "Show the label", "Show which sensor", "Hottest",
                 "Units", "Bytes", "Bits",
                 "AI usage", "Most urgent", "Chosen limits", "How many", "Icon only", "Always show", "Providers as",
@@ -66,24 +42,24 @@ extension SettingsPane {
             ]
         case .overview:
             return [
-                "Popover", "Sections", "Order", "Hide", "Show", "Restore defaults", "Card style", "Panel",
+                "At a glance", "Tiles", "Popover", "Order", "Hide", "Show", "Restore defaults", "Selected tile",
                 "CPU", "GPU", "Memory", "Network", "Disk", "Sensors", "Battery", "Fans", "Fan speed",
                 "Bars", "Graph", "Ring", "Rings", "Numbers", "Mirrored",
                 "Show logical cores", "Show top processes", "Units", "Bytes", "Bits", "Public IP look-up",
                 "Hide disk images", "On the card", "Temperatures", "Name the hottest", "Hide unnamed",
-                "Charge limit", "Open Battery Settings",
+                "Charge limit", "Open Battery Settings", "Card shows", "Most urgent", "Pinned", "Chosen", "Summary pill",
             ]
         case .aiUsage:
             return [
                 "Accounts", "Add account", "Sign in", "Browser sign-in", "Device code", "Claude", "ChatGPT", "Codex", "OpenCode", "Claude Code",
                 "Show usage as", "Left", "Used", "Reset times", "Pace marks", "Providers as", "Logo", "Name",
-                "Thresholds", "Warning", "Critical",
-                "Burning fast", "Use it or lose it", "Notify", "Global shortcut", "Command line",
+                "Thresholds", "Warning", "Critical", "Remove account", "Usage", "Limit resets",
+                "Global shortcut", "Command line",
             ]
         case .alerts:
             return [
-                "Rules", "Notifications", "Add rule", "Limit repeats", "Repeat", "Battery low", "Battery health",
-                "Play a sound", "Open System Settings",
+                "Rules", "Notifications", "Add rule", "Edit rule", "Limit repeats", "Repeat", "Battery low", "Battery health",
+                "Play a sound", "Open System Settings", "Recent", "Sent", "AI limits", "Burning fast", "Use it or lose it",
             ]
         case .updates:
             return [
@@ -97,15 +73,15 @@ extension SettingsPane {
     /// list or more (a guard test checks this against `AppSettings.keys`).
     public var keys: [String] {
         switch self {
-        case .general: return ["appearance", "temperatureUnit", "interval", "graphRange", "slowOnLowBattery", "copyPicture", "miniWindowShown", "miniTiles"]
-        case .menuBar: return ["menuItems", "showIcon", "colourMode", "spacing", "warnRed", "networkInBits", "aiUsage"]
+        case .general: return ["appearance", "temperatureUnit", "graphRange", "slowOnLowBattery"]
+        case .menuBar: return ["menuItems", "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "networkInBits", "aiUsage"]
         case .overview:
             return [
-                "overviewOrder", "hiddenSections", "cardStyles", "showCores", "showCPUProcesses", "showMemoryProcesses", "networkInBits",
+                "overviewOrder", "hiddenSections", "showCores", "showCPUProcesses", "showMemoryProcesses", "networkInBits",
                 "showPublicIP", "hideDiskImages", "sensorCard", "sensorCardFans", "nameHottest", "hideUnknownSensors",
             ]
         case .aiUsage: return ["aiUsage"]
-        case .alerts: return ["alertRules", "alertCooldown"]
+        case .alerts: return ["alertRules", "alertCooldown", "recentAlerts", "aiUsage"]
         case .updates: return ["betaUpdates"]
         }
     }
@@ -121,6 +97,23 @@ extension SettingsPane {
         return allCases.filter { pane in
             ([pane.title] + pane.searchTerms).contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
+    }
+}
+
+extension HeronPage {
+    /// Options on the Overview page, which is not a Settings pane: searching for one lists the
+    /// page ("Update every" lives there only).
+    static let overviewSearchTerms = ["Update every", "Interval", "Refresh rate", "How often"]
+
+    /// The AppSettings keys the Overview page has a control for ("Update every"); with the panes'
+    /// keys and the internal ones, every stored key (guard: `everySettingBelongsToAPane`).
+    public static let overviewKeys = ["interval"]
+
+    /// The pages (not panes) a search lists: the Overview page when one of its options matches.
+    public static func pagesMatching(_ query: String) -> [HeronPage] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        return overviewSearchTerms.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } ? [.overview] : []
     }
 }
 
@@ -161,103 +154,125 @@ extension EnvironmentValues {
 
 // MARK: - Sidebar
 
-/// The pane's glyph in white on its coloured tile.
-struct SettingsTile: View {
-    var pane: SettingsPane
-    var size: CGFloat
-
-    var body: some View {
-        let big = size >= 30
-        let shape = RoundedRectangle(cornerRadius: size / 4)
-        shape.fill(Color(nsColor: NSColor(hex: pane.tileHex)))
-            .overlay(shape.strokeBorder(Color.white.opacity(big ? 0.2 : 0.18), lineWidth: 0.5))
-            .overlay(HeronIconView(pane.icon, size: size * (big ? 0.6 : 0.65), weight: big ? 1.9 : 2.2).foregroundStyle(.white))
-            .frame(width: size, height: size)
-            .compositingGroup()
-            .shadow(color: .black.opacity(big ? 0.3 : 0), radius: 3, y: 2)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The search field, one row per pane with the selected one highlighted, and the footer
-/// "Heron 1.0.0 · About" that opens the About window.
+/// The Heron window's sidebar (Main mockup): the search field; Overview; Hardware (one row per
+/// page this Mac has a reading for); Accounts › AI usage; then, at the foot, Menu bar, Alerts and
+/// Settings, "Heron 1.0.0 · About" and the machine card. A search lists the panes it matches
+/// instead of the groups.
 struct SettingsSidebar: View {
-    @Binding var selection: SettingsPane
+    @Binding var selection: HeronPage
     @Binding var query: String
-    /// About is open in the pane's place: the footer's About link shows it, a row closes it.
+    /// About is open in the page's place: the footer's About link shows it, a row closes it.
     @Binding var about: Bool
     @FocusState private var searching: Bool
     @Environment(AppServices.self) private var services
+    @Environment(Monitor.self) private var monitor
 
     static let width: CGFloat = 200
 
+    /// The hardware rows: every page but Battery on a Mac without one (`OverviewSection.parts`).
+    static func hardware(_ s: Snapshot) -> [OverviewPart] {
+        OverviewSection.parts(order: HeronPage.hardware, hidden: [], snapshot: s)
+    }
+
     var body: some View {
+        let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let shown = SettingsPane.matching(query)
         VStack(alignment: .leading, spacing: 0) {
             // Room for the window's traffic lights.
-            Color.clear.frame(height: 52)
+            Color.clear.frame(height: 44)
             searchField.padding(.horizontal, 12)
-            Color.clear.frame(height: 14)
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(shown) { row($0) }
+            Color.clear.frame(height: 10)
+            if searched {
+                let pages = HeronPage.pagesMatching(query)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(pages, id: \.self) { _ in row(.overview, title: "Overview", icon: .overview, color: Theme.muted) }
+                    ForEach(shown) { pane in row(.pane(pane), title: pane.title, icon: pane.icon, color: Theme.muted) }
+                }
+                .padding(.horizontal, 8)
+                if shown.isEmpty && pages.isEmpty {
+                    Text("No settings match “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 16).padding(.vertical, 6)
+                }
+                Spacer(minLength: 0)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    row(.overview, title: "Overview", icon: .overview, color: Theme.navy)
+                    groupLabel("Hardware")
+                    ForEach(Self.hardware(monitor.snapshot)) { part in row(.section(part), title: part.pageTitle, icon: part.icon, color: part.color) }
+                    groupLabel("Accounts")
+                    row(.pane(.aiUsage), title: SettingsPane.aiUsage.pageTitle, icon: .ai, color: Theme.ai)
+                    Spacer(minLength: 0)
+                    row(.pane(.menuBar), title: SettingsPane.menuBar.pageTitle, icon: .menuBar, color: Theme.navy)
+                    row(.pane(.alerts), title: SettingsPane.alerts.pageTitle, icon: .alerts, color: Theme.muted)
+                    row(.pane(.general), title: "Settings", icon: .general, color: Theme.muted)
+                }
+                .padding(.horizontal, 8)
             }
-            .padding(.horizontal, 8)
-            if shown.isEmpty {
-                Text("No settings match “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 16).padding(.vertical, 6)
-            }
-            Spacer(minLength: 0)
             footer
+            MachineCard().padding(.horizontal, 10).padding(.bottom, 10)
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.settingsSidebar)
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.settingsLine).frame(width: 1) }
+    }
+
+    /// "HARDWARE", "ACCOUNTS": small caps over a group.
+    private func groupLabel(_ text: String) -> some View {
+        Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(11 * Paper.labelTracking).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var searchField: some View {
         HStack(spacing: 6) {
             HeronIconView(.search, size: 14, weight: 2).foregroundStyle(Theme.muted)
-            TextField("Search", text: $query)
+            TextField("Search settings", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searching)
                 .accessibilityLabel("Search settings")
                 // Return opens the first pane that matches.
-                .onSubmit { if let first = SettingsPane.matching(query).first { selection = first; about = false } }
+                .onSubmit {
+                    if let first = HeronPage.pagesMatching(query).first ?? SettingsPane.matching(query).first.map({ .pane($0) }) {
+                        selection = first; about = false
+                    }
+                }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(searching ? Color.accentColor : Theme.settingsLine, lineWidth: searching ? 2 : 1))
+        .background(PaperWell())
+        .overlay(RoundedRectangle(cornerRadius: Paper.wellRadius).strokeBorder(Color.accentColor, lineWidth: searching ? 2 : 0))
     }
 
-    private func row(_ pane: SettingsPane) -> some View {
-        let on = pane == selection && !about
+    private func row(_ page: HeronPage, title: String, icon: HeronIcon, color: Color) -> some View {
+        let on = page.sidebarRow == selection.sidebarRow && !about
         return Button {
-            selection = pane
+            selection = page
             about = false
         } label: {
-            HStack(spacing: 9) {
-                SettingsTile(pane: pane, size: 20)
-                Text(pane.title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Color.primary)
+            HStack(spacing: 10) {
+                HeronIconView(icon, size: 17, weight: 2).foregroundStyle(color).frame(width: 18)
+                Text(title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Color.primary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 32)
-            .background(on ? Theme.settingsSelection : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            // The chosen page is a sheet lying on the stock.
+            .background {
+                if on { RoundedRectangle(cornerRadius: Paper.radius).fill(Theme.sheet).paperShadow(lifted: false) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// The version, and About: it opens in the pane's place, and the link stays highlighted while it is open.
+    /// The version, and About at the other edge: it opens in the page's place, and the link stays highlighted while it is open.
     private var footer: some View {
         HStack(spacing: 6) {
             Text("Heron \(services.appVersion)").monospacedDigit()
-            Text("·").accessibilityHidden(true)
+            // About on the far side of the sidebar, apart from the version.
+            Spacer(minLength: 8)
             if about {
                 Text("About").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.primary)
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -270,31 +285,50 @@ struct SettingsSidebar: View {
         }
         .font(.system(size: 11))
         .foregroundStyle(Theme.muted)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+    }
+}
+
+/// The machine card at the sidebar's foot (Main mockup): the Mac's name, then its macOS version
+/// on the left and how long it has been up on the right, white on navy. The name and uptime are
+/// the popover header's (`SystemInfo.friendlyName`, `Format.uptime`).
+struct MachineCard: View {
+    static var macOS: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
+    }
+
+    var body: some View {
+        // The uptime moves on by the minute.
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(alignment: .leading, spacing: 2) {
+                // Two lines when the name and chip do not fit one ("MacBook Pro 16″ · M3 Max"):
+                // the break goes at the dot, never a dot left hanging at a line's end.
+                ViewThatFits(in: .horizontal) {
+                    Text(SystemInfo.friendlyName).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(SystemInfo.friendlyName.components(separatedBy: " · "), id: \.self) { Text($0) }
+                    }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 8) {
+                    Text(Self.macOS)
+                    Spacer(minLength: 4)
+                    if let boot = SystemInfo.bootDate { Text("up \(Format.uptime(since: boot, now: context.date))").monospacedDigit() }
+                }
+                .font(.system(size: 12)).opacity(0.85)
+            }
+            .foregroundStyle(Color.white)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paperSheet(Theme.navy)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Pane parts
-
-/// The pane's tile, title and the line under it.
-struct PaneHeader: View {
-    var pane: SettingsPane
-    var body: some View {
-        HStack(spacing: 12) {
-            SettingsTile(pane: pane, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pane.title).font(.system(size: 20, weight: .bold)).tracking(-0.2)
-                Text(pane.subtitle).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 2).padding(.bottom, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
 
 /// A rounded group of rows, a line between each.
 struct SettingsCard<Content: View>: View {
@@ -302,8 +336,7 @@ struct SettingsCard<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content }
             .frame(maxWidth: .infinity)
-            .background(Theme.settingsCard, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.settingsLine, lineWidth: 1))
+            .paperSheet(Theme.settingsCard)
     }
 }
 
@@ -327,7 +360,7 @@ struct SettingsRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium)).fixedSize()
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(Units.keepTogether(subtitle)).font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .layoutPriority(1)
@@ -337,7 +370,7 @@ struct SettingsRow<Control: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 14 + indent).padding(.trailing, 14).padding(.vertical, 8)
         .frame(minHeight: minHeight)
-        .overlay(alignment: .top) { if !first { Rectangle().fill(Theme.settingsLine).frame(height: 1) } }
+        .overlay(alignment: .top) { if !first { DashedRule().padding(.horizontal, 14) } }
     }
 }
 
@@ -346,7 +379,7 @@ struct SettingsSwitch: View {
     var title: String
     @Binding var isOn: Bool
     var body: some View {
-        Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().accessibilityLabel(title)
+        Toggle(title, isOn: $isOn).toggleStyle(PaperSwitchStyle()).labelsHidden().accessibilityLabel(title)
     }
 }
 
@@ -356,12 +389,7 @@ struct SettingsSegments<Value: Hashable>: View {
     @Binding var selection: Value
     var options: [(Value, String)]
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, option in Text(option.1).tag(option.0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        CompactSegments(title: title, selection: $selection, options: options, size: 12)
     }
 }
 
@@ -373,27 +401,16 @@ struct CompactSegments<Value: Hashable>: View {
     @Binding var selection: Value
     var options: [(Value, String)]
     var fill = false
+    var size: CGFloat?
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                let on = option.0 == selection
-                Button {
-                    selection = option.0
-                } label: {
-                    Text(option.1).font(.system(size: fill ? 12 : 11, weight: .medium)).fixedSize()
-                        .padding(.horizontal, 6).padding(.vertical, fill ? 3 : 2)
-                        .frame(maxWidth: fill ? .infinity : nil)
-                        .background(on ? Theme.settingsSegment : .clear, in: RoundedRectangle(cornerRadius: 5))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                PaperSegment(label: option.1, on: option.0 == selection, size: size ?? (fill ? 12 : 11), fill: fill) { selection = option.0 }
             }
         }
-        .padding(2)
-        .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.settingsLine, lineWidth: 1))
+        .padding(3)
+        .background(PaperWell())
         .fixedSize(horizontal: !fill, vertical: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -406,7 +423,7 @@ struct SettingsCaption: View {
     var size: CGFloat = 11
     init(_ text: String, size: CGFloat = 11) { self.text = text; self.size = size }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: size, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.muted)
+        Text(text.uppercased()).font(.system(size: size, weight: .semibold)).tracking(Paper.labelTracking * size).foregroundStyle(Theme.muted)
     }
 }
 
@@ -466,5 +483,12 @@ struct NotificationBanner: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.25), radius: 9, y: 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Wrapping text never splits a number from its unit ("24 h", "10 GB", "30 s").
+enum Units {
+    static func keepTogether(_ text: String) -> String {
+        text.replacing(/(\d) (h|s|min|ms|GB|MB|KB|TB|GB\/s|MB\/s|KB\/s|rpm|W|%|°C|°F)(?=\W|$)/) { "\($0.output.1)\u{00A0}\($0.output.2)" }
     }
 }

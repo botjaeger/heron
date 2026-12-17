@@ -4,41 +4,6 @@ import SwiftUI
 
 // MARK: - Shared pieces
 
-/// "Copy picture": a panel (or part of one) drawn on the popover's background, in the current
-/// appearance, and put on the pasteboard.
-enum PanelPicture {
-    @MainActor static func copy<V: View>(_ view: V, scheme: ColorScheme) {
-        guard let image = self.image(view, scheme: scheme) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
-    }
-
-    @MainActor static func image<V: View>(_ view: V, scheme: ColorScheme, scale: CGFloat = NSScreen.main?.backingScaleFactor ?? 2) -> NSImage? {
-        MenuBarRenderer.image(view.background(Theme.settingsPanel).environment(\.colorScheme, scheme), scale: scale)
-    }
-}
-
-/// A panel header's "Copy picture" button (Settings › General › Copy picture turns it off).
-struct CopyPictureButton: View {
-    var action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            // The look of a row's history button.
-            HeronIconView(.copy, size: 12, weight: 2)
-                .foregroundStyle(hovered ? Color.primary : Theme.muted)
-                .frame(width: 22, height: 22)
-                .background(Color.primary.opacity(hovered ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-        .help("Copy picture")
-        .accessibilityLabel("Copy picture")
-    }
-}
-
 /// The charge as a bar in the memory colour (red when low), with macOS's charge limit as a tick;
 /// in the panel the part above the limit is hatched and the tick says "Limit 80%".
 struct ChargeMeter: View {
@@ -115,21 +80,35 @@ struct ProcessList: View {
         var value: String
         /// What the bar measures (CPU share, bytes); the first row's bar is full.
         var amount: Double
+        /// The process the row is named after, for its icon.
+        var pid: Int32?
     }
     var title: String
     var caption: String?
     var rows: [Row]
     var color: Color
+    /// No readings yet (`Snapshot.awaitingReadings`): the list keeps the room of `reserved` rows
+    /// and draws none (no placeholder text).
+    var waiting = false
+    var reserved = 5
 
     var body: some View {
+        // No apps and no readings on their way: no card (no placeholder).
+        if !rows.isEmpty || waiting { card }
+    }
+
+    private var card: some View {
         Card(spacing: 6) {
             PanelCaption(text: title, trailing: caption)
-            if rows.isEmpty { Text("Measuring…").font(.system(size: 12)).foregroundStyle(Theme.muted) }
             let top = max(rows.map(\.amount).max() ?? 0, 1e-9)
             VStack(spacing: 0) {
+                if rows.isEmpty {
+                    ForEach(0..<reserved, id: \.self) { _ in Color.clear.frame(height: Self.rowHeight) }
+                }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     VStack(spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            ProcessIcon(pid: row.pid, name: row.name, size: 16)
                             Text(row.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
                             Text(row.value).font(Theme.number(12, weight: .semibold)).foregroundStyle(Theme.muted)
@@ -137,10 +116,65 @@ struct ProcessList: View {
                         Meter(fraction: row.amount / top, color: color.opacity(0.75), height: 3)
                     }
                     .padding(.vertical, 4)
+                    .frame(height: Self.rowHeight)
                     .accessibilityElement(children: .combine)
                 }
             }
         }
+    }
+
+    /// One row: the name line (the 16 pt icon), its bar and the padding round them.
+    static let rowHeight: CGFloat = 31
+}
+
+/// A process's icon: its app's icon (the running app by pid, else the app bundle it runs from),
+/// else `DefaultProcessIcon`. Looked up once per process and kept (`ProcessIcons`).
+struct ProcessIcon: View {
+    var pid: Int32?
+    var name: String
+    var size: CGFloat
+
+    var body: some View {
+        if let pid, let image = ProcessIcons.icon(pid: pid, name: name) {
+            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size).accessibilityHidden(true)
+        } else {
+            DefaultProcessIcon(size: size)
+        }
+    }
+}
+
+/// The icon of a process with none of its own: a graphite tile, corners a quarter of its size,
+/// with a white terminal window.
+struct DefaultProcessIcon: View {
+    var size: CGFloat
+    var body: some View {
+        RoundedRectangle(cornerRadius: size / 4).fill(Theme.processTile)
+            .overlay(HeronIconView(.terminal, size: size * 0.62, weight: 2.4).foregroundStyle(.white))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Process icons, kept per pid (with the name, so a reused pid looks again).
+@MainActor enum ProcessIcons {
+    private static var cache: [Int32: (name: String, image: NSImage?)] = [:]
+    /// How many lookups ran: a test proves the second ask for a pid is answered from the cache.
+    private(set) static var lookups = 0
+
+    static func icon(pid: Int32, name: String) -> NSImage? {
+        if let known = cache[pid], known.name == name { return known.image }
+        if cache.count > 256 { cache.removeAll() }
+        lookups += 1
+        let image = lookup(pid: pid)
+        cache[pid] = (name, image)
+        return image
+    }
+
+    /// The running app's icon, else its app bundle's; nil for a plain binary or XPC service.
+    static func lookup(pid: Int32) -> NSImage? {
+        if let app = NSRunningApplication(processIdentifier: pid), app.bundleURL?.pathExtension == "app", let icon = app.icon { return icon }
+        guard let path = ProcessNaming.executablePath(pid: pid), let bundle = ProcessNaming.appBundle(path: path), bundle.hasSuffix(".app") else { return nil }
+        return NSWorkspace.shared.icon(forFile: bundle)
     }
 }
 

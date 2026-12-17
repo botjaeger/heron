@@ -95,7 +95,7 @@ import Testing
         var s = snapshot(cpu: 70, pressure: .normal)
         s.sensors.append(Sensor(id: "c", name: "CPU 25", group: .cpuPerformance, celsius: 96, isKnown: true))
         #expect(SensorSummary.value(.cpu, in: s).map(Warnings.isHot) == false)
-        #expect(StatusPill.state(s) == ("CPU 25 running hot", .alarm, 0))
+        #expect(StatusPill.state(s) == ("CPU 25 sensor running hot", .alarm, 0))
     }
 
     @Test func anAlarmOutranksACautionListedBeforeIt() {

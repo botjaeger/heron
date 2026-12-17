@@ -287,14 +287,17 @@ import Testing
     @Test func theValueSitsNextToItsMark() {
         for named in [true, false] {
             for providers in AIUsageSettings.ProvidersAs.allCases {
-                let s = settings("ai-tight")
-                s.aiUsage.menuMode = .chosen
-                s.aiUsage.menuChosen = ["c/weekly"]
-                s.aiUsage.showLimitName = named; s.aiUsage.providersAs = providers
-                let ai = service([(claude, [limit("weekly", "Weekly", left: 1)])])
-                let segment = MenuBarSegment(kind: .ai, style: .text, snapshot: Snapshot(), history: MetricHistory(), settings: s, ai: ai)
-                let gap = MenuBarTightnessTests().widestInnerGap(segment)
-                #expect(gap <= 9.5, "named \(named) \(providers): \(gap) pt gap")
+                for placement in MenuLabelPlacement.allCases {
+                    let s = settings("ai-tight")
+                    s.menuLabelPlacement = placement
+                    s.aiUsage.menuMode = .chosen
+                    s.aiUsage.menuChosen = ["c/weekly"]
+                    s.aiUsage.showLimitName = named; s.aiUsage.providersAs = providers
+                    let ai = service([(claude, [limit("weekly", "Weekly", left: 1)])])
+                    let segment = MenuBarSegment(kind: .ai, style: .text, snapshot: Snapshot(), history: MetricHistory(), settings: s, ai: ai)
+                    let gap = MenuBarTightnessTests().widestInnerGap(segment)
+                    #expect(gap <= 9.5, "named \(named) \(providers) \(placement): \(gap) pt gap")
+                }
             }
         }
     }

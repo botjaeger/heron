@@ -14,6 +14,8 @@ final class AlertCenter: NSObject, UNUserNotificationCenterDelegate {
     private var canNotify: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" }
     /// A clicked AI usage notification: open its panel.
     var onOpenAI: () -> Void = {}
+    /// A notification was just posted: its title and text (Alerts › Recent keeps the last ones).
+    var onSent: (_ title: String, _ body: String) -> Void = { _, _ in }
     nonisolated static let aiKey = "heron.ai"
 
     override init() {
@@ -33,7 +35,9 @@ final class AlertCenter: NSObject, UNUserNotificationCenterDelegate {
             content.title = alert.title
             content.body = alert.body
             content.userInfo = [Self.aiKey: alert.lineID]
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "ai/\(alert.lineID)/\(alert.kind.rawValue)", content: content, trigger: nil))
+            let request = UNNotificationRequest(identifier: "ai/\(alert.lineID)/\(alert.kind.rawValue)", content: content, trigger: nil)
+            // Recent keeps the text without the account's label: it is written to disk.
+            deliver(request, kept: (alert.keptTitle, alert.keptBody))
         }
     }
 
@@ -84,7 +88,16 @@ final class AlertCenter: NSObject, UNUserNotificationCenterDelegate {
             content.title = alert.title
             content.body = alert.body
             if alert.rule.playSound { content.sound = .default }
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: alert.rule.id.uuidString, content: content, trigger: nil))
+            deliver(UNNotificationRequest(identifier: alert.rule.id.uuidString, content: content, trigger: nil), kept: (alert.title, alert.body))
+        }
+    }
+
+    /// Alerts › Recent lists only what macOS accepted: with notifications turned off, `add` fails
+    /// and nothing was shown.
+    private func deliver(_ request: UNNotificationRequest, kept: (title: String, body: String)) {
+        UNUserNotificationCenter.current().add(request) { [weak self] error in
+            guard error == nil else { return }
+            DispatchQueue.main.async { self?.onSent(kept.title, kept.body) }
         }
     }
 }

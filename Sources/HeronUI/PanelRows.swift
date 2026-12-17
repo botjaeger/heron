@@ -21,6 +21,8 @@ struct PanelRow: Identifiable {
     var outlined = false
     /// A share of a maximum, drawn as a bar under the row (a fan's speed of its top speed).
     var share: Double?
+    /// The colour of that bar (the panel's part).
+    var barColor: Color = .primary
     var id: String { key }
 }
 
@@ -30,7 +32,48 @@ struct PanelRow: Identifiable {
 struct PanelRowView: View {
     var row: PanelRow
     var body: some View {
-        let line = HStack(spacing: 8) {
+        // One line when key and value both fit. A long value ("100 W · USB-C Power Delivery · not
+        // charging") otherwise took the whole width and left no key and a cut-off value: it goes
+        // under its key instead, whole, on up to two lines. A short value keeps one line and the
+        // key is shortened.
+        let text = ViewThatFits(in: .horizontal) {
+            oneLine(fixed: true)
+            if row.value.count > Self.shortValue {
+                VStack(alignment: .leading, spacing: 2) {
+                    keyText
+                    Text(row.value).font(Theme.number(13, weight: .semibold)).foregroundStyle(row.valueColor).lineLimit(2)
+                        .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .font(.system(size: 13)).padding(.vertical, 5)
+            } else {
+                oneLine(fixed: false)
+            }
+        }
+        // A share draws as an inline bar under the row (Panels mockup).
+        let line = VStack(spacing: 2) {
+            text
+            if let share = row.share { Meter(fraction: share, color: row.barColor, height: 4).padding(.bottom, 6) }
+        }
+        if let item = row.history {
+            HistoryRow(item: item) { line }
+        } else {
+            HStack(spacing: 0) {
+                line; Color.clear.frame(width: ChartGlyph.column, height: 1)
+            }.accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Values up to this many characters (numbers, "E 2.4 · P 4.1 GHz") always stay on the key's line.
+    static let shortValue = 20
+
+    private var keyText: some View {
+        Text(row.key).foregroundStyle(row.headline ? Color.primary : Theme.muted).lineLimit(1).truncationMode(.middle)
+            .padding(.leading, row.indented ? 12 : 0)
+    }
+
+    /// The row on one line; `fixed` asks for every part whole (so `ViewThatFits` can tell it does not fit).
+    private func oneLine(fixed: Bool) -> some View {
+        HStack(spacing: 8) {
             if let dot = row.dot {
                 Group {
                     if row.outlined { RoundedRectangle(cornerRadius: 2).strokeBorder(Theme.muted, lineWidth: 1) } else { RoundedRectangle(cornerRadius: 2).fill(dot) }
@@ -38,8 +81,7 @@ struct PanelRowView: View {
                 .frame(width: 9, height: 9)
             }
             // One line, like every row: a long fan or sensor name is shortened, not wrapped.
-            Text(row.key).foregroundStyle(row.headline ? Color.primary : Theme.muted).lineLimit(1).truncationMode(.middle)
-                .padding(.leading, row.indented ? 12 : 0)
+            keyText.fixedSize(horizontal: fixed, vertical: false)
             // The hint whole or not at all: "1, 5, 1…" reads as a different hint.
             if let hint = row.hint {
                 ViewThatFits(in: .horizontal) {
@@ -50,16 +92,23 @@ struct PanelRowView: View {
             }
             Spacer(minLength: 8)
             // The number never gives way: the hint (left out), then the key (shortened), go first.
-            Text(row.value).font(Theme.number(13, weight: .semibold)).foregroundStyle(row.valueColor).lineLimit(1).layoutPriority(1)
+            Text(row.value).font(Theme.number(13, weight: .semibold)).foregroundStyle(row.valueColor).lineLimit(1)
+                .fixedSize(horizontal: fixed, vertical: false).layoutPriority(1)
         }
         .font(.system(size: 13))
         .frame(minHeight: 28)
-        if let item = row.history {
-            HistoryRow(item: item) { line }
-        } else {
-            HStack(spacing: 0) {
-                line; Color.clear.frame(width: ChartGlyph.column, height: 1)
-            }.accessibilityElement(children: .combine)
+    }
+}
+
+/// A panel's rows on its sheet, a dashed rule between each two (Panels mockup).
+struct PanelRowList: View {
+    var rows: [PanelRow]
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { DashedRule() }
+                PanelRowView(row: row)
+            }
         }
     }
 }
@@ -112,13 +161,13 @@ enum PanelRows {
             rows.append(
                 PanelRow(
                     key: "Renderer", value: Format.percent(r),
-                    history: HistoryItem(part: .gpu, metric: .gpuRenderer, title: "GPU renderer", unit: .percent, color: Theme.gpu)))
+                    history: HistoryItem(part: .gpu, metric: .gpuRenderer, title: "GPU renderer", unit: .percent, color: Theme.gpu), share: r, barColor: Theme.gpu))
         }
         if let t = s.gpu?.tiler {
             rows.append(
                 PanelRow(
                     key: "Tiler", value: Format.percent(t),
-                    history: HistoryItem(part: .gpu, metric: .gpuTiler, title: "GPU tiler", unit: .percent, color: Theme.gpu)))
+                    history: HistoryItem(part: .gpu, metric: .gpuTiler, title: "GPU tiler", unit: .percent, color: Theme.gpu), share: t, barColor: Theme.gpu))
         }
         if let w = s.power?.gpu {
             rows.append(
@@ -222,9 +271,11 @@ enum PanelRows {
     }
 
     /// "Connected · not charging": the adapter, and whether it charges.
+    /// The adapter's rating and kind when macOS reports them ("100 W · USB-C Power Delivery ·
+    /// charging"), else only whether one is connected.
     static func adapter(_ b: BatteryReading) -> String {
         guard b.onAC else { return "Not connected" }
-        return b.isCharging ? "Connected · charging" : "Connected · not charging"
+        return [b.adapter?.text ?? "Connected", b.isCharging ? "charging" : "not charging"].joined(separator: " · ")
     }
 
     /// Battery: health (and its condition), cycles, power, adapter, temperature; "Charge limit Off"
@@ -241,7 +292,7 @@ enum PanelRows {
                 PanelRow(
                     key: "Health", value: Format.percent(h), valueColor: h < 0.8 ? Theme.warning : .primary,
                     history: HistoryItem(part: .battery, metric: .batteryHealth, title: "Maximum capacity", unit: .percent, color: Theme.memory),
-                    hint: b.condition))
+                    hint: b.condition, share: h, barColor: Theme.memory))
         } else if let c = b.condition {
             rows.append(PanelRow(key: "Condition", value: c))
         }

@@ -4,14 +4,11 @@ import SwiftUI
 // MARK: - Sections
 
 /// The overview: one full-width card per section, each with its icon tile, title, value and a ›
-/// that opens its panel. Each card draws its value in the style picked in Settings
-/// (`AppSettings.cardStyle`).
+/// that opens its panel. Each card has one look.
 struct OverviewSection: View {
     var snapshot: Snapshot
     /// One card alone, as Settings previews it: no frame reporting, no hover, nothing opens.
     var only: OverviewPart?
-    /// The style `only` is drawn in instead of the chosen one: Settings › Overview's style tiles.
-    var style: CardStyle?
     /// heron-snap: the card drawn hovered with its "…" menu open.
     var debugMenu: OverviewPart?
     @Environment(Monitor.self) private var monitor
@@ -69,7 +66,7 @@ struct OverviewSection: View {
             if let only {
                 Card(trailingInset: 15, spacing: 10) { card(only, ai: aiModel) }
                     .overlay(alignment: .trailing) { Chevron(color: only.color, hot: Self.isHot(only, in: s)).padding(.trailing, 7) }
-                    .overlay { if Self.isHot(only, in: s) { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.warning.opacity(0.45), lineWidth: 1) } }
+                    .overlay { if Self.isHot(only, in: s) { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.warning.opacity(0.45), lineWidth: 1) } }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(only.title), \(spokenValue(only, ai: aiModel))")
             } else {
@@ -120,12 +117,6 @@ struct OverviewSection: View {
     }
 
     private var range: Int { settings.graphRange.rawValue }
-
-    /// The style a card draws in: the chosen one, or `style` for a Settings tile.
-    private func cardStyle(_ card: OverviewCard) -> CardStyle {
-        if let style, card.styles.contains(style) { return style }
-        return settings.cardStyle(card)
-    }
 
     /// What VoiceOver reads for a card: "CPU, 34%, shows details".
     private func spokenValue(_ part: OverviewPart, ai model: AICardModel?) -> String {
@@ -213,72 +204,24 @@ struct OverviewSection: View {
     /// A value in the text colour, for the parts of a note that are numbers.
     private func strong(_ text: String) -> Text { Text(text).font(Theme.number(12, weight: .medium)).foregroundStyle(Color.primary) }
 
-    /// Title (and notes under it) on the left, a ring on the right.
-    private func ringRow(_ part: OverviewPart, notes: [Text?], parts: [(fraction: Double, color: Color)], value: String, size: CGFloat) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                title(part)
-                ForEach(Array(notes.compactMap { $0 }.enumerated()), id: \.offset) { _, note in
-                    note.font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-            BigRing(parts: parts, size: size, value: value)
-        }
-    }
-
-    /// GPU and the memory graph: a percentage drawn as a bar, a ring or a graph, a note under it.
-    @ViewBuilder private func percentCard(
-        _ part: OverviewPart, style: CardStyle, fraction: Double, metric: Metric, color: Color, note: Text?,
-        chip: (text: String, tint: Theme.Tint)? = nil
-    ) -> some View {
-        switch style {
-        case .ring:
-            ringRow(part, notes: [note], parts: [(fraction, color)], value: wholePercent(fraction), size: 56)
-        case .graph:
-            header(part, wholePercent(fraction), unit: "%", chip: chip)
-            Sparkline(values: monitor.history.series(metric, seconds: range, points: 60), color: color, fill: true).frame(height: 26)
-            sub(note)
-        default:
-            header(part, wholePercent(fraction), unit: "%", chip: chip)
-            Meter(fraction: fraction, color: color)
-            sub(note)
-        }
-    }
-
     // MARK: Cards
 
     @ViewBuilder private var cpuCard: some View {
         let user = s.cpu?.user ?? 0, system = s.cpu?.system ?? 0, total = s.cpu?.total ?? 0
         let trail = joined([temperature(SensorSummary.value(.cpu, in: s)), s.power?.cpu.map { Text(Format.watts($0)) }])
-        switch cardStyle(.cpu) {
-        case .ring:
-            HStack {
-                title(.cpu)
-                Spacer(minLength: 8)
-                BigRing(parts: [(user, Theme.cpu), (system, UserSystemBars.systemColor)], size: 76, value: wholePercent(total), caption: "TOTAL")
-            }
-            UserSystemLegend(user: user, system: system, trailing: trail)
-        case .graph:
-            header(.cpu, wholePercent(total), unit: "%")
-            UserSystemArea(
-                total: monitor.history.series(.cpu, seconds: range, points: 60),
-                system: monitor.history.series(.cpuSystem, seconds: range, points: 60), height: 40
-            )
-            .background(ChartGuides())
-            UserSystemLegend(user: user, system: system, trailing: trail)
-        default:
-            header(.cpu, wholePercent(total), unit: "%")
-            UserSystemBars(
-                total: monitor.history.series(.cpu, seconds: range, points: 60),
-                system: monitor.history.series(.cpuSystem, seconds: range, points: 60),
-                user: user, systemNow: system, height: 40, trailing: trail, slots: 60)
-        }
+        header(.cpu, wholePercent(total), unit: "%")
+        UserSystemBars(
+            total: monitor.history.series(.cpu, seconds: range, points: 60),
+            system: monitor.history.series(.cpuSystem, seconds: range, points: 60),
+            user: user, systemNow: system, height: 40, trailing: trail, slots: 60)
     }
 
     @ViewBuilder private var gpuCard: some View {
         let note = joined([temperature(SensorSummary.value(.gpu, in: s)), s.power?.gpu.map { Text(Format.watts($0)) }])
-        percentCard(.gpu, style: cardStyle(.gpu), fraction: s.gpu?.device ?? 0, metric: .gpu, color: Theme.gpu, note: note)
+        let fraction = s.gpu?.device ?? 0
+        header(.gpu, wholePercent(fraction), unit: "%")
+        Meter(fraction: fraction, color: Theme.gpu)
+        sub(note)
     }
 
     /// Memory's chip after the title: the pressure level when it is not normal.
@@ -292,28 +235,8 @@ struct OverviewSection: View {
 
     @ViewBuilder private var memoryCard: some View {
         let m = s.memory
-        let total = Double(max(1, m?.total ?? 1))
-        let parts: [(fraction: Double, color: Color)] = [
-            (Double(m?.app ?? 0) / total, Theme.memory), (Double(m?.wired ?? 0) / total, Theme.cpu),
-            (Double(m?.compressed ?? 0) / total, Theme.gpu),
-        ]
-        let used = m?.usedFraction ?? 0
-        let level = m?.pressure.rawValue.capitalized ?? "–"
-        let swap = "Swap \(Format.bytes(m?.swapUsed ?? 0))"
-        let note = Text("Pressure: \(level) · \(swap)")
-        switch cardStyle(.memory) {
-        case .rings:
-            header(.memory, String(format: "%.1f", Double(m?.used ?? 0) / 1_073_741_824), unit: "/ \(Format.bytes(m?.total ?? 0))", chip: pressureChip)
-            MemoryRings(memory: m)
-        case .ring:
-            ringRow(.memory, notes: [note], parts: parts, value: wholePercent(used), size: 60)
-        case .graph:
-            percentCard(.memory, style: .graph, fraction: used, metric: .memory, color: Theme.memory, note: note, chip: pressureChip)
-        default:
-            header(.memory, wholePercent(used), unit: "%", chip: pressureChip)
-            SplitMeter(parts: parts)
-            sub(note)
-        }
+        header(.memory, String(format: "%.1f", Double(m?.used ?? 0) / 1_073_741_824), unit: "/ \(Format.bytes(m?.total ?? 0))", chip: pressureChip)
+        MemoryRings(memory: m)
     }
 
     /// "↓ 31 KB/s  ↑ 8 KB/s" with arrow glyphs: download in the network colour, upload in the
@@ -338,24 +261,6 @@ struct OverviewSection: View {
             }
             .layoutPriority(1)
         }
-        switch cardStyle(.network) {
-        case .graph:
-            let d = monitor.history.series(.networkDown, seconds: range, points: 60), u = monitor.history.series(.networkUp, seconds: range, points: 60)
-            let top = max(d.max() ?? 0, u.max() ?? 0, 1) * 1.15  // one scale for both
-            ZStack {  // download's area, upload's line, download's line on top
-                Sparkline(values: d, color: Theme.network, fixedMax: top, fill: true)
-                Sparkline(values: u, color: Theme.upload, fixedMax: top)
-                Sparkline(values: d, color: Theme.network, fixedMax: top)
-            }.frame(height: 30)
-        case .mirrored:
-            MirroredBars(
-                up: monitor.history[.networkDown].last(MirroredBars.slots), down: monitor.history[.networkUp].last(MirroredBars.slots),
-                upColor: Theme.network, downColor: Theme.upload
-            )
-            .frame(height: 34)
-        default:
-            EmptyView()
-        }
     }
 
     /// "644 of 995 GB": the used number alone when both share a unit, else both in full.
@@ -369,31 +274,16 @@ struct OverviewSection: View {
         // "Read 388 MB/s · Write 2.2 MB/s": labels muted, numbers in the text colour.
         let activity = Text("Read ") + strong(Format.rate(s.disk?.readBytesPerSecond ?? 0)) + Text(" · Write ") + strong(Format.rate(s.disk?.writeBytesPerSecond ?? 0))
         let free = root.map { strong(Format.diskBytes($0.available)) + Text(" free") }
-        if cardStyle(.disk) == .ring, let root {
-            ringRow(
-                .disk, notes: [Text("\(Format.diskBytes(root.available)) free of \(Format.diskBytes(root.total))"), activity],
-                parts: [(root.usedFraction, Warnings.color(volume: root))], value: wholePercent(root.usedFraction), size: 56)
-        } else {
-            HStack {
-                title(.disk)
-                Spacer(minLength: 8)
-                if let root {
-                    let v = Self.usedOf(root.used, root.total)
-                    BigNumber(number: v.number, unit: v.unit)
-                }
+        HStack {
+            title(.disk)
+            Spacer(minLength: 8)
+            if let root {
+                let v = Self.usedOf(root.used, root.total)
+                BigNumber(number: v.number, unit: v.unit)
             }
-            if cardStyle(.disk) == .mirrored {
-                // Activity instead of space: read up in the text colour, write down in grey.
-                MirroredBars(
-                    up: monitor.history[.diskRead].last(MirroredBars.slots), down: monitor.history[.diskWrite].last(MirroredBars.slots),
-                    upColor: .primary, downColor: Theme.muted
-                )
-                .frame(height: 34)
-            } else if let root {
-                Meter(fraction: root.usedFraction, color: Warnings.color(volume: root))
-            }
-            sub(activity, free)
         }
+        if let root { Meter(fraction: root.usedFraction, color: Warnings.color(volume: root)) }
+        sub(activity, free)
     }
 
     private func fanSpeeds(_ number: String, unit: String) -> some View {
@@ -428,8 +318,13 @@ struct OverviewSection: View {
             HStack(alignment: .bottom, spacing: temps.count > 3 ? 14 : 22) {
                 ForEach(temps, id: \.item) { t in
                     VStack(alignment: .leading, spacing: 3) {
-                        // A named hottest sensor ("Hottest · CPU P-core 12") gives way first.
-                        Text(t.label).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                        // A named hottest sensor ("Hottest · CPU P-core 12") gives way first, and
+                        // whole: "Hottest · CPU…" read as a cut-off reading, so it falls back to "Hottest".
+                        ViewThatFits(in: .horizontal) {
+                            Text(t.label).fixedSize()
+                            Text(t.item == .hottest ? "Hottest" : t.label).lineLimit(1)
+                        }
+                        .font(.system(size: 11)).foregroundStyle(Theme.muted)
                         Text(Format.temperature(t.celsius, unit: settings.temperatureUnit)).font(Theme.number(20))
                             .foregroundStyle(Warnings.color(celsius: t.celsius)).fixedSize()
                     }
@@ -553,8 +448,8 @@ struct CardMenuItems: View {
 }
 
 /// An overview card: full width, with room on the right for the › that opens the section's panel.
-/// Under the pointer it lifts and shows its "…" menu; while its panel is open it has a border in
-/// its colour and a lit ›; a hot card has a red border and ›. The keyboard's card has a focus ring.
+/// Under the pointer, under the keyboard or with its panel open it has a 2 pt navy ring (and the
+/// pointer's card its "…" menu); a hot card has a red border and ›.
 /// It reports its frame so the pointer can be matched to it and its panel lined up with it; a
 /// click opens its panel at once. VoiceOver: a button, "CPU, 34%, shows details".
 struct OverviewCardFrame<Content: View>: View {
@@ -569,22 +464,28 @@ struct OverviewCardFrame<Content: View>: View {
     var debugMenu = false
     @ViewBuilder var content: Content
     @State private var pointerOn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hovered: Bool { pointerOn || debugMenu }
 
+    /// The navy ring: on the card under the pointer, the keyboard's, or the one whose panel is open.
+    static func ringed(hovered: Bool, open: Bool, focused: Bool) -> Bool { hovered || open || focused }
+
     var body: some View {
-        Card(trailingInset: 15, spacing: 10, highlight: open ? 0.05 : (hovered ? 0.03 : 0)) { content }
+        Card(trailingInset: 15, spacing: 10) { content }
             .overlay(alignment: .trailing) { Chevron(hovered: hovered, open: open, color: part.color, hot: hot).padding(.trailing, 7) }
             .overlay {
-                if hot {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.warning.opacity(0.45), lineWidth: 1)
-                } else if open {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(part.color.opacity(0.55), lineWidth: 1)
-                }
-                if focused && !open {
-                    RoundedRectangle(cornerRadius: 11).stroke(Theme.cpu, lineWidth: 2).padding(-1)
+                // The card under the pointer, the keyboard's or the one whose panel is open: a 2 pt
+                // navy ring (Panels mockup). A hot card keeps its red border under it.
+                if hot { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.warning.opacity(0.45), lineWidth: 1) }
+                if Self.ringed(hovered: hovered, open: open, focused: focused) {
+                    // Inside the card's edge: drawn outside, the scroll view clipped its sides. The text
+                    // navy, which keeps 3:1 on the dark stock; the fill navy barely showed there.
+                    RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.navyText, lineWidth: 2)
                 }
             }
+            // The ring comes and goes in 0.15 s (Panels mockup `.pc`), at once under Reduce Motion.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: Self.ringed(hovered: hovered, open: open, focused: focused))
             // heron-snap's open menu (a real menu cannot be rendered off screen) is drawn over the
             // whole card: drawn inside the title row, the card's later rows painted over it.
             .overlay(alignment: .topLeading) {

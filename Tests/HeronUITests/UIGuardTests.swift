@@ -51,6 +51,7 @@ import Testing
                 }
             ),
             ("hottest named on the card", { $0.nameHottest = true }),
+            ("labels above", { $0.menuLabelPlacement = .above }),
         ]
         for (name, configure) in appearances {
             let s = settings("width")
@@ -359,16 +360,6 @@ import Testing
         }
         #expect(Theme.Palette.pair(for: .neutral) == nil)
     }
-
-    /// Settings › Overview's selected section row: its hint text, and primary names (near-black
-    /// and near-white), on the selection fill.
-    @Test func textOnTheSelectedSectionRowMeetsAA() {
-        let fill = Theme.Palette.settingsPicked, text = Theme.Palette.settingsPickedText
-        #expect(Theme.contrast(text.light, fill.light) >= 4.5)
-        #expect(Theme.contrast(text.dark, fill.dark) >= 4.5)
-        #expect(Theme.contrast(0x1D1D1F, fill.light) >= 4.5)
-        #expect(Theme.contrast(0xECEEF7, fill.dark) >= 4.5)
-    }
 }
 
 @Suite struct SettingsGuardTests {
@@ -381,8 +372,11 @@ import Testing
         let (_, d) = fresh()
         d.set(3.0, forKey: "interval")
         #expect(AppSettings(defaults: d).interval == 1)
+        // 0.5 s of earlier versions is no longer offered (D4): it becomes 1 s.
         d.set(0.5, forKey: "interval")
-        #expect(AppSettings(defaults: d).interval == 0.5)
+        #expect(AppSettings(defaults: d).interval == 1)
+        d.set(60.0, forKey: "interval")
+        #expect(AppSettings(defaults: d).interval == 60)
     }
 
     @Test func duplicateMenuItemsAreMerged() {
@@ -391,17 +385,6 @@ import Testing
         #expect(merged.filter { $0.kind == .cpu }.count == 1)
         #expect(merged.first?.style == .gauge)
         #expect(merged.count == MenuItemKind.allCases.count)
-    }
-
-    /// A panel's "Settings…" opens Settings › Overview on that panel's section; the overview's opens General.
-    @Test func eachPopoverOpensItsOwnSettingsPane() {
-        let routes = PopoverKind.allCases.map { PopoverView(kind: $0).settingsRoute }
-        #expect(Set(routes).count == PopoverKind.allCases.count)
-        #expect(PopoverView(kind: .sensors).settingsRoute == .overview(.sensors))
-        #expect(PopoverView(kind: .overview).settingsRoute == SettingsRoute(.general))
-        for part in OverviewPart.allCases {
-            #expect(PopoverView(kind: PopoverKind(part)).settingsRoute == SettingsRoute(.overview, section: part), "\(part)")
-        }
     }
 }
 
@@ -418,28 +401,35 @@ import Testing
     }
 }
 
-/// Settings › <module> › Overview style.
-@Suite struct CardStyleTests {
-    @Test func everyCardOffersAStyleAndDefaultsToTodaysLook() {
-        for card in OverviewCard.allCases { #expect(!card.styles.isEmpty && Set(card.styles).count == card.styles.count) }
-        #expect(OverviewCard.cpu.styles[0] == .stacked && OverviewCard.gpu.styles[0] == .bar && OverviewCard.network.styles[0] == .text)
-        #expect(OverviewCard.network.styles == [.text, .graph, .mirrored] && OverviewCard.disk.styles == [.bar, .ring, .mirrored])
-        #expect(CardStyle.mirrored.title == "Mirrored")
-        for kind in MenuItemKind.allCases where [.cpu, .gpu, .memory, .network, .disk].contains(kind) { #expect(OverviewCard(kind) != nil) }
+/// Heron Paper: every overview card has one look, and the panels' picture button is gone with its
+/// setting; both keys are retired, so a value an older version stored is removed at launch.
+@Suite struct OneLookTests {
+    @Test func theRetiredStyleAndPictureKeysAreRemovedAtLaunch() {
+        let d = scratchDefaults("one-look")
+        d.set(Data("{\"cpu\":\"ring\"}".utf8), forKey: "cardStyles")
+        d.set(false, forKey: "copyPicture")
+        _ = AppSettings(defaults: d)
+        #expect(d.object(forKey: "cardStyles") == nil && d.object(forKey: "copyPicture") == nil)
+        #expect(!AppSettings.keys.contains("cardStyles") && !AppSettings.keys.contains("copyPicture"))
     }
 
-    @Test func aChoiceSurvivesARelaunchAndAStyleTheCardLacksFallsBack() {
-        let name = "app.heron.tests.cards.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        defer { d.removePersistentDomain(forName: name) }
-        let s = AppSettings(defaults: d)
-        s.setCardStyle(.gpu, .ring)
-        #expect(AppSettings(defaults: d).cardStyle(.gpu) == .ring)
-        s.cardStyles["network"] = "ring"  // the network card has no ring
-        s.cardStyles["disk"] = "nonsense"
-        #expect(s.cardStyle(.network) == .text && s.cardStyle(.disk) == .bar)
-        s.reset()
-        #expect(AppSettings(defaults: d).cardStyle(.gpu) == .bar)
+    /// No "Copy picture" anywhere Heron is built from: not a button, a menu item, a setting or a
+    /// search term.
+    @Test func noCopyPictureRemainsInSources() {
+        for target in ["HeronCore", "HeronUI", "Heron", "heron-probe", "heron-snap"] {
+            let files = sourceFiles(target)
+            #expect(!files.isEmpty, "\(target)")
+            for file in files { #expect(!file.text.contains("Copy picture"), "\(target)/\(file.name) still says Copy picture") }
+        }
+    }
+
+    /// The card under the pointer, the keyboard's and the one whose panel is open get the navy
+    /// ring; a card at rest none.
+    @Test func theNavyRingMarksTheCardInUse() {
+        #expect(!OverviewCardFrame<EmptyView>.ringed(hovered: false, open: false, focused: false))
+        #expect(OverviewCardFrame<EmptyView>.ringed(hovered: true, open: false, focused: false))
+        #expect(OverviewCardFrame<EmptyView>.ringed(hovered: false, open: true, focused: false))
+        #expect(OverviewCardFrame<EmptyView>.ringed(hovered: false, open: false, focused: true))
     }
 }
 

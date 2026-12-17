@@ -137,6 +137,7 @@ print(
     "cycles", b.cycleCount ?? -1, "health", b.maxCapacityFraction.map(pct) ?? "-", "cond", b.condition ?? "-",
     "temp", b.temperatureC ?? -1, "W", b.watts.map { String(format: "%.2f", $0) } ?? "-",
     "charge limit", b.chargeLimit.map(pct) ?? (b.chargeLimitKnown ? "off" : "unknown (\(ChargeLimitSource.path))"))
+print("== Power adapter", b.adapter?.text ?? "none")
 if let g = gpu.sample() {
     print("== GPU", g.name ?? "-", "device", pct(g.device), "renderer", g.renderer.map(pct) ?? "-", "tiler", g.tiler.map(pct) ?? "-")
 } else {

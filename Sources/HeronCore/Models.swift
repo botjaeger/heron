@@ -99,6 +99,36 @@ public struct BatteryReading: Sendable, Equatable {
     public var chargeLimit: Double?  // 0...1, the macOS charge limit; nil when off or unknown
     /// Whether Heron could read the charge-limit setting at all (false: `chargeLimit` nil means unknown, not off).
     public var chargeLimitKnown = false
+    /// The power adapter plugged in now (`IOPSCopyExternalPowerAdapterDetails`); nil when none.
+    public var adapter: PowerAdapter?
+}
+
+/// The connected power adapter: its rating in watts and, when macOS names it, its kind.
+public struct PowerAdapter: Sendable, Equatable {
+    public var watts: Int
+    public var kind: String?
+
+    public init(watts: Int, kind: String? = nil) {
+        self.watts = watts
+        self.kind = kind
+    }
+
+    /// From `IOPSCopyExternalPowerAdapterDetails`' dictionary: "Watts", "Name", "Description"
+    /// ("pd charger" on a USB-C charger), "IsWireless". Nil without a rating: no adapter, or one
+    /// macOS cannot rate.
+    public static func parse(_ details: [String: Any]?) -> PowerAdapter? {
+        guard let details, let watts = (details["Watts"] as? NSNumber)?.intValue, watts > 0 else { return nil }
+        if (details["IsWireless"] as? NSNumber)?.boolValue == true { return PowerAdapter(watts: watts, kind: "Wireless") }
+        if let name = details["Name"] as? String, !name.isEmpty { return PowerAdapter(watts: watts, kind: name) }
+        switch (details["Description"] as? String)?.lowercased() {
+        case "pd charger": return PowerAdapter(watts: watts, kind: "USB-C Power Delivery")
+        case let description? where !description.isEmpty: return PowerAdapter(watts: watts, kind: description.capitalized)
+        default: return PowerAdapter(watts: watts)
+        }
+    }
+
+    /// "100 W · USB-C Power Delivery", or "100 W" when the kind is unknown.
+    public var text: String { [String(watts) + " W", kind].compactMap(\.self).joined(separator: " · ") }
 }
 
 public struct GPUReading: Sendable, Equatable {

@@ -134,9 +134,9 @@ public struct HistoryPage: View {
     }
 }
 
-/// A row's history in its panel: the value now, the range under the title, an area chart over it
-/// (1 min to 24 h) with gridlines, its scale and three time labels, a crosshair readout under the
-/// pointer, and the range's low, average and high.
+/// A row's history in its panel: the value now, the range with its low and high, an area chart
+/// (1 min to 24 h) with gridlines, its scale and two time labels, and the hover mark under the
+/// pointer.
 struct HistoryView: View {
     var item: HistoryItem
     @Environment(Monitor.self) private var monitor
@@ -162,16 +162,8 @@ struct HistoryView: View {
         }
     }
 
-    /// The axis's middle label: half the range ago.
-    static func halfAgo(_ range: AppSettings.GraphRange) -> String { agoText(Double(range.rawValue) / 2) }
-
     /// "35 s ago", "4 min ago", "3 h ago".
-    static func agoText(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
-        if s < 60 { return "\(s) s ago" }
-        if s < 3600 { return "\(Int((Double(s) / 60).rounded())) min ago" }
-        return "\(Int((Double(s) / 3600).rounded())) h ago"
-    }
+    static func agoText(_ seconds: Double) -> String { ChartStamp.ago(seconds) }
 
     static func text(_ value: Double, _ unit: HistoryItem.Unit, _ settings: AppSettings) -> String {
         switch unit {
@@ -208,28 +200,30 @@ struct HistoryView: View {
         count > 1 ? Double(count - 1 - index) / Double(count - 1) * span : 0
     }
 
-    private static let clock: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
     var body: some View {
         let range = panels?.historyRange ?? .tenMinutes
         let values = monitor.history.series(item.source, seconds: range.rawValue, points: Self.points(range))
         let top = item.unit == .percent ? 1 : max(values.max() ?? 0, 0.0001) * 1.1
         let coverage = TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: range.rawValue)
         VStack(alignment: .leading, spacing: 10) {
-            Card(spacing: 10) {
-                HStack(spacing: 8) {
-                    Text(item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(item.color).lineLimit(1)
+            Card(spacing: 8) {
+                // "Download ……… 4.2 MB/s", then "Last 10 min ……… low 1.1 · high 6.3" (Panels mockup).
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 8)
                     // No sample yet: no number (never a "–"); the chart says "Collecting…".
                     if let latest = monitor.history.latest(item.source) {
-                        let now = NumberParts.split(Self.text(latest, item.unit, settings))
-                        BigNumber(number: now.number, unit: now.unit, size: 24, unitSize: 13, unitColor: .primary)
+                        Text(Self.text(latest, item.unit, settings)).font(Theme.number(14, weight: .bold)).lineLimit(1)
                     }
                 }
+                HStack(spacing: 8) {
+                    Text("Last \(range.label)")
+                    Spacer(minLength: 8)
+                    if let stats = Self.stats(values) {
+                        Text("low \(Self.text(stats.low, item.unit, settings)) · high \(Self.text(stats.high, item.unit, settings))").lineLimit(1)
+                    }
+                }
+                .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
                 RangePicker(selection: range) { panels?.historyRange = $0 }
                 Group {
                     if values.count > 1 {
@@ -238,31 +232,13 @@ struct HistoryView: View {
                         Text("Collecting…").font(.system(size: 12)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(height: 150)
+                .frame(height: 110)
                 .padding(.top, 14)
-                AxisLabels(labels: [Self.ago(range), Self.halfAgo(range), "now"])
-                if let stats = Self.stats(values) {
-                    HStack(alignment: .top, spacing: 8) {
-                        stat("Low", stats.low)
-                        stat("Average", stats.average)
-                        stat("High", stats.high)
-                    }
-                    .padding(.top, 10)
-                    .overlay(alignment: .top) { Rectangle().fill(Theme.track).frame(height: 1) }
-                }
+                AxisLabels(labels: [Self.ago(range), "Now"])
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("\(item.title) history")
         }
-    }
-
-    private func stat(_ title: String, _ value: Double) -> some View {
-        let parts = NumberParts.split(Self.text(value, item.unit, settings))
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 11)).foregroundStyle(Theme.muted)
-            BigNumber(number: parts.number, unit: parts.unit, size: 15, unitColor: .primary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The area chart with its guides and scale, and the readout under the pointer.
@@ -275,28 +251,19 @@ struct HistoryView: View {
                 TimeCovered(fraction: coverage) {
                     Sparkline(values: values, color: item.color, fixedMax: top, lineWidth: 1.8, fill: true)
                 }
-                Text(Self.text(top, item.unit, settings)).position(x: w, y: 0).offset(x: -scaleWidth(top) / 2, y: -8)
-                Text(Self.text(top / 2, item.unit, settings)).position(x: w, y: h / 2).offset(x: -scaleWidth(top / 2) / 2, y: -8)
+                // The scale sits at the left, as on the Heron window's pages: the newest readings are
+                // drawn at the right, where a label would be struck through by the curve.
+                Text(Self.text(top, item.unit, settings)).offset(y: -15)
+                Text(Self.text(top / 2, item.unit, settings)).offset(y: h / 2 - 15)
                 if let i = hover {
                     let n = values.count
                     let x = w * (1 - coverage) + (n > 1 ? w * coverage * CGFloat(i) / CGFloat(n - 1) : w)
                     let y = h - h * CGFloat(min(1, max(0, values[i] / top)))
-                    Path { p in
-                        p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: h))
-                    }
-                    .stroke(Color.primary.opacity(0.45), lineWidth: 1)
-                    Circle().fill(item.color).overlay(Circle().stroke(Theme.card, lineWidth: 2)).frame(width: 8, height: 8).position(x: x, y: y)
                     let ago = Self.secondsAgo(index: i, count: n, span: coverage * Double(range.rawValue))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(Self.clock.string(from: Date().addingTimeInterval(-ago))) · \(ago < 1 ? "now" : Self.agoText(ago))")
-                            .font(.system(size: 11)).foregroundStyle(Theme.muted)
-                        Text(Self.text(values[i], item.unit, settings)).font(Theme.number(13)).foregroundStyle(Color.primary)
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Theme.settingsSelection, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.settingsLine, lineWidth: 1))
-                    .fixedSize()
-                    .position(x: min(max(x, 60), w - 60), y: 22)
+                    ChartHoverMark(
+                        point: CGPoint(x: x, y: y), size: geo.size, color: item.color,
+                        stamp: ChartStamp.text(Date().addingTimeInterval(-ago), now: Date()),
+                        value: Self.text(values[i], item.unit, settings))
                 }
             }
             .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
@@ -309,9 +276,6 @@ struct HistoryView: View {
             }
         }
     }
-
-    /// Roughly how wide a scale label is, to set it flush right.
-    private func scaleWidth(_ value: Double) -> CGFloat { CGFloat(Self.text(value, item.unit, settings).count) * 6.2 }
 }
 
 /// 1 min · 10 min · 1 h · 24 h across the card's width, the chosen one raised.
@@ -322,23 +286,175 @@ struct RangePicker: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(AppSettings.GraphRange.allCases, id: \.self) { range in
-                let on = range == selection
-                Button {
-                    choose(range)
-                } label: {
-                    Text(range.label).font(.system(size: 12, weight: on ? .semibold : .medium)).lineLimit(1)
-                        .frame(maxWidth: .infinity).frame(height: 24)
-                        .foregroundStyle(on ? Color.primary : Theme.muted)
-                        .background(on ? Theme.settingsSegment : .clear, in: RoundedRectangle(cornerRadius: 5))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                PaperSegment(label: range.label, on: range == selection, fill: true, height: 24) { choose(range) }
             }
         }
-        .padding(2)
-        .background(Theme.track, in: RoundedRectangle(cornerRadius: 7))
+        .padding(3)
+        .background(PaperWell())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Range")
+    }
+}
+
+/// A chart's hover stamp in local time: "20:01:37 · 51 s ago" within the minute, "19:54 · 8 min
+/// ago" within the day, "Thu 10 Dec 20:02 · 6 d ago" past it, "… · now" under a second. Always the
+/// user's time zone, never labelled with another.
+enum ChartStamp {
+    static func text(_ date: Date, now: Date, timeZone: TimeZone = .current) -> String {
+        let ago = max(0, now.timeIntervalSince(date))
+        let format = ago < 60 ? "HH:mm:ss" : ago < 86_400 ? "HH:mm" : "EEE d MMM HH:mm"
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.timeZone = timeZone
+        f.dateFormat = format
+        return "\(f.string(from: date)) · \(ago < 1 ? "now" : self.ago(ago))"
+    }
+
+    /// "35 s ago", "4 min ago", "3 h ago", "6 d ago".
+    static func ago(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        if s < 60 { return "\(s) s ago" }
+        if s < 3600 { return "\(Int((Double(s) / 60).rounded())) min ago" }
+        if s < 86_400 { return "\(Int((Double(s) / 3600).rounded())) h ago" }
+        return "\(s / 86_400) d ago"
+    }
+}
+
+/// The hover mark every history chart shares: a line down the chart, a dot on the value and a
+/// paper tooltip over it with the local-time stamp and the value (tokens: .tip).
+struct ChartHoverMark: View {
+    /// One dot per line of the chart, each in its line's colour.
+    var dots: [(point: CGPoint, color: Color)]
+    var size: CGSize
+    var stamp: String
+    /// One row per line: "Performance cores 8%" over "Efficiency cores 33%".
+    var lines: [String]
+    @State private var tip = CGSize(width: 120, height: 40)
+
+    init(point: CGPoint, size: CGSize, color: Color, stamp: String, value: String) {
+        self.init(dots: [(point, color)], size: size, stamp: stamp, lines: [value])
+    }
+
+    init(dots: [(point: CGPoint, color: Color)], size: CGSize, stamp: String, lines: [String]) {
+        self.dots = dots; self.size = size; self.stamp = stamp; self.lines = lines
+    }
+
+    /// The gap kept between the tooltip and a dot (its 9 pt mark and ring included).
+    static let gap: CGFloat = 10
+
+    /// The tooltip's centre: above the highest dot when it fits, else below the lowest, else beside
+    /// them; never over any dot (every reading under the pointer stays in sight), and inside the
+    /// chart's width.
+    static func tipCenter(points: [CGPoint], size: CGSize, tip: CGSize) -> CGPoint {
+        guard let first = points.first else { return CGPoint(x: size.width / 2, y: tip.height / 2) }
+        let top = points.map(\.y).min() ?? first.y, bottom = points.map(\.y).max() ?? first.y
+        let halfW = tip.width / 2, halfH = tip.height / 2
+        let x = min(max(first.x, halfW), max(halfW, size.width - halfW))
+        if top - gap - tip.height >= 0 { return CGPoint(x: x, y: top - gap - halfH) }
+        if bottom + gap + tip.height <= size.height { return CGPoint(x: x, y: bottom + gap + halfH) }
+        // A chart too short for either: beside the dots, on the side with more room.
+        let y = min(max((top + bottom) / 2, halfH), max(halfH, size.height - halfH))
+        let right = first.x + gap + tip.width <= size.width || first.x < size.width / 2
+        return CGPoint(x: right ? first.x + gap + halfW : first.x - gap - halfW, y: y)
+    }
+
+    static func tipCenter(point: CGPoint, size: CGSize, tip: CGSize) -> CGPoint {
+        tipCenter(points: [point], size: size, tip: tip)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let x = dots.first?.point.x {
+                Path { p in
+                    p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height))
+                }
+                .stroke(Theme.rule, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            ForEach(dots.indices, id: \.self) { i in
+                Circle().fill(dots[i].color).overlay(Circle().stroke(Theme.sheet, lineWidth: 2)).frame(width: 9, height: 9).position(dots[i].point)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(stamp).font(.system(size: 11)).foregroundStyle(Theme.muted)
+                ForEach(lines.indices, id: \.self) { i in
+                    Text(lines[i]).font(Theme.number(13)).foregroundStyle(Color.primary)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .paperSheet(Theme.sheet)
+            .overlay(RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.shadow.opacity(0.12), lineWidth: 1))
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                tip = $0
+            }
+            .position(Self.tipCenter(points: dots.map(\.point), size: size, tip: tip))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A panel's lead (Panels mockup): the reading in the display face and the part's colour with a
+/// line after it, then its last 10 minutes as an area under the shared hover mark. A reading Heron
+/// keeps no history of (`item` nil) draws the number alone, never an empty chart.
+struct PanelHero: View {
+    var number: String
+    var sub: String
+    var color: Color
+    var item: HistoryItem?
+    /// The chart's top; nil scales to the highest value shown (a percentage: 100%).
+    var fixedMax: Double?
+    @Environment(Monitor.self) private var monitor
+    @Environment(AppSettings.self) private var settings
+    @State private var hover: Double?
+
+    /// The panel's chart always covers the last 10 minutes.
+    static let range = AppSettings.GraphRange.tenMinutes
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(number).font(Theme.display(34)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+                if !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1) }
+            }
+            if let item {
+                let values = monitor.history.series(item.source, seconds: Self.range.rawValue, points: 60)
+                if values.count > 1 { chart(item, values: values) }
+            }
+        }
+    }
+
+    private func chart(_ item: HistoryItem, values: [Double]) -> some View {
+        let top = fixedMax ?? (item.unit == .percent ? 1 : max(values.max() ?? 0, 0.0001) * 1.1)
+        let coverage = TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: Self.range.rawValue)
+        return GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                TimeCovered(fraction: coverage) {
+                    Sparkline(values: values, color: color, fixedMax: top, lineWidth: 2, fill: true)
+                }
+                if let i = hover.flatMap({ HistoryView.index(at: $0, count: values.count, coverage: coverage) }) {
+                    let n = values.count
+                    let x = w * (1 - coverage) + (n > 1 ? w * coverage * CGFloat(i) / CGFloat(n - 1) : w)
+                    let y = h - h * CGFloat(min(1, max(0, values[i] / top)))
+                    let ago = HistoryView.secondsAgo(index: i, count: n, span: coverage * Double(Self.range.rawValue))
+                    ChartHoverMark(
+                        point: CGPoint(x: x, y: y), size: geo.size, color: color,
+                        stamp: ChartStamp.text(Date().addingTimeInterval(-ago), now: Date()),
+                        value: HistoryView.text(values[i], item.unit, settings))
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let p): hover = w > 0 ? Double(p.x / w) : nil
+                case .ended: hover = nil
+                }
+            }
+        }
+        .frame(height: 64)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title), last 10 minutes")
     }
 }

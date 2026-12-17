@@ -11,6 +11,9 @@ final class BundleWatcher {
     private var launched: (inode: UInt64, modified: Date)?
     private var timer: Timer?
     private var relaunching = false
+    /// Runs just before this copy quits for the new one (the history file is written here: the
+    /// fallback `exit` below skips `applicationWillTerminate`).
+    var beforeQuit: (() -> Void)?
 
     func start() {
         guard bundle.pathExtension == "app", let executable, let id = Self.identity(executable) else { return }
@@ -52,6 +55,7 @@ final class BundleWatcher {
         // AppKit declines `terminate` while a sheet is attached (seen 2026-11-22 with Settings'
         // "Couldn't sign in" sheet up): close sheets first, and exit outright if it still declines.
         // Settings are already saved (UserDefaults writes as they change).
+        beforeQuit?()
         for window in NSApp.windows { if let sheet = window.attachedSheet { window.endSheet(sheet) } }
         NSApp.terminate(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {

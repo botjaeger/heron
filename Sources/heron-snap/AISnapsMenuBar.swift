@@ -24,7 +24,7 @@ private struct AIMenuBarRow: View {
 /// Accounts like the design's: Claude, ChatGPT and OpenCode, with limits running out, burning
 /// fast, fine and used up. `twoClaude`: a second Claude account (initials on the marks).
 @MainActor
-private func aiPreviewService(suite: String, twoClaude: Bool = false) -> AIUsageService {
+func aiPreviewService(suite: String, twoClaude: Bool = false) -> AIUsageService {
     let now = Date()
     func limit(_ key: String, _ title: String, left: Double, period: Double? = nil, resetsIn: Double = 3 * 86400) -> AIMetric {
         AIMetric(key: key, title: title, value: .limit(used: 100 - left, limit: 100, unit: .percent, resetsAt: now.addingTimeInterval(resetsIn), period: period))
@@ -93,6 +93,11 @@ func renderAIMenuBar() {
     row("names, two accounts", ai: twoClaude) { $0.aiUsage.providersAs = .name }
     row("used") { $0.aiUsage.display = .used }
     row("no limit names") { $0.aiUsage.showLimitName = false }
+    // Labels: Above (Settings › Menu bar): the limit's name stacked over its value.
+    row("labels above") { $0.menuLabelPlacement = .above }
+    row("labels above, names, two accounts", ai: twoClaude) { s in
+        s.menuLabelPlacement = .above; s.aiUsage.providersAs = .name
+    }
     row("chosen: Claude weekly, ChatGPT 5 hours") { s in
         s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
     }

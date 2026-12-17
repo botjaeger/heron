@@ -55,7 +55,7 @@ private func aiResetsService(_ defaults: UserDefaults, spent: Bool = false) -> A
 /// tokens and resets, OpenCode with a reading 12 minutes old (its Weekly "Resets in 23h 50m", the
 /// widest reset text: the card's reset column widens for it).
 @MainActor
-private func aiPanelService(_ defaults: UserDefaults, problem: Bool = false) -> AIUsageService {
+func aiPanelService(_ defaults: UserDefaults, problem: Bool = false) -> AIUsageService {
     let now = Date()
     func limit(_ key: String, _ title: String, used: Double, period: Double?, resetsIn: Double) -> AIMetric {
         AIMetric(key: key, title: title, value: .limit(used: used, limit: 100, unit: .percent, resetsAt: now.addingTimeInterval(resetsIn), period: period))
@@ -160,8 +160,6 @@ func renderAIPanel() {
         render(PopoverView(kind: .ai).environment(settings(configure)).environment(ai), "ai-panel-\(name)")
     }
     panel("all")
-    renderPicture(.ai, settings: settings(), ai: service, "picture-ai")
-    renderPicture(.ai, settings: settings { $0.aiUsage.privacyMode = true }, ai: service, "picture-ai-privacy")
     panel("all-used-pace-clock-names") { s in
         s.aiUsage.display = .used; s.aiUsage.paceMarks = true; s.aiUsage.resetFormat = .clock; s.aiUsage.providersAs = .name
     }
@@ -195,16 +193,15 @@ func renderAIPanel() {
 
     // Settings › Overview with AI usage selected.
     let size = CGSize(width: SettingsView.size.width, height: SettingsView.size.height)
-    func settingsRender(_ name: String, ai: AIUsageService = service, panel: Bool = false, _ configure: (AppSettings) -> Void = { _ in }) {
+    func settingsRender(_ name: String, ai: AIUsageService = service, _ configure: (AppSettings) -> Void = { _ in }) {
         render(
-            SettingsView(pane: .overview, section: .ai, showsPanel: panel).environment(settings(configure)).environment(ai),
+            SettingsView(pane: .overview, section: .ai).environment(settings(configure)).environment(ai),
             "ai-settings-overview-\(name)", width: size.width, height: size.height)
     }
     settingsRender("most-urgent")
     settingsRender("chosen") { s in
         s.aiUsage.cardShows = .chosen; s.aiUsage.cardChosen = ["codex/weekly", "claude-p/weekly"]; s.aiUsage.cardRows = 2
     }
-    settingsRender("panel", panel: true)
     settingsRender("no-accounts", ai: none)
 
     for suite in suites { UserDefaults.standard.removePersistentDomain(forName: suite) }
