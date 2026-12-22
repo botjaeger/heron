@@ -56,13 +56,39 @@ public final class AIUsageService {
         if let identity = account.extras["identity"], let i = accounts.firstIndex(where: { $0.extras["identity"] == identity }) {
             let id = accounts[i].id
             if let t { store(t, for: id) }
-            // The id, not the index: the list can change before the task runs.
-            Task { if let a = accounts.first(where: { $0.id == id }) { await refresh(a, force: true) } }
+            Task { await refreshSignedIn(id) }
             return
         }
         if let t { store(t, for: account.id) }
         accounts.append(account); saveAccounts()
         Task { await refresh(account, force: true) }
+    }
+
+    /// Whether the account's sign-in has expired: "Sign in again…" shows only then, on every surface.
+    public func signInExpired(_ id: String) -> Bool { readings[id]?.problem == .signInExpired }
+
+    /// "Sign in again…": the account keeps its name, place and settings; its new sign-in replaces
+    /// the old one. `signedIn` is what the provider says about the login that just signed in.
+    public func renewSignIn(_ id: String, as signedIn: AIAccount, tokens t: AITokens?) {
+        guard var a = accounts.first(where: { $0.id == id }) else { return }
+        // A reply that left an id out never empties the one already known.
+        a.extras.merge(signedIn.extras.filter { !$0.value.isEmpty }) { $1 }
+        if let t { store(t, for: id) }
+        update(a)
+        Task { await refreshSignedIn(id) }
+    }
+
+    /// Reads an account whose sign-in was just replaced. A read already under way still uses the old
+    /// sign-in: joining it would leave "Sign-in expired" up for an hour, so it ends first.
+    private func refreshSignedIn(_ id: String) async {
+        if let running = inFlight[id] {
+            await running.value
+            // Its own caller may clear it only after this resumes: never join a read that has ended.
+            if inFlight[id] == running { inFlight[id] = nil }
+        }
+        // The id, not the index: the list can change before this runs.
+        if let a = accounts.first(where: { $0.id == id }) { await refresh(a, force: true) }
+        onUpdate?()
     }
 
     public func remove(_ id: String) {

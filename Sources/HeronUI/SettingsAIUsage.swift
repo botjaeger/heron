@@ -9,6 +9,7 @@ import SwiftUI
 // MARK: - Environment
 
 private struct SettingsAIAccountKey: EnvironmentKey { static let defaultValue: String? = nil }
+private struct SettingsAISignInKey: EnvironmentKey { static let defaultValue = false }
 private struct AICLIPresenceKey: EnvironmentKey { static let defaultValue: AICLIPresence = .live }
 
 /// Whether Claude Code and the Codex CLI have a sign-in on this Mac (the "Use … sign-in" buttons).
@@ -24,6 +25,11 @@ extension EnvironmentValues {
     var settingsAIAccount: String? {
         get { self[SettingsAIAccountKey.self] }
         set { self[SettingsAIAccountKey.self] = newValue }
+    }
+    /// That account's "Sign in again…" starts at once, in place of its sheet (`SettingsRoute.aiSignIn(account:)`).
+    var settingsAISignIn: Bool {
+        get { self[SettingsAISignInKey.self] }
+        set { self[SettingsAISignInKey.self] = newValue }
     }
     /// Injected by heron-snap and the tests; the app reads the files.
     public var aiCLIPresence: AICLIPresence {
@@ -101,6 +107,7 @@ struct AIUsagePane: View {
     @Environment(AppServices.self) private var services
     @Environment(AIUsageService.self) private var ai
     @Environment(\.settingsAIAccount) private var routedAccount
+    @Environment(\.settingsAISignIn) private var routedSignIn
     @Environment(\.aiCLIPresence) private var cli
     @Environment(\.settingsNavigate) private var navigate
     /// Made on first use (a reference, so the sheets never see it missing: an empty sheet locked the window).
@@ -112,6 +119,8 @@ struct AIUsagePane: View {
     @State private var tab: Tab
     /// The account whose Remove… asks first.
     @State private var removing: AIAccount?
+    /// The account signing in again.
+    @State private var renewing: AIAccount?
     /// The CLI whose sign-in the add sheet is borrowing (its "Try again" borrows again).
     @State private var borrowing: AIProvider?
 
@@ -145,7 +154,7 @@ struct AIUsagePane: View {
                 }
             }
             switch tab {
-            case .usage: AIUsageCards(remove: { id in removing = ai.accounts.first { $0.id == id } })
+            case .usage: AIUsageCards(remove: { id in removing = ai.accounts.first { $0.id == id } }, signIn: { id in ai.accounts.first { $0.id == id }.map(signInAgain) })
             case .settings: settingsTab
             }
         }
@@ -159,7 +168,8 @@ struct AIUsagePane: View {
                 }, cancel: { removing = nil })
         }
         .onAppear {
-            // A route with an account (a panel's Fix, Add account…, Settings) opens the Settings side.
+            if routedSignIn, let account = ai.accounts.first(where: { $0.id == routedAccount }) { signInAgain(account); return }
+            // A route with an account (its sheet, Add account…, Settings) opens the Settings side.
             if routedAccount != nil { tab = .settings }
             if routedAccount == SettingsRoute.addAccount { flow.cancel(); borrowing = nil; adding = true }
             if let id = routedAccount, ai.accounts.contains(where: { $0.id == id }) { sheetAccount = AccountID(id: id) }
@@ -171,6 +181,21 @@ struct AIUsagePane: View {
             }
         )
         .sheet(
+            item: $renewing, onDismiss: { flows.existing?.cancel() },
+            content: { account in
+                Group {
+                    if flow.step == .idle {
+                        // Until the browser or the code is ready: never an empty sheet, always a way out.
+                        AISignInStartingView(account: account) { renewing = nil }
+                    } else {
+                        AISignInStepView(step: flow.step, flow: flow, retry: { flow.renew(account) }, done: { renewing = nil })
+                    }
+                }
+                .padding(18)
+                .frame(width: 380)
+            }
+        )
+        .sheet(
             item: $sheetAccount, onDismiss: { flows.existing?.cancel() },
             content: { item in
                 AIAccountSheet(accountID: item.id, flow: flow) { sheetAccount = nil }
@@ -178,7 +203,13 @@ struct AIUsagePane: View {
         )
     }
 
-    /// The page's Usage | Settings choice; an account routed here (a panel's Fix) opens Settings.
+    /// "Sign in again…" on a card or an account's row: the sign-in starts at once.
+    private func signInAgain(_ account: AIAccount) {
+        flow.renew(account)
+        renewing = account
+    }
+
+    /// The page's Usage | Settings choice; an account routed here opens Settings.
     enum Tab: Hashable { case usage, settings }
 
     /// Settings: the accounts in order and the shortcut on the left; how usage shows, the
@@ -293,7 +324,7 @@ struct AIUsagePane: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if status.problem || ai.readings[account.id] == nil {
                             Text(status.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(status.problem ? Theme.warning : Theme.muted)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 8)
@@ -306,6 +337,7 @@ struct AIUsagePane: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Button("Manage…") { sheetAccount = AccountID(id: account.id) }
                     .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navyText)
+                if ai.signInExpired(account.id) { AISignInAgainButton(account: account) { signInAgain(account) } }
                 Button {
                     removing = account
                 } label: {
@@ -631,7 +663,7 @@ public struct AIAccountSheet: View {
         HStack(spacing: 6) {
             Button(ai.refreshing.contains(account.id) ? "Refreshing…" : "Refresh") { Task { await ai.refresh(account, force: true) } }
                 .disabled(ai.refreshing.contains(account.id))
-            Button("Sign in again…") { signInAgain(account) }
+            if ai.signInExpired(account.id) { Button("Sign in again…") { signInAgain(account) } }
             Button("Remove account…", role: .destructive) { confirmRemove = true }.foregroundStyle(Theme.warning)
             Spacer(minLength: 0)
         }
@@ -661,17 +693,45 @@ public struct AIAccountSheet: View {
         return i + 1 < moved.count ? moved[i + 1] : nil
     }
 
-    /// The same login lands on this account again (`AIUsageService.add` matches its identity), so
-    /// it keeps its name, place and settings.
+    /// The account keeps its name, place and settings (`AIUsageService.renewSignIn`).
     private func signInAgain(_ account: AIAccount) {
         signingIn = true
-        if account.signIn == .borrowed { flow.borrow(account.provider) } else { flow.start(account.provider) }
+        flow.renew(account)
     }
 
     private func rename(_ account: AIAccount) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != account.label else { name = account.label; return }
         var a = account; a.label = trimmed; ai.update(a)
+    }
+}
+
+/// The moment before a renewal's first step.
+struct AISignInStartingView: View {
+    var account: AIAccount
+    var cancel: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("\(account.provider.name) · sign in again").font(.system(size: 13, weight: .bold))
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Starting the sign-in…").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+            }
+        }
+    }
+}
+
+/// "Sign in again…" as a text action, beside Remove… (the usage cards, the account rows).
+struct AISignInAgainButton: View {
+    var account: AIAccount
+    var action: () -> Void
+    var body: some View {
+        Button("Sign in again…", action: action)
+            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navyText)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("Sign in again to \(account.label)")
     }
 }
 
@@ -759,7 +819,7 @@ struct AIProviderPicker: View {
 public struct AISignInStepView: View {
     var step: AISignInFlow.Step
     var flow: AISignInFlow?
-    /// "Try again" after a failure: the same sign-in from the start.
+    /// "Try again", after a failure or with the browser open: the same sign-in from the start.
     var retry: () -> Void
     var done: () -> Void
     @Environment(AppServices.self) private var services
@@ -785,7 +845,7 @@ public struct AISignInStepView: View {
                     Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                     Spacer()
                     Button("Try again") {
-                        code = ""; flow?.start(p)
+                        code = ""; retry()
                     }
                     Button("Continue") { submit() }.keyboardShortcut(.defaultAction).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -821,6 +881,12 @@ public struct AISignInStepView: View {
             case .done(let label):
                 Text("Added \(label)").font(.system(size: 13, weight: .bold)).padding(.bottom, 8)
                 note("Its limits show after the first reading, in a few seconds.")
+                HStack {
+                    Spacer(); Button("Done", action: done).keyboardShortcut(.defaultAction)
+                }.padding(.top, 14)
+            case .renewed(let label):
+                Text("Signed in again: \(label)").font(.system(size: 13, weight: .bold)).padding(.bottom, 8)
+                note("Its limits update in a few seconds.")
                 HStack {
                     Spacer(); Button("Done", action: done).keyboardShortcut(.defaultAction)
                 }.padding(.top, 14)

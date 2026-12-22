@@ -26,8 +26,12 @@ public struct AIResetPlan: Equatable, Sendable {
         /// While it is out within the span: from now (used up) or from when this pace runs it out,
         /// until it refills.
         public var out: ClosedRange<Date>?
+        /// Share this pace leaves unused when it resets (0...1); nil when the pace uses it (nearly) up.
+        public var unused: Double?
     }
     public var lanes: [Lane]
+    /// The weekly limit's own line.
+    public var weekly: Lane? { lanes.first { $0.key == "weekly" } }
 
     /// One kind of reset ("Weekly reset × 2").
     public struct Kind: Equatable, Sendable {
@@ -54,6 +58,28 @@ public struct AIResetPlan: Equatable, Sendable {
     public var usableNow: Int { kinds.filter { $0.usable != nil }.reduce(0) { $0 + $1.count } }
     /// The reset that runs out first.
     public var firstExpiry: Date? { kinds.compactMap(\.first).min() }
+
+    /// Resets the strip has no place for: they expire after it, or the provider gives no date.
+    public struct Beyond: Equatable, Sendable {
+        public var kind: AIResetKind
+        public var count: Int
+        public var date: Date?
+    }
+    /// Those resets, one entry per kind and date; the strip marks them at its end.
+    public var beyond: [Beyond] {
+        let end = now.addingTimeInterval(Self.span)
+        var result: [Beyond] = []
+        for kind in kinds {
+            for date in kind.expiries where date.map({ $0 > end }) ?? true {
+                if let i = result.firstIndex(where: { $0.kind == kind.kind && $0.date == date }) {
+                    result[i].count += 1
+                } else {
+                    result.append(Beyond(kind: kind.kind, count: 1, date: date))
+                }
+            }
+        }
+        return result
+    }
 
     /// One local day of the strip, for the readout under the pointer: how many days away it is and
     /// what happens on it.
@@ -115,7 +141,8 @@ public struct AIResetPlan: Equatable, Sendable {
         let all = AIResetGrant.list(grants)
         let dated = all.compactMap(\.expiresAt)
         let metrics = account.ordered(reading?.metrics ?? [])
-        let wanted = Set(grants.flatMap(\.refills))
+        // The weekly limit always has its line: when it resets matters next to any free reset.
+        let wanted = Set(grants.flatMap(\.refills)).union(grants.isEmpty ? [] : ["weekly"])
         let lanes = metrics.filter { wanted.contains($0.key) }.compactMap { lane(AILimitLine(account: account, metric: $0), until: end, now: now) }
 
         var kinds: [Kind] = []
@@ -159,7 +186,10 @@ public struct AIResetPlan: Equatable, Sendable {
                 out = now.addingTimeInterval(runway)...back
             }
         }
-        return Lane(key: line.metric.key, title: line.metric.title, left: left, refills: refills, period: period, out: out)
+        let pace = line.pace(now: now)
+        return Lane(
+            key: line.metric.key, title: line.metric.title, left: left, refills: refills, period: period, out: out,
+            unused: pace?.status == .ahead ? pace.map { 1 - $0.projectedFraction } : nil)
     }
 
     // MARK: Advice
@@ -174,19 +204,20 @@ public struct AIResetPlan: Equatable, Sendable {
 
         // Waiting loses a reset.
         if soonCount > 0, plan.kinds.contains(where: { k in k.usable != nil && (k.first.map { $0.timeIntervalSince(now) <= soon } ?? false) }) {
-            let lead = soonCount == 1 ? "A reset runs out" : "\(number(soonCount).capitalized) resets run out"
+            let lead = soonCount == 1 ? "A free reset expires" : "\(number(soonCount).capitalized) free resets expire"
             if !outNow.isEmpty {
                 let them = unique(outNow).count == 1 ? "it" : "them"
                 return Advice(
                     text: "\(lead) within \(days) days, and \(outNames) \(unique(outNow).count == 1 ? "is" : "are") out now. Using one refills \(them) at once.", urgent: true)
             }
+            if let advice = spendFirst(plan, soon: soon) { return advice }
             return Advice(
                 text: "\(lead) within \(days) days. Use \(soonCount == 1 ? "it" : "them") when a limit runs low, or \(soonCount == 1 ? "it is" : "they are") lost.", urgent: true)
         }
         // A limit a usable reset refills is out now.
         if let lane = outNow.first, let kind = usable.first(where: { $0.gains.contains(lane) }) {
             let back = lane.refills.first.flatMap { AIDuration.reset($0, absolute: true, now: now) }
-            return Advice(text: "\(lane.title) is out\(back.map { " until \($0)" } ?? ""). A \(kind.kind.title) refills it now.", urgent: false)
+            return Advice(text: "\(lane.title) is out\(back.map { " until \($0)" } ?? ""). A \(kind.kind.freeName) refills it now.", urgent: false)
         }
         // A limit a usable reset refills runs out at this pace before it refills.
         for kind in usable {
@@ -196,9 +227,18 @@ public struct AIResetPlan: Equatable, Sendable {
                     let at = AIDuration.reset(back, absolute: true, now: now)
                 else { continue }
                 return Advice(
-                    text: "At this pace \(lane.title) runs out in \(runs) and stays out \(wait), until \(at). Use the \(kind.kind.title) then to skip the wait.",
+                    text: "At this pace \(lane.title) runs out in \(runs) and stays out \(wait), until \(at). Use the \(kind.kind.freeName) then to skip the wait.",
                     urgent: false)
             }
+        }
+        // The weekly limit resets with much of it unused.
+        if let lane = plan.weekly, let unused = lane.unused, let back = lane.refills.first, let at = AIDuration.reset(back, absolute: true, now: now) {
+            var text = "At this pace about \(percent(unused)) of \(lane.title) is unused when it resets \(at)."
+            text += " Use it before then: it does not carry over."
+            if let kind = usable.first, let end = kind.usable?.expiresAt, end > back, let expires = AIDuration.reset(end, absolute: true, now: now) {
+                text += " Keep the \(kind.kind.freeName) for after that; it expires \(expires)."
+            }
+            return Advice(text: text, urgent: false)
         }
         // Nothing to refill.
         let gains = unique(plan.kinds.flatMap(\.gains))
@@ -210,11 +250,35 @@ public struct AIResetPlan: Equatable, Sendable {
             let n = lane.refills.filter { $0 < first }.count
             guard n > 0 else { return nil }
             return Advice(
-                text: "\(lane.title) refills itself \(n == 1 ? "once" : "\(number(n)) times") before your first \(kind.kind.title) runs out. Keep it for a week you run dry early.",
+                text:
+                    "\(lane.title) refills itself \(n == 1 ? "once" : "\(number(n)) times") before your first \(kind.kind.freeName) expires. Keep it for a week you run dry early.",
                 urgent: false)
         }
         return nil
     }
+
+    /// A free reset expires soon and the limit it refills still has some left: use that up first, in
+    /// the order the two dates come. The weekly limit counts first, being the one worth most.
+    static func spendFirst(_ plan: AIResetPlan, soon: TimeInterval) -> Advice? {
+        let now = plan.now
+        for kind in plan.kinds {
+            guard let end = kind.usable?.expiresAt, end > now, end.timeIntervalSince(now) <= soon, let expires = AIDuration.reset(end, absolute: true, now: now),
+                let lane = kind.gains.first(where: { $0.key == "weekly" }) ?? kind.gains.first(where: { ($0.period ?? 0) > AIPeriod.day }),
+                lane.left > 0, let back = lane.refills.first, let resets = AIDuration.reset(back, absolute: true, now: now)
+            else { continue }
+            let rest = lane.left >= 0.995 ? "all of \(lane.title)" : "the \(percent(lane.left)) left of \(lane.title)"
+            if back < end {
+                return Advice(
+                    text: "Use \(rest) before it resets \(resets): it does not carry over. Then use the \(kind.kind.freeName) before it expires \(expires).", urgent: true)
+            }
+            return Advice(
+                text: "Use \(rest), then the \(kind.kind.freeName) before it expires \(expires): it fills \(lane.title) back to 100%.", urgent: true)
+        }
+        return nil
+    }
+
+    /// "75%", never 0%.
+    private static func percent(_ share: Double) -> String { "\(max(1, Int((share * 100).rounded())))%" }
 
     private static func unique(_ lanes: [Lane]) -> [Lane] {
         var seen: Set<String> = []

@@ -114,7 +114,8 @@ Claude, ChatGPT (Codex) and OpenCode limits, following [OpenUsage](https://githu
 - **Sign-ins.** Browser sign-in (Claude, ChatGPT) or a device code (OpenCode); tokens live in
   Heron's own Keychain items (`app.heron.ai.accounts`) and renew themselves. "Use Claude Code's
   sign-in" / "Use Codex's sign-in" borrow the login the CLI saved: read each time, never renewed or
-  written back (a renewal would sign the CLI out).
+  written back (a renewal would sign the CLI out). "Sign in again…" (the AI usage page, the panel;
+  only once a sign-in has expired) replaces an account's sign-in and keeps its name, place and settings; another login is refused.
 - **Refresh.** Every 5 minutes, one request per account at a time, with backoff and `Retry-After`.
   Nothing else leaves the Mac; the only AI network calls are the endpoints in `AIProviders.swift`.
 - **The panel.** Every account's limits, money and tokens. The overview card shows the most urgent
@@ -124,11 +125,14 @@ Claude, ChatGPT (Codex) and OpenCode limits, following [OpenUsage](https://githu
   and weekly limits (full). Which rows a reset refills comes from the grant's `clears` (Claude) or
   is both limits (ChatGPT), kept as `AIResetGrant.refills`. The "Limit resets" row opens beside the
   panel like a history (`HistorySource.aiResets`, `AIResetsPage`): a 30-day strip of when each
-  reset runs out and when each limit it refills refills itself or is out (`AIResetPlan`), one
-  sentence on what matters most, each kind with what it would give back now, and "Use…".
+  free reset expires (diamonds) and when each limit it refills resets by itself (dots) or is out
+  (`AIResetPlan`). The weekly limit always has its line. A hollow diamond at the strip's end stands
+  for resets that expire later or have no date (`AIResetPlan.beyond`). The dates are also written
+  under the strip (`AIResetFacts`), then one sentence on what matters most (`AIResetPlan.advice`:
+  use the week up before it resets, and before a free reset expires within 7 days), each kind with what it would give back now, and "Use…".
   Hovering the strip lights the day under the pointer and reads it out (`AIResetPlan.day(at:)`):
-  the date, how many days away, and the resets running out, refills and time out on it. Amber
-  when a reset runs out within 7 days (`Warnings.resetSoon`). Spending one always asks first.
+  the date, how many days away, and the free resets that expire, the limits that reset and the time out on it. Amber
+  when a free reset expires within 7 days (`Warnings.resetSoon`). Spending one always asks first.
 - **Local time.** Every day Heron shows is a local day. ChatGPT's analytics only has whole UTC days
   (`group_by` takes day, week or month; no hours), so Today and Yesterday come from the Codex CLI's
   own logs; checked against ChatGPT's totals on real data.

@@ -62,6 +62,7 @@ import Testing
             [grant("w", .weekly, in: 15, usable: true), grant("f", .fable, in: 104, usable: false, count: 2), grant("n", .full, in: nil, usable: false)])
         #expect(p.expiries == [now.addingTimeInterval(15 * day)])
         #expect(p.later == [now.addingTimeInterval(104 * day), now.addingTimeInterval(104 * day)])
+        #expect(p.beyond == [.init(kind: .fable, count: 2, date: now.addingTimeInterval(104 * day)), .init(kind: .full, count: 1, date: nil)])
         #expect(p.count == 4)  // the undated one still counts
         #expect(p.firstExpiry == now.addingTimeInterval(15 * day))
     }
@@ -149,12 +150,43 @@ import Testing
         let p = plan(
             [limit("session", "5 hours", used: 100, resetsIn: 5 * 3600, period: AIPeriod.session), limit("weekly", "Weekly", used: 100, resetsIn: week, period: week)],
             [grant("a", .full, in: 5.33, usable: true), grant("b", .full, in: 6.43, usable: true), grant("c", .full, in: 17.43, usable: true)])
-        #expect(p.advice == .init(text: "Two resets run out within 7 days, and 5 hours and Weekly are out now. Using one refills them at once.", urgent: true))
+        #expect(p.advice == .init(text: "Two free resets expire within 7 days, and 5 hours and Weekly are out now. Using one refills them at once.", urgent: true))
     }
 
-    @Test func aResetAboutToBeLostWithNothingOutSaysUseItWhenLow() {
-        let p = plan([limit("weekly", "Weekly", used: 40, resetsIn: 3 * day, period: week)], [grant("a", .weekly, in: 3, usable: true)])
-        #expect(p.advice == .init(text: "A reset runs out within 7 days. Use it when a limit runs low, or it is lost.", urgent: true))
+    /// A free reset expires soon and the week has some left: use the week up first, in the order the
+    /// two dates come.
+    @Test func aResetAboutToBeLostSaysUseTheWeekUpFirst() {
+        func at(_ days: Double) -> String { AIDuration.reset(now.addingTimeInterval(days * day), absolute: true, now: now)! }
+        let resetsFirst = plan([limit("weekly", "Weekly", used: 25, resetsIn: 2 * day, period: week)], [grant("a", .weekly, in: 3, usable: true)])
+        #expect(
+            resetsFirst.advice
+                == .init(
+                    text: "Use the 75% left of Weekly before it resets \(at(2)): it does not carry over. Then use the free weekly reset before it expires \(at(3)).", urgent: true))
+        let expiresFirst = plan(
+            [limit("session", "5 hours", used: 0, resetsIn: 3600, period: AIPeriod.session), limit("weekly", "Weekly", used: 0, resetsIn: 5 * day, period: week)],
+            [grant("a", .full, in: 3, usable: true)])
+        #expect(expiresFirst.advice == .init(text: "Use all of Weekly, then the free full reset before it expires \(at(3)): it fills Weekly back to 100%.", urgent: true))
+    }
+
+    /// Much of the week will be left when it resets: say so, and keep a free reset that lasts longer.
+    @Test func aWeekThisPaceLeavesUnusedSaysUseItBeforeItResets() {
+        func at(_ days: Double) -> String { AIDuration.reset(now.addingTimeInterval(days * day), absolute: true, now: now)! }
+        // Half the week gone, 25% used: half of it is left at the reset.
+        let weekly = limit("weekly", "Weekly", used: 25, resetsIn: 3.5 * day, period: week)
+        let text = "At this pace about 50% of Weekly is unused when it resets \(at(3.5)). Use it before then: it does not carry over."
+        #expect(plan([weekly], [grant("a", .weekly, in: 15, usable: false)]).advice == .init(text: text, urgent: false))
+        #expect(
+            plan([weekly], [grant("a", .weekly, in: 15, usable: true)]).advice
+                == .init(text: text + " Keep the free weekly reset for after that; it expires \(at(15)).", urgent: false))
+        // Only a Fable reset on hand: the weekly limit still has its line and its advice.
+        let fable = plan([weekly], [grant("f", .fable, in: 104, usable: false)])
+        #expect(fable.weekly?.refills.first == now.addingTimeInterval(3.5 * day) && fable.advice?.text == text)
+        #expect(plan([weekly], []).lanes.isEmpty)
+    }
+
+    @Test func aResetAboutToBeLostWithNoLongLimitSaysUseItWhenLow() {
+        let p = plan([limit("session", "5 hours", used: 40, resetsIn: 3600, period: AIPeriod.session)], [grant("a", .fiveHour, in: 3, usable: true)])
+        #expect(p.advice == .init(text: "A free reset expires within 7 days. Use it when a limit runs low, or it is lost.", urgent: true))
         // Not usable now: nothing to act on, so nothing urgent.
         let q = plan([limit("weekly", "Weekly", used: 40, resetsIn: 3 * day, period: week)], [grant("a", .weekly, in: 3, usable: false)])
         #expect(q.advice?.urgent != true)
@@ -163,7 +195,7 @@ import Testing
     @Test func aLimitOutNowNamesTheResetThatRefillsIt() {
         let p = plan([limit("weekly", "Weekly", used: 100, resetsIn: 3 * day, period: week)], [grant("a", .weekly, in: 15, usable: true)])
         let at = AIDuration.reset(now.addingTimeInterval(3 * day), absolute: true, now: now)!
-        #expect(p.advice == .init(text: "Weekly is out until \(at). A Weekly reset refills it now.", urgent: false))
+        #expect(p.advice == .init(text: "Weekly is out until \(at). A free weekly reset refills it now.", urgent: false))
     }
 
     @Test func aLimitThisPaceRunsOutSaysHowLongTheWaitIs() throws {
@@ -171,7 +203,8 @@ import Testing
         let out = try #require(p.lanes[0].out)
         let runs = AIDuration.text(from: now, to: out.lowerBound)!, wait = AIDuration.text(from: out.lowerBound, to: out.upperBound)!
         let at = AIDuration.reset(out.upperBound, absolute: true, now: now)!
-        #expect(p.advice == .init(text: "At this pace Weekly runs out in \(runs) and stays out \(wait), until \(at). Use the Weekly reset then to skip the wait.", urgent: false))
+        let text = "At this pace Weekly runs out in \(runs) and stays out \(wait), until \(at). Use the free weekly reset then to skip the wait."
+        #expect(p.advice == .init(text: text, urgent: false))
     }
 
     @Test func fullLimitsSayThereIsNothingToRefill() {
@@ -180,8 +213,8 @@ import Testing
     }
 
     @Test func otherwiseItCountsTheRefillsBeforeTheFirstResetRunsOut() {
-        let p = plan([limit("weekly", "Weekly", used: 30, resetsIn: 2.25 * day, period: week)], [grant("w", .weekly, in: 15, usable: false)])
-        #expect(p.advice == .init(text: "Weekly refills itself two times before your first Weekly reset runs out. Keep it for a week you run dry early.", urgent: false))
+        let p = plan([limit("weekly", "Weekly", used: 64, resetsIn: 2.25 * day, period: week)], [grant("w", .weekly, in: 15, usable: false)])
+        #expect(p.advice == .init(text: "Weekly refills itself two times before your first free weekly reset expires. Keep it for a week you run dry early.", urgent: false))
         // A reset whose limit this account does not show: no lane, no sentence.
         let q = plan([], [grant("w", .weekly, in: 15, usable: true)])
         #expect(q.advice == nil && q.lanes.isEmpty)

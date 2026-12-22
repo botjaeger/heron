@@ -6,28 +6,45 @@ import SwiftUI
 /// it; the account's other readings along the foot; then the limit resets of the next 30 days for
 /// every account that has some. The rows are the panel's (`AIGroupCard.rows`), so a limit reads
 /// the same here, in the panel, on the card and in the menu bar.
-struct AIUsageCards: View {
+public struct AIUsageCards: View {
     /// Remove… on a card: the page asks first.
     var remove: (String) -> Void
+    /// Sign in again… on a card whose sign-in expired.
+    var signIn: (String) -> Void
+    /// heron-snap's way to draw every strip's readout for a moment.
+    var hover: Date?
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(AppSettings.self) private var settings
 
-    var body: some View {
+    /// Room under the last sheet for its strip's readout, which hangs past the sheet: without it
+    /// the end of the page cuts it.
+    static let readoutRoom: CGFloat = 90
+
+    public init(remove: @escaping (String) -> Void, signIn: @escaping (String) -> Void, hover: Date? = nil) {
+        self.remove = remove; self.signIn = signIn; self.hover = hover
+    }
+
+    /// A strip's readout hangs over the sheet below it, so each sheet is drawn above the next.
+    static func layer(_ index: Int, of count: Int) -> Double { Double(count - index) }
+
+    public var body: some View {
         if let ai, !ai.accounts.isEmpty {
             VStack(alignment: .leading, spacing: 18) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 18, alignment: .top), GridItem(.flexible(), spacing: 18, alignment: .top)], spacing: 18) {
                     ForEach(AIAccountGroup.groups(accounts: ai.accounts, readings: ai.readings)) { group in
-                        AIUsageAccountCard(group: group) { remove(group.accounts[0].id) }
+                        AIUsageAccountCard(group: group, remove: { remove(group.accounts[0].id) }, signIn: { signIn(group.accounts[0].id) })
                     }
                 }
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     let plans = ai.accounts.map { AIResetPlan.make(account: $0, reading: ai.readings[$0.id], soon: Warnings.resetSoon, now: context.date) }
+                    // swiftlint:disable:next empty_count - `count` is the reset count, an Int
+                    let shown = Array(zip(ai.accounts, plans)).filter { $0.1.count > 0 }
                     VStack(alignment: .leading, spacing: 18) {
-                        // swiftlint:disable:next empty_count - `count` is the reset count, an Int
-                        ForEach(Array(zip(ai.accounts, plans)).filter { $0.1.count > 0 }, id: \.0.id) { account, plan in
-                            resets(account, plan)
+                        ForEach(Array(shown.enumerated()), id: \.element.0.id) { index, sheet in
+                            resets(sheet.0, sheet.1).zIndex(Self.layer(index, of: shown.count))
                         }
                     }
+                    .padding(.bottom, shown.isEmpty ? 0 : Self.readoutRoom)
                 }
             }
         } else {
@@ -47,7 +64,9 @@ struct AIUsageCards: View {
                 Spacer(minLength: 8)
                 Text("\(account.provider.name) · \(plan.count) available").font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
             }
-            AIResetStrip(plan: plan).zIndex(1)
+            // Always under the lines: above them it covers this sheet's title.
+            AIResetStrip(plan: plan, hover: hover, room: 0).zIndex(1)
+            AIResetFacts(plan: plan, size: 13)
             if let advice = plan.advice {
                 Text(advice.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(advice.urgent ? Theme.caution : Color.primary)
@@ -58,10 +77,12 @@ struct AIUsageCards: View {
     }
 }
 
-/// One account on the Usage side: its mark and name, the plan and Remove…, then each limit.
+/// One account on the Usage side: its mark and name, the plan, Sign in again… (once its sign-in
+/// expired) and Remove…, then each limit.
 struct AIUsageAccountCard: View {
     var group: AIAccountGroup
     var remove: () -> Void
+    var signIn: () -> Void
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(AppSettings.self) private var settings
 
@@ -86,11 +107,16 @@ struct AIUsageAccountCard: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                Button(action: remove) {
-                    Text("Remove…").font(.system(size: 12)).foregroundStyle(Theme.warning)
+                // One over the other, as on the account rows: side by side they left the name no room.
+                VStack(alignment: .trailing, spacing: 4) {
+                    if ai?.signInExpired(account.id) == true { AISignInAgainButton(account: account, action: signIn) }
+                    Button(action: remove) {
+                        Text("Remove…").font(.system(size: 12)).foregroundStyle(Theme.warning)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(account.label)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(account.label)")
+                .fixedSize()
             }
             if let problem = reading?.problem {
                 Text(problem.message).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)

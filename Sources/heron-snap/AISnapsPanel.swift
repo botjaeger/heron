@@ -11,7 +11,7 @@ import SwiftUI
 /// usable, two Fable resets for later) and ChatGPT (both limits out; three credits, two running out
 /// this week). `spent`: the Weekly reset used (its limit full) and an account with none left.
 @MainActor
-private func aiResetsService(_ defaults: UserDefaults, spent: Bool = false) -> AIUsageService {
+private func aiResetsService(_ defaults: UserDefaults, spent: Bool = false, weeklyUsed: Double = 86, weeklyIn: Double = 15.43) -> AIUsageService {
     let now = Date(), day = 86400.0, week = AIPeriod.week
     func limit(_ key: String, _ title: String, used: Double, period: Double, resetsIn: Double) -> AIMetric {
         AIMetric(key: key, title: title, value: .limit(used: used, limit: 100, unit: .percent, resetsAt: now.addingTimeInterval(resetsIn), period: period))
@@ -24,13 +24,13 @@ private func aiResetsService(_ defaults: UserDefaults, spent: Bool = false) -> A
     let none = AIAccount(id: "none-r", provider: .claude, label: "Team", signIn: .oauth)
     let fable = grant("f", .fable, in: 104, usable: false, count: 2, detail: "Refills your Fable limit now. This can't be undone.")
     var claudeGrants = [fable]
-    if !spent { claudeGrants.append(grant("w", .weekly, in: 15.43, usable: true, detail: "Refills your weekly limit now. This can't be undone.")) }
+    if !spent { claudeGrants.append(grant("w", .weekly, in: weeklyIn, usable: true, detail: "Refills your weekly limit now. This can't be undone.")) }
     let full = "Refills your 5-hour and weekly limits now. This can't be undone."
     let readings: [String: AIReading] = [
         claude.id: AIReading(
             plan: "Ultra",
             metrics: [
-                limit("weekly", "Weekly", used: spent ? 0 : 86, period: week, resetsIn: 2.25 * day),
+                limit("weekly", "Weekly", used: spent ? 0 : weeklyUsed, period: week, resetsIn: 2.25 * day),
                 limit("fable", "Fable", used: 0, period: week, resetsIn: 2.25 * day),
             ], grants: claudeGrants, fetchedAt: now),
         codex.id: AIReading(
@@ -175,11 +175,29 @@ func renderAIPanel() {
             "ai-resets-\(name)")
     }
     page("claude", "claude-r")
+    // The AI usage page's strips, both hovered: each readout whole, over the sheet below and at the page's end.
+    func usagePage(_ name: String, _ ai: AIUsageService) {
+        render(
+            ScrollView {
+                AIUsageCards(remove: { _ in }, signIn: { _ in }, hover: Date().addingTimeInterval(5.4 * 86400)).padding(.horizontal, 24).padding(.vertical, 20)
+            }
+            .defaultScrollAnchor(.bottom)
+            .environment(settings()).environment(ai), "ai-resets-usage-page-\(name)", width: 900, height: 560)
+    }
+    usagePage("hover", resets)
+    let swapped = aiResetsService(scratch("swapped"))
+    swapped.move(from: [1], to: 0)
+    usagePage("hover-first", swapped)
     // Hovering the strip (the "hover a day" board): a day Weekly is out, the day it refills, the
     // day the Weekly reset runs out (the pointer a little off the diamond snaps to it).
     page("claude-hover-out", "claude-r", hover: 1.5)
     page("claude-hover-refill", "claude-r", hover: 2.25)
     page("claude-hover-expiry", "claude-r", hover: 15.5)
+    // The hollow diamond at the end: two resets expire after the strip.
+    page("claude-hover-end", "claude-r", hover: 29.4)
+    // The advice to use the week up: before it resets, and before a free reset expires.
+    page("claude-weekly-unused", "claude-r", ai: aiResetsService(scratch("unused"), weeklyUsed: 25))
+    page("claude-expires-soon", "claude-r", ai: aiResetsService(scratch("soon"), weeklyUsed: 25, weeklyIn: 3))
     page("claude-confirm", "claude-r", confirming: .weekly)
     page("chatgpt-soon", "codex-r")
     let spent = aiResetsService(scratch("spent"), spent: true)

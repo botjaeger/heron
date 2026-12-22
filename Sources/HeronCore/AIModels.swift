@@ -148,6 +148,10 @@ public enum AIResetKind: String, Codable, CaseIterable, Sendable {
         case .full: return "Full reset"
         }
     }
+    /// "Free weekly reset": the reset on hand, never mistaken for the limit's own weekly reset.
+    public var freeTitle: String { freeName.prefix(1).uppercased() + freeName.dropFirst() }
+    /// "free weekly reset" inside a sentence.
+    public var freeName: String { "free " + (self == .fable ? title : title.prefix(1).lowercased() + title.dropFirst()) }
     /// One line under the title in the resets list.
     public var summary: String {
         switch self {

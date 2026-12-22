@@ -84,8 +84,10 @@ public struct SettingsRoute: Hashable, Sendable {
     public var target: HeronPage?
     /// The page the window shows.
     public var page: HeronPage { target ?? .pane(pane) }
-    /// Settings › AI Usage: with an account id, that account's sheet opens over the pane (a panel's "Fix").
+    /// Settings › AI Usage: with an account id, that account's sheet opens over the pane.
     public var account: String?
+    /// With `account`: its "Sign in again…" starts at once, in place of its sheet.
+    public var signIn = false
     /// About, shown in the pane's place (the sidebar's About link, the menu's About Heron).
     public var about = false
     /// Settings › Updates scrolled to What's New (the menu's What's New, the first launch after an update).
@@ -101,6 +103,8 @@ public struct SettingsRoute: Hashable, Sendable {
     static let whatsNewID = "whatsNew"
     public static func overview(_ part: OverviewPart) -> SettingsRoute { SettingsRoute(.overview, section: part) }
     public static func aiUsage(account: String? = nil) -> SettingsRoute { var r = SettingsRoute(.aiUsage); r.account = account; return r }
+    /// The AI usage page with that account's "Sign in again…" started (the panel's).
+    public static func aiSignIn(account: String) -> SettingsRoute { var r = aiUsage(account: account); r.signIn = true; return r }
     /// Settings › AI Usage with the "Add account" sheet open (the panel's "Add account…", the smoke run).
     public static let aiUsageAdd = aiUsage(account: SettingsRoute.addAccount)
     /// The AI usage page on its Settings side, no sheet open (an account id that matches none).
@@ -138,14 +142,17 @@ public struct SettingsView: View {
     private let section: OverviewPart
     /// The AI account whose sheet Settings › AI Usage opens with.
     private let aiAccount: String?
+    /// Its "Sign in again…" starts at once.
+    private let aiSignIn: Bool
     /// Settings › Updates opens scrolled to What's New.
     private let whatsNew: Bool
     public init(
         pane: SettingsPane = .general, query: String = "", menuBarItem: MenuItemKind = .cpu,
-        section: OverviewPart = .cpu, aiAccount: String? = nil,
+        section: OverviewPart = .cpu, aiAccount: String? = nil, aiSignIn: Bool = false,
         about: Bool = false, whatsNew: Bool = false, page: HeronPage? = nil
     ) {
         self.aiAccount = aiAccount
+        self.aiSignIn = aiSignIn
         _page = State(initialValue: page ?? .pane(pane))
         _query = State(initialValue: query)
         _about = State(initialValue: about)
@@ -155,7 +162,7 @@ public struct SettingsView: View {
     }
     public init(route: SettingsRoute) {
         self.init(
-            pane: route.pane, section: route.section, aiAccount: route.account, about: route.about, whatsNew: route.whatsNew, page: route.target)
+            pane: route.pane, section: route.section, aiAccount: route.account, aiSignIn: route.signIn, about: route.about, whatsNew: route.whatsNew, page: route.target)
     }
 
     /// The window's smallest size: the Settings panes are laid out in columns for this width.
@@ -209,6 +216,7 @@ public struct SettingsView: View {
         }
         .environment(\.settingsShowAbout) { about = true }
         .environment(\.settingsAIAccount, aiAccount)
+        .environment(\.settingsAISignIn, aiSignIn)
         .onChange(of: activeState, initial: true) { _, state in
             still = Self.pauses(state) ? (still ?? monitor.frozenCopy()) : nil
         }

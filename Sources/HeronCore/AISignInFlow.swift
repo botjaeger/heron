@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Signs a new AI account in. Claude and ChatGPT: browser OAuth with PKCE, the redirect caught on
+/// Signs a new AI account in, or an account Heron has in again. Claude and ChatGPT: browser OAuth with PKCE, the redirect caught on
 /// localhost or a pasted code. OpenCode: a device code shown in Heron, approved in the browser.
 @MainActor @Observable
 public final class AISignInFlow {
@@ -12,6 +12,8 @@ public final class AISignInFlow {
         case device(AIDeviceCode)
         case failed(String)
         case done(String)
+        /// An account Heron already had is signed in again.
+        case renewed(String)
     }
     public private(set) var step: Step = .idle
 
@@ -26,7 +28,37 @@ public final class AISignInFlow {
         self.service = service; self.openURL = openURL; self.session = session
     }
 
-    public func start(_ provider: AIProvider) {
+    /// "Sign in again…": the account's own kind of sign-in from the start.
+    public func renew(_ account: AIAccount) {
+        if account.signIn == .borrowed { renewBorrowed(account) } else { start(account.provider, renewing: account) }
+    }
+
+    /// Heron never renews a borrowed sign-in: it reads the CLI's again, and says so when that one
+    /// is gone or has run out.
+    private func renewBorrowed(_ account: AIAccount) {
+        cancel()
+        let cli = account.provider == .claude ? "Claude Code" : "Codex"
+        guard let t = service.borrowedTokens(account.provider) else { step = .failed("\(cli) is not signed in on this Mac."); return }
+        if let end = t.expiresAt, end <= Date() {
+            step = .failed("\(cli)’s own sign-in has expired. Open \(cli) to renew it, then try again.")
+            return
+        }
+        service.renewSignIn(account.id, as: account, tokens: nil)
+        step = .renewed(account.label)
+    }
+
+    /// Whether a login that just signed in is the one `account` stands for: nil when it is, else
+    /// what to tell the person. Another login never takes the account's place.
+    static func mismatch(_ account: AIAccount, signedIn: AIAccount) -> String? {
+        // The name an identity gets when the provider's profile could not be read.
+        let unnamed = "\(account.provider.name) Account"
+        guard let was = account.extras["identity"], !was.contains(unnamed) else { return nil }
+        guard let now = signedIn.extras["identity"], now != was else { return nil }
+        if now.contains(unnamed) { return "\(account.provider.name) did not say which account signed in. Try again." }
+        return "You signed in as \(signedIn.label), not the account \(account.label). Switch accounts in your browser, then try again."
+    }
+
+    public func start(_ provider: AIProvider, renewing: AIAccount? = nil) {
         cancel()
         task = Task { [weak self] in
             guard let self else { return }
@@ -34,6 +66,12 @@ public final class AISignInFlow {
                 let (account, tokens) = try await self.signIn(provider)
                 // Cancelled (or restarted) while the last reply was on its way: add nothing.
                 try Task.checkCancellation()
+                if let renewing, self.service.accounts.contains(where: { $0.id == renewing.id }) {
+                    if let problem = Self.mismatch(renewing, signedIn: account) { self.step = .failed(problem); return }
+                    self.service.renewSignIn(renewing.id, as: account, tokens: tokens)
+                    self.step = .renewed(renewing.label)
+                    return
+                }
                 self.service.add(account, tokens: tokens)
                 self.step = .done(account.label)
             } catch {

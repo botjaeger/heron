@@ -731,6 +731,32 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.5.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "Weekly resets and free resets", "Limit resets shows when your week resets and when each free reset expires, also after 30 days.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Use it before it is gone", "Heron says how much of your week to use before it resets, and before a free reset expires.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Sign in again", "An AI account whose sign-in has expired can be renewed; it keeps its name, place and settings.",
+                            icon: .ai, color: Theme.ai),
+                    ]
+                ),
+                (
+                    "FIXED",
+                    [
+                        ChangelogItem(
+                            "Limit resets readout", "The day under the pointer is no longer covered by the next account on the AI usage page.",
+                            icon: .ai, color: Theme.ai)
+                    ]
+                ),
+            ]),
+        ChangelogEntry(
             version: "1.4.0", date: "December 2026",
             groups: [
                 (

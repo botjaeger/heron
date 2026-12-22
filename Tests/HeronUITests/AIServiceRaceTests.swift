@@ -306,6 +306,97 @@ extension AIServiceRaceTests {
     }
 }
 
+/// "Sign in again…": the account's sign-in is replaced, by its own login only.
+@MainActor
+extension AIServiceRaceTests {
+    /// OpenCode signs in without a browser redirect, so the whole flow runs against the stub.
+    func openCodeSignsIn(user: String) {
+        StubProtocol.handler = { r, _ in
+            switch r.url?.absoluteString {
+            case OpenCodeAPI.deviceCodeURL?: return self.deviceCode(interval: 1)
+            case OpenCodeAPI.tokenURL?: return .init(status: 200, body: ["access_token": "new", "refresh_token": "new-r", "org_id": "o"])
+            default: return .init(status: 200, body: ["id": user, "email": "\(user)@example.com"])
+            }
+        }
+    }
+
+    func renewing(_ tag: String) -> (AISignInFlow, AIUsageService, MemoryTokenStore, AIAccount) {
+        let session = StubProtocol.session(), store = MemoryTokenStore()
+        let service = AIUsageService(defaults: scratchDefaults(tag), tokens: store, session: session)
+        let a = AIAccount(id: "acct-\(tag)", provider: .opencode, label: "Work", signIn: .oauth, extras: ["identity": "opencode:me:o", "org_id": "o"], pinned: ["weekly"])
+        service.setPreview(accounts: [a], readings: [a.id: AIReading(problem: .signInExpired)])
+        return (AISignInFlow(service: service, openURL: { _ in }, session: session), service, store, a)
+    }
+
+    @Test func signingInAgainRenewsTheSameAccount() async {
+        openCodeSignsIn(user: "me")
+        let (f, service, store, a) = renewing("renew-same")
+        #expect(service.signInExpired(a.id))
+        f.renew(a)
+        await waitFor(5) { f.step == .renewed("Work") }
+        #expect(f.step == .renewed("Work"))
+        #expect(service.accounts == [a])  // its name, pins and place stay
+        #expect(store.tokens[a.id]?.access == "new")
+        await waitFor { service.readings[a.id]?.problem != .signInExpired }
+        #expect(!service.signInExpired(a.id))  // "Sign in again…" goes away
+    }
+
+    @Test func signingInAgainAsSomeoneElseChangesNothing() async {
+        openCodeSignsIn(user: "other")
+        let (f, service, store, a) = renewing("renew-other")
+        f.renew(a)
+        await waitFor(5) {
+            if case .failed = f.step { return true }; return false
+        }
+        guard case .failed(let message) = f.step else { Issue.record("still \(f.step)"); return }
+        #expect(message.contains("other@example.com") && message.contains("Work"))
+        #expect(service.accounts == [a] && store.tokens[a.id] == nil)
+    }
+
+    /// An account added while the provider's profile was out has no real identity: any login may
+    /// renew it. A login the provider does not name renews no known account.
+    @Test func aLoginTheProviderDidNotNameIsNotAnotherAccount() {
+        func claude(_ identity: String?) -> AIAccount {
+            AIAccount(provider: .claude, label: "L", signIn: .oauth, extras: identity.map { ["identity": $0] } ?? [:])
+        }
+        #expect(AISignInFlow.mismatch(claude("Claude Account/"), signedIn: claude("u/o")) == nil)
+        #expect(AISignInFlow.mismatch(claude(nil), signedIn: claude("u/o")) == nil)
+        #expect(AISignInFlow.mismatch(claude("u/o"), signedIn: claude("u/o")) == nil)
+        #expect(AISignInFlow.mismatch(claude("u/o"), signedIn: claude("Claude Account/"))?.contains("did not say") == true)
+    }
+
+    @Test func aReadUnderWayWithTheOldSignInDoesNotKeepItExpired() async {
+        StubProtocol.handler = { r, _ in
+            guard self.isUsage(r) else { return .init(status: 200) }
+            let old = r.value(forHTTPHeaderField: "Authorization")?.contains("a1") == true
+            return .init(status: old ? 401 : 200, delay: old ? 0.3 : 0)
+        }
+        let store = MemoryTokenStore()
+        let (s, a) = make("renew-in-flight", store: store)
+        store.tokens[a.id] = AITokens(access: "a1", refresh: nil, expiresAt: nil)
+        let t = Task { await s.refresh(a, force: true) }
+        await waitFor { StubProtocol.count(ClaudeAPI.usageURL) == 1 }
+        s.renewSignIn(a.id, as: a, tokens: AITokens(access: "b2", refresh: nil, expiresAt: nil))
+        await t.value
+        await waitFor { s.readings[a.id].map { $0.problem == nil } ?? false }
+        #expect(s.readings[a.id]?.problem == nil && s.readings[a.id] != nil)
+        #expect(s.waitUntil[a.id] == nil)
+    }
+
+    @Test func aBorrowedSignInThatRanOutPointsAtItsCLI() {
+        let (s, a) = make("renew-borrowed", signIn: .borrowed)
+        let f = AISignInFlow(service: s, openURL: { _ in }, session: StubProtocol.session())
+        s.borrowedTokens = { _ in AITokens(access: "cli", refresh: nil, expiresAt: Date().addingTimeInterval(-60)) }
+        f.renew(a)
+        guard case .failed(let message) = f.step else { Issue.record("was \(f.step)"); return }
+        #expect(message.contains("Open Claude Code"))
+        StubProtocol.handler = { _, _ in .init(status: 200) }
+        s.borrowedTokens = { _ in AITokens(access: "cli", refresh: nil, expiresAt: Date().addingTimeInterval(3600)) }
+        f.renew(a)
+        #expect(f.step == .renewed("Old"))
+    }
+}
+
 /// Classes: data lifecycle on removal (claim ids, the hourly mark); a reading kept vs replaced when
 /// a secondary read fails; a server string in a URL path; readings saved by every refresh.
 @MainActor

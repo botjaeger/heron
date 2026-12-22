@@ -198,8 +198,8 @@ enum AIPanelActions {
     static var accountsRoute: SettingsRoute { .aiUsage() }
     /// "Add account…": the pane with its add sheet open.
     static var addRoute: SettingsRoute { .aiUsageAdd }
-    /// A problem's Fix: Settings › AI Usage with that account selected.
-    static func fixRoute(_ account: AIAccount) -> SettingsRoute { .aiUsage(account: account.id) }
+    /// "Sign in again…": the AI usage page with that account's sign-in started.
+    static func signInRoute(_ account: AIAccount) -> SettingsRoute { .aiSignIn(account: account.id) }
 }
 
 /// A thin bar of the share used, in the AI colour (or the warning colour), with the pace mark.
@@ -511,7 +511,14 @@ struct AIGroupCard: View {
                     .contextMenu { accountMenu(first) }
             }
             Spacer(minLength: 4)
-            if let status = Self.status(group.accounts.map { ai?.readings[$0.id] }, refreshing: group.accounts.contains { ai?.refreshing.contains($0.id) ?? false }) {
+            if ai?.signInExpired(first.id) == true, ai?.refreshing.contains(first.id) != true {
+                // The one failure the person can end: its action takes the place of "failed".
+                Button("Sign in again…") { services.openSettings(AIPanelActions.signInRoute(first)) }
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.warning)
+                    .lineLimit(1).fixedSize()
+                    .help("Sign-in expired")
+                    .accessibilityLabel("Sign-in expired. Sign in again to \(first.label)")
+            } else if let status = Self.status(group.accounts.map { ai?.readings[$0.id] }, refreshing: group.accounts.contains { ai?.refreshing.contains($0.id) ?? false }) {
                 Text(status.text).font(.system(size: 11)).foregroundStyle(status.problem ? Theme.caution : Theme.muted).lineLimit(1).fixedSize()
                     .help(readings.compactMap { $0.problem?.message }.joined(separator: "\n"))
             }
@@ -550,6 +557,9 @@ struct AIGroupCard: View {
             Divider()
         }
         Button("Refresh") { Task { await ai?.refresh(account, force: true) } }
+        if ai?.signInExpired(account.id) == true {
+            Button("Sign in again…") { services.openSettings(AIPanelActions.signInRoute(account)) }
+        }
         Button("Rename") { renaming = account.id }
     }
 

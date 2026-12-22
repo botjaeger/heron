@@ -119,6 +119,7 @@ func renderAISettings() {
     step(.failed("Port 1455 is busy (Codex may be signing in). Close it and try again."), "failed")
     step(.failed("Codex is not signed in on this Mac."), "borrow-failed")
     step(.done("you@example.com"), "done")
+    step(.renewed("you@example.com"), "renewed")
 
     for suite in suites { UserDefaults.standard.removePersistentDomain(forName: suite) }
 }

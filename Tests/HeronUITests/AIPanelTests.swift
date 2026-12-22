@@ -179,11 +179,11 @@ import Testing
         let backDay = AIResetDayReadout.lines(
             day(1, [.out("Weekly", from: nil, until: back, back: back), .refills("Weekly", back), .refills("Fable", back), .refillsEvery("5 hours", AIPeriod.session)]),
             now: now, calendar: utc)
-        #expect(backDay.map(\.text) == ["out until \(clock)", "refills \(clock)", "refills every 5h"])
+        #expect(backDay.map(\.text) == ["out until \(clock)", "resets \(clock)", "resets every 5h"])
         #expect(backDay.map(\.mark) == [.text("Weekly"), .text("Fable"), .text("5 hours")])
 
         let lost = AIResetDayReadout.lines(day(16, [.expires(.weekly, back)]), now: now, calendar: utc)
-        #expect(lost == [.init(mark: .diamond, text: "Weekly reset runs out \(clock)")])
+        #expect(lost == [.init(mark: .diamond, text: "Free weekly reset expires \(clock)")])
     }
 
     /// The pointer within `snap` points of a diamond takes that reset's own moment; further off, the
@@ -202,6 +202,48 @@ import Testing
         #expect(AIResetStrip.moment(plan, pointer: 2, width: width).date == now.addingTimeInterval(AIResetPlan.span))  // clamped
     }
 
+    /// A reset that expires after the strip (or has no date) has a hollow diamond at its end: the
+    /// pointer there reads those out, and a reset drawn at the end itself still goes first.
+    @Test func theStripsEndNamesTheResetsAfterIt() {
+        let a = AIAccount(id: "a", provider: .claude, label: "P", signIn: .oauth)
+        func plan(_ grants: [(String, AIResetKind, Double?, Int)]) -> AIResetPlan {
+            let list = grants.map { AIResetGrant(id: $0.0, expiresAt: $0.2.map { now.addingTimeInterval($0 * 86400) }, usableNow: true, detail: "", kind: $0.1, count: $0.3) }
+            return AIResetPlan.make(account: a, reading: AIReading(grants: list), soon: Warnings.resetSoon, now: now)
+        }
+        let p = plan([("w", .weekly, 15, 1), ("f", .fable, 104, 2), ("n", .full, nil, 1)])
+        let at = AIDuration.reset(now.addingTimeInterval(104 * 86400), absolute: true, now: now)!
+        #expect(Set(AIResetDayReadout.lines(beyond: p).map(\.text)) == ["2 free Fable resets expire \(at)", "Free full reset, no end date"])
+        #expect(AIResetStrip.onEnd(p, pointer: 0.99, width: 300) && !AIResetStrip.onEnd(p, pointer: 0.9, width: 300))
+        #expect(!AIResetStrip.onEnd(plan([("w", .weekly, 15, 1)]), pointer: 0.99, width: 300))  // nothing after it: no mark
+        #expect(!AIResetStrip.onEnd(plan([("w", .weekly, 29.7, 1), ("f", .fable, 104, 1)]), pointer: 0.99, width: 300))
+        #expect(AIResetStrip.summary(p).contains("Free full reset, no end date"))
+    }
+
+    /// The dates under the strip: the weekly limit's own reset first, then every kind of free reset
+    /// with its first expiry, wherever that falls.
+    @Test func theFactsSayWhenTheWeekResetsAndWhenEachFreeResetExpires() {
+        let a = AIAccount(id: "a", provider: .claude, label: "P", signIn: .oauth)
+        func grant(_ id: String, _ kind: AIResetKind, _ days: Double?, _ count: Int = 1) -> AIResetGrant {
+            AIResetGrant(id: id, expiresAt: days.map { now.addingTimeInterval($0 * 86400) }, usableNow: true, detail: "", kind: kind, count: count)
+        }
+        func when(_ days: Double) -> String {
+            let date = now.addingTimeInterval(days * 86400)
+            return "\(AIDuration.reset(date, absolute: true, now: now)!) · \(AIDuration.text(from: now, to: date)!)"
+        }
+        let plan = AIResetPlan.make(
+            account: a,
+            reading: AIReading(
+                metrics: [limit("weekly", used: 50, resetsIn: 2.25 * 86400)],
+                grants: [grant("w1", .weekly, 3), grant("w2", .weekly, 20), grant("f", .fable, 104, 2), grant("n", .fiveHour, nil)]),
+            soon: Warnings.resetSoon, now: now)
+        let facts = AIResetFacts.facts(plan)
+        #expect(facts.first == .init(mark: .dot, title: "Weekly resets", when: when(2.25)))
+        #expect(facts.contains(.init(mark: .diamond, title: "2 free weekly resets · first expires", when: when(3), soon: true)))
+        #expect(facts.contains(.init(mark: .later, title: "2 free Fable resets expire", when: when(104))))
+        #expect(facts.contains(.init(mark: .later, title: "Free 5-hour reset", when: "no end date")))
+        #expect(facts.count == 4)
+    }
+
     /// A reset's run-out line: local day, date and time, then the countdown.
     @Test func aResetSaysWhenItRunsOutInLocalTime() {
         var calendar = Calendar(identifier: .gregorian)
@@ -213,7 +255,7 @@ import Testing
         #expect(text.contains(String(format: "%02d:%02d", hour, minute)) || text.contains("\(twelve):\(String(format: "%02d", minute))"))
         #expect(!text.contains("UTC") && !text.contains("GMT"))
         #expect(AIResetsPage.runsOut(date, now: now).hasSuffix(" · 15d 10h"))
-        #expect(AIResetsPage.runsOut(date, now: now).hasPrefix("runs out "))
+        #expect(AIResetsPage.runsOut(date, now: now).hasPrefix("expires "))
     }
 
     @Test func thePaceMarkSitsAtTheShareOfTheWindowGone() {
@@ -256,6 +298,12 @@ import Testing
 
     // MARK: Actions and text
 
+    /// The first strip's readout was covered by the second account's sheet (2026-12-22).
+    @Test func eachResetsSheetIsDrawnAboveTheNext() {
+        let layers = (0..<4).map { AIUsageCards.layer($0, of: 4) }
+        #expect(layers == layers.sorted(by: >) && Set(layers).count == 4 && layers.allSatisfy { $0 > 0 })
+    }
+
     @Test func showInMenuBarChoosesTheLimitOnce() {
         var o = AIUsageSettings()
         o = AIPanelActions.showingInMenuBar("a/weekly", o)
@@ -265,7 +313,8 @@ import Testing
         #expect(AIOverviewControls.chosen(["x"], "x", true) == ["x"])
         // Fix opens the account it is about; Accounts… the pane.
         let a = AIAccount(id: "acct", provider: .opencode, label: "Go", signIn: .oauth)
-        #expect(AIPanelActions.fixRoute(a).pane == .aiUsage && AIPanelActions.fixRoute(a).account == "acct")
+        let signIn = AIPanelActions.signInRoute(a)
+        #expect(signIn.page == .pane(.aiUsage) && signIn.account == "acct" && signIn.signIn)
         #expect(AIPanelActions.accountsRoute.pane == .aiUsage && AIPanelActions.accountsRoute.account == nil)
         var c = AIUsageSettings(); c.cardShows = .chosen; c.cardRows = 1; c.cardChosen = ["a/x", "a/y"]
         #expect(AIOverviewControls.hint(AIUsageSettings()) == "Most urgent · 3 rows" && AIOverviewControls.hint(c) == "Chosen · 2 limits")
