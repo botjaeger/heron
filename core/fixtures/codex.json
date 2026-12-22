@@ -1,0 +1,356 @@
+[
+  {
+    "name": "usage: windows pair with their rows by length",
+    "op": "codex.usage",
+    "input": {"body":{"additional_rate_limits":null,"credits":{"balance":"0","has_credits":false},"plan_type":"plus","rate_limit":{"allowed":true,"primary_window":{"limit_window_seconds":18000,"reset_after_seconds":18000,"reset_at":1795323075,"used_percent":0},"secondary_window":{"limit_window_seconds":604800,"reset_after_seconds":297845,"reset_at":1795602919,"used_percent":3}},"rate_limit_reset_credits":{"available_count":3}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1795323075,"type":"limit","unit":"percent","used":0}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":3}}]
+  },
+  {
+    "name": "usage: swapped slots still land on the right row",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":40},"secondary_window":{"limit_window_seconds":18000,"reset_at":1795323075,"used_percent":9}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1795323075,"type":"limit","unit":"percent","used":9}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":40}}]
+  },
+  {
+    "name": "usage: an unknown length takes the free row and keeps its length",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":40},"secondary_window":{"limit_window_seconds":7200,"reset_at":1795602919,"used_percent":9}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":7200,"resetsAt":1795602919,"type":"limit","unit":"percent","used":9}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":40}}]
+  },
+  {
+    "name": "usage: two unknown lengths fill the rows in order",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":null,"reset_at":1795602919,"used_percent":40},"secondary_window":{"limit_window_seconds":3600,"reset_at":1795602919,"used_percent":9}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1795602919,"type":"limit","unit":"percent","used":40}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":3600,"resetsAt":1795602919,"type":"limit","unit":"percent","used":9}}]
+  },
+  {
+    "name": "usage: two weekly windows give one row",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":40},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":9}}},"now":1800000000},
+    "expected": [{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":40}}]
+  },
+  {
+    "name": "usage: no reset time: counted from now",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_after_seconds":600,"used_percent":20},"secondary_window":null}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800000600,"type":"limit","unit":"percent","used":20}}]
+  },
+  {
+    "name": "usage: no reset time at all",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":18000,"used_percent":"120"},"secondary_window":null}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":100}}]
+  },
+  {
+    "name": "usage: a window without a percent is skipped",
+    "op": "codex.usage",
+    "input": {"body":{"rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1800000060},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":4}}},"now":1800000000},
+    "expected": [{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":4}}]
+  },
+  {
+    "name": "usage: Spark by its name",
+    "op": "codex.usage",
+    "input": {"body":{"additional_rate_limits":[{"limit_name":"other","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":99}}},{"limit_name":"GPT-Spark","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":11},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":12}}}]},"now":1800000000},
+    "expected": [{"key":"spark","title":"Spark","value":{"limit":100,"period":18000,"resetsAt":1795602919,"type":"limit","unit":"percent","used":11}},{"key":"sparkWeekly","title":"Spark weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":12}}]
+  },
+  {
+    "name": "usage: Spark by its feature",
+    "op": "codex.usage",
+    "input": {"body":{"additional_rate_limits":[{"limit_name":"other","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":99}}},{"metered_feature":"codex_spark","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":11},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":12}}}]},"now":1800000000},
+    "expected": [{"key":"spark","title":"Spark","value":{"limit":100,"period":18000,"resetsAt":1795602919,"type":"limit","unit":"percent","used":11}},{"key":"sparkWeekly","title":"Spark weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":12}}]
+  },
+  {
+    "name": "usage: a name that is not Spark hides the feature",
+    "op": "codex.usage",
+    "input": {"body":{"additional_rate_limits":[{"limit_name":"other","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":99}}},{"limit_name":"x","metered_feature":"spark","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":11},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":12}}}]},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "usage: credits left in dollars",
+    "op": "codex.usage",
+    "input": {"body":{"credits":{"balance":"250.9","has_credits":true}},"now":1800000000},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":10,"label":"left","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: credits without the flag",
+    "op": "codex.usage",
+    "input": {"body":{"credits":{"balance":100}},"now":1800000000},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":4,"label":"left","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: a debt rounds down",
+    "op": "codex.usage",
+    "input": {"body":{"credits":{"balance":-1.5}},"now":1800000000},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":-0.080000000000000002,"label":"left","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: a credit limit",
+    "op": "codex.usage",
+    "input": {"body":{"spend_control":{"individual_limit":{"limit":100,"reset_at":1795602919,"used":"12.5"}}},"now":1800000000},
+    "expected": [{"key":"creditLimit","title":"Credit limit","value":{"limit":100,"period":null,"resetsAt":1795602919,"type":"limit","unit":"credits","used":12.5}}]
+  },
+  {
+    "name": "usage: a credit limit of 0",
+    "op": "codex.usage",
+    "input": {"body":{"spend_control":{"individual_limit":{"limit":0,"used":12.5}}},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "usage: nothing",
+    "op": "codex.usage",
+    "input": {"body":{},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "plan: plus",
+    "op": "codex.plan",
+    "input": {"raw":"plus"},
+    "expected": "Plus"
+  },
+  {
+    "name": "plan: prolite",
+    "op": "codex.plan",
+    "input": {"raw":"prolite"},
+    "expected": "Pro 100"
+  },
+  {
+    "name": "plan: pro",
+    "op": "codex.plan",
+    "input": {"raw":"pro"},
+    "expected": "Pro 200"
+  },
+  {
+    "name": "plan: promax",
+    "op": "codex.plan",
+    "input": {"raw":"promax"},
+    "expected": "Pro 500"
+  },
+  {
+    "name": "plan: self_serve_business_prolite",
+    "op": "codex.plan",
+    "input": {"raw":"self_serve_business_prolite"},
+    "expected": "Business Premium"
+  },
+  {
+    "name": "plan: free_workspace",
+    "op": "codex.plan",
+    "input": {"raw":"free_workspace"},
+    "expected": "Free Workspace"
+  },
+  {
+    "name": "plan: __odd__name",
+    "op": "codex.plan",
+    "input": {"raw":"__odd__name"},
+    "expected": "Odd Name"
+  },
+  {
+    "name": "plan: éclair",
+    "op": "codex.plan",
+    "input": {"raw":"éclair"},
+    "expected": "Éclair"
+  },
+  {
+    "name": "plan: ",
+    "op": "codex.plan",
+    "input": {"raw":""},
+    "expected": null
+  },
+  {
+    "name": "plan: None",
+    "op": "codex.plan",
+    "input": {"raw":null},
+    "expected": null
+  },
+  {
+    "name": "resets: counted from the usage body",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":3}}},
+    "expected": {"grants":[],"metric":{"key":"resets","title":"Limit resets","value":{"count":3,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: embedded credits",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":1,"credits":[{"id":"c","status":"available"}]}}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"c","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: the list when it agrees",
+    "op": "codex.resets",
+    "input": {"list":{"available_count":2,"credits":[{"expires_at":1800000900,"id":"late","status":"available"},{"expires_at":"2027-01-15T08:05:00Z","id":"early","status":"available"}]},"usage":{"rate_limit_reset_credits":{"available_count":2,"credits":[{"id":"embedded","status":"available"}]}}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":1800000900,"id":"late","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":1800000300,"id":"early","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":2,"expiries":[1800000300,1800000900],"type":"resets"}}}
+  },
+  {
+    "name": "resets: the embedded credits when the list does not agree",
+    "op": "codex.resets",
+    "input": {"list":{"available_count":3,"credits":[{"id":"listed","status":"available"}]},"usage":{"rate_limit_reset_credits":{"available_count":2,"credits":[{"id":"embedded","status":"available"}]}}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"embedded","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":2,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: only the list has a count",
+    "op": "codex.resets",
+    "input": {"list":{"available_count":1,"credits":[{"id":"listed","status":"available"}]},"usage":{}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"listed","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: used credits and credits without an id are left out",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":4,"credits":[{"id":"a","status":"available"},{"id":"b","status":"used"},{"status":"available"},{"id":"c"}]}}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"a","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"c","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":4,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: a count of nan is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":"nan"}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of inf is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":"inf"}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of 1e+300 is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":1.0000000000000001e+300}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of 0 is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":0}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of -1 is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":-1}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of 0.9 is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":0.90000000000000002}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of True is none",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":true}}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "resets: a count of 2.9 is 2",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":2.8999999999999999}}},
+    "expected": {"grants":[],"metric":{"key":"resets","title":"Limit resets","value":{"count":2,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "resets: nothing",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{}},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "daily tokens: summed per day",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-22T00:00:00Z","totals":{"text_total_tokens":1000,"turns":3}},{"date":"2026-11-22","totals":{"text_total_tokens":500,"turns":1}},{"date":"2026-11-20","totals":{"text_total_tokens":7,"turns":1}}]}},
+    "expected": {"2026-11-20":7,"2026-11-22":1500}
+  },
+  {
+    "name": "daily tokens: none reads",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-22","totals":{}}]}},
+    "expected": null
+  },
+  {
+    "name": "daily tokens: one bad day hides only itself",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-20","totals":{}},{"date":"2026-11-21","totals":{"text_total_tokens":50,"turns":2}}]}},
+    "expected": {"2026-11-21":50}
+  },
+  {
+    "name": "daily tokens: nan tokens are 0",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-20","totals":{"text_total_tokens":"nan","turns":1}}]}},
+    "expected": {"2026-11-20":0}
+  },
+  {
+    "name": "daily tokens: inf tokens are 0",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-20","totals":{"text_total_tokens":"inf","turns":1}}]}},
+    "expected": {"2026-11-20":0}
+  },
+  {
+    "name": "daily tokens: 1e+300 tokens are 0",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-20","totals":{"text_total_tokens":1.0000000000000001e+300,"turns":1}}]}},
+    "expected": {"2026-11-20":0}
+  },
+  {
+    "name": "daily tokens: no days",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[]}},
+    "expected": {}
+  },
+  {
+    "name": "daily tokens: no list",
+    "op": "codex.dailyTokens",
+    "input": {"body":{}},
+    "expected": null
+  },
+  {
+    "name": "daily tokens: a fraction is cut",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[{"date":"2026-11-20","totals":{"text_total_tokens":9.9000000000000004,"turns":1}}]}},
+    "expected": {"2026-11-20":9}
+  },
+  {
+    "name": "token rows: the days of the reply",
+    "op": "codex.tokenRows",
+    "input": {"days":{"2026-11-20":7,"2026-11-22":1500},"now":1795348800},
+    "expected": [{"key":"last30","title":"Last 30 days","value":{"tokens":1507,"type":"tokens"}}]
+  },
+  {
+    "name": "token rows: the last 30 days only",
+    "op": "codex.tokenRows",
+    "input": {"days":{"2025-10-21":1000,"2025-10-22":100,"2025-11-19":7,"2025-11-20":5},"now":1763600000},
+    "expected": [{"key":"last30","title":"Last 30 days","value":{"tokens":112,"type":"tokens"}}]
+  },
+  {
+    "name": "token rows: the sum stops at the largest whole number",
+    "op": "codex.tokenRows",
+    "input": {"days":{"2027-01-13":4611686018427387903,"2027-01-14":4611686018427387903,"2027-01-15":4611686018427387903},"now":1800000000},
+    "expected": [{"key":"last30","title":"Last 30 days","value":{"tokens":9223372036854775807,"type":"tokens"}}]
+  },
+  {
+    "name": "token rows: no days",
+    "op": "codex.tokenRows",
+    "input": {"days":{},"now":1800000000},
+    "expected": [{"key":"last30","title":"Last 30 days","value":{"tokens":0,"type":"tokens"}}]
+  },
+  {
+    "name": "dailyTokens: an entry of data that is not an object hides no other",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[null,{"date":"2026-11-22T00:00:00Z","totals":{"text_total_tokens":1000,"turns":3}},{"date":"2026-11-22","totals":{"text_total_tokens":500,"turns":1}},{"date":"2026-11-20","totals":{"text_total_tokens":7,"turns":1}}]}},
+    "expected": {"2026-11-20":7,"2026-11-22":1500}
+  },
+  {
+    "name": "resets: an entry of credits that is not an object hides no other",
+    "op": "codex.resets",
+    "input": {"list":null,"usage":{"rate_limit_reset_credits":{"available_count":1,"credits":[null,{"id":"c","status":"available"}]}}},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"c","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[],"type":"resets"}}}
+  },
+  {
+    "name": "usage: an entry of additional_rate_limits that is not an object hides no other",
+    "op": "codex.usage",
+    "input": {"body":{"additional_rate_limits":[null,{"limit_name":"other","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":99}}},{"limit_name":"GPT-Spark","rate_limit":{"primary_window":{"limit_window_seconds":18000,"reset_at":1795602919,"used_percent":11},"secondary_window":{"limit_window_seconds":604800,"reset_at":1795602919,"used_percent":12}}}]},"now":1800000000},
+    "expected": [{"key":"spark","title":"Spark","value":{"limit":100,"period":18000,"resetsAt":1795602919,"type":"limit","unit":"percent","used":11}},{"key":"sparkWeekly","title":"Spark weekly","value":{"limit":100,"period":604800,"resetsAt":1795602919,"type":"limit","unit":"percent","used":12}}]
+  },
+  {
+    "name": "dailyTokens: entries and none is an object is a broken reply",
+    "op": "codex.dailyTokens",
+    "input": {"body":{"data":[3,null]}},
+    "expected": null
+  }
+]

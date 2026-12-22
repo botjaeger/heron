@@ -1,0 +1,38 @@
+# Heron for Windows
+
+The app compiles, and its logic tests pass on a Mac. **Nobody has run it on a Windows PC yet.** How it is
+built: `docs.md` › Windows and the shared core.
+
+## Start on a Windows 11 PC
+
+Install [Rust](https://rustup.rs), its C++ build tools and the
+[.NET 10 SDK](https://dotnet.microsoft.com/download). Then, in the folder of the repo:
+
+```powershell
+cargo build --release --manifest-path core/Cargo.toml
+dotnet run --project windows/probe
+dotnet run --project windows/app
+scripts/check.ps1
+```
+
+Compare the output of the probe with Task Manager first (`windows/probe/README.md`). The app compiles the same code.
+
+## Check list for the first run
+
+1. `cargo build --release`, then `dotnet run --project windows/app`: it builds and starts. Without the library, the error says how to make it.
+2. The built folder starts on a PC with no .NET.
+3. A second start opens the first copy.
+4. The taskbar icon at 100, 150 and 200%, and after a restart of Explorer.
+5. Left click, right click and the keyboard on the icon.
+6. The overview: hover, ↑ ↓ → Return, Escape, a click outside.
+7. The overview is not in Alt+Tab.
+8. Two screens, and the taskbar at each edge where Windows permits it.
+9. A theme change and high contrast while Heron runs.
+10. A notification, and a click on it.
+11. Sign in to each provider. A secret above 2,560 bytes comes back after a restart.
+12. A borrowed Claude Code and Codex sign-in: the files of the CLI do not change.
+13. Privacy Mode in a screen recording.
+14. The keyboard shortcut, also one that another app has.
+15. Start with Windows.
+16. The history after a sign-out of Windows.
+17. Narrator, idle CPU in the tray, and a scroll through 100 accounts. Compare each reading with Task Manager.

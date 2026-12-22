@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>heron-probe-tests</AssemblyName>
+    <RootNamespace>Heron.Probe.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- The probe's files with no Windows call. The tests compile them again, so they run on a Mac. -->
+  <ItemGroup>
+    <Compile Include="../probe/ProbeMath.cs" />
+    <Compile Include="../probe/Report.cs" />
+    <Compile Include="../probe/NativeStructs.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>heron-app-core-tests</AssemblyName>
+    <RootNamespace>Heron.Core.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../app-core/Heron.Core.csproj" />
+    <!-- The Rust core of this computer: cargo build -p heron-core-ffi in the folder core, with the option for a release. -->
+    <!-- A pattern, because each system has only one of these files. -->
+    <None Include="../../core/target/release/libheron_core*.dylib;../../core/target/release/libheron_core*.so;../../core/target/release/heron_core*.dll"
+          CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

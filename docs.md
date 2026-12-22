@@ -9,6 +9,7 @@ The product overview is in [README.md](README.md). The rules for changing the co
 - [AI plan usage](#ai-plan-usage)
 - [Hardware quirks the code handles](#hardware-quirks-the-code-handles)
 - [Checks](#checks)
+- [Windows and the shared core](#windows-and-the-shared-core)
 - [Updates (Sparkle)](#updates-sparkle)
 - [Website](#website)
 - [Distribution](#distribution)
@@ -28,7 +29,9 @@ Sources/
   heron-snap/   Renders every screen to PNG (light and dark) and the app icon.
 Tests/          HeronCoreTests (samplers, maths, AI parsing) and HeronUITests (views, settings, guards).
 packaging/      Info.plist, AppIcon.icns, make-app.sh, install.sh, make-dmg.sh
-scripts/        check.sh (the gate runner), install-hooks.sh, release.sh
+scripts/        check.sh (the gate runner), check.ps1 (the same for Windows), install-hooks.sh, release.sh
+core/           Rust: the logic both apps need, its C interface and the shared cases (see Windows)
+windows/        C#: the Windows app (app, app-core and their tests) and its readings probe
 site/           The website: index.html and real screen renders (see Website)
 ```
 
@@ -166,13 +169,15 @@ earlier build still fails.
 | Formatting (`.swift-format`) | `swift format lint --strict --recursive Sources Tests Package.swift` |
 | Lint (`.swiftlint.yml`; `brew install swiftlint`) | `swiftlint lint --strict` |
 | Site links: every local file and in-page `#anchor` `site/index.html` links to exists | (in `check.sh`) |
+| Rust core: format, lint and tests (needs [Rust](https://rustup.rs)) | `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` in `core/` |
+| Windows app, only when the .NET 10 SDK is installed (without it, the runner says "SKIPPED") | `cargo build --release` in `core/`, then `core/csharp-tests`, `dotnet build windows/app` for x64 and ARM64, `windows/app-core-tests`, `windows/app/tests`, `windows/probe-tests` |
 | Debug build, every target, 0 warnings | `swift build` |
 | Release build | `swift build -c release` |
 | Tests (unit, guards, live cross-checks on this Mac) | `swift test` |
 | Every screen in light and dark, as PNG | `swift run heron-snap <folder>` |
 
-`--fast` runs format, lint, site links and the debug build (the pre-commit hook runs the same on
-the staged Swift files, without site links; pre-push runs the full set); `--fix` applies the
+`--fast` runs format, lint, site links, the Rust core and the debug build (the pre-commit hook runs the
+same on the staged Swift files, without site links and the Rust core; pre-push runs the full set); `--fix` applies the
 formatter and SwiftLint's autofixes (always run the full gate after it: one autofix once broke the
 build). `scripts/install-hooks.sh` turns on `.githooks` in a git clone: pre-commit checks the
 staged files, pre-push runs the full `check.sh`. Formatter and linter choices and their reasons:
@@ -212,6 +217,48 @@ Settings, no "(UTC)" labels, and more. Each class, its rule, its guard and every
 listed in [docs/workstreams/heron-defect-classes.md](docs/workstreams/heron-defect-classes.md) and
 [docs/workstreams/heron-redesign-defect-classes.md](docs/workstreams/heron-redesign-defect-classes.md).
 Every new test is negative-controlled: break what it guards, watch it fail, restore byte for byte.
+
+## Windows and the shared core
+
+The Windows app is written and compiles, but **nobody has run it on a Windows PC yet**. It has no
+installer and no updates, and no release contains it. The Mac app does not use the Rust core: it keeps
+its Swift code, and that code decides what is correct.
+
+- **`core/heron-core`** is pure logic: the providers' answers, pace, ranking, reset plan and AI
+  alerts, formatting and warning rules. It reads no clock, file, network or environment. The caller
+  gives the time, the time zone and the clock style. Its one entry point is
+  `call(request) -> answer`, JSON in and out: `{"op": "...", "input": {...}}` gives `{"ok": ...}` or
+  `{"error": "..."}`.
+- **`core/heron-core-ffi`** is the C interface (`include/heron_core.h`): `heron_core_call`,
+  `heron_core_free` and `heron_core_version`. A Rust panic becomes an error answer.
+- **`core/fixtures`** holds the shared cases. The Swift tests and `cargo test` run the same files, so
+  the two versions cannot drift apart. After a deliberate change in Swift, write the new answers with
+  `HERON_WRITE_FIXTURES=1 swift test --filter SharedCoreFixture`, read the diff, then change the Rust
+  code until its tests pass. Never put a real account name, token or id in a case.
+- **`core/csharp-tests`** calls the library from C# (.NET 10), the language of the Windows app.
+- **`windows/probe`** prints every reading that Windows gives without a driver, once. Compare it with
+  Task Manager on a real PC. The app compiles the same files, so the two cannot differ. Windows gives
+  no safe temperature or fan reading, so the Windows app does not show them.
+- **`windows/app-core`** is the app with no window: the readings loop, history, alerts, AI sign-in and
+  refresh, and the placement of the overview. It calls the Rust core for all shared logic. It knows
+  Windows only through the interfaces in `Contracts.cs`, so its tests run on a Mac.
+- **`windows/app`** is the UI (WinUI 3) and the Windows side of those interfaces: one taskbar icon, the
+  overview, the panels, the Heron window, Settings, Credential Manager and notifications. The UI is C#
+  only, with no `.xaml` file, because the XAML compiler runs only on Windows. This way a Mac can compile
+  the app. A Mac cannot run it.
+
+The app keeps its settings and history in `%LocalAppData%\Heron`. Its AI sign-ins are in Windows
+Credential Manager, never in a file. It reads a borrowed Claude Code or Codex sign-in each time, and
+never renews or changes it.
+
+To run the app, use a Windows 11 PC with Rust and the .NET 10 SDK:
+
+```powershell
+cargo build --release --manifest-path core/Cargo.toml
+dotnet run --project windows/app
+```
+
+On Windows, `scripts/check.ps1` is the gate runner (`-Fast` for the quick part).
 
 ## Updates (Sparkle)
 

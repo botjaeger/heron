@@ -56,6 +56,28 @@ import Testing
         #expect(calm.lanes[0].out == nil)
     }
 
+    /// A search of the whole list for each entry took minutes on these.
+    @Test func veryLongListsAreReadQuickly() {
+        let clock = ContinuousClock()
+        let limits = (0..<40_000).map { i -> [String: Any] in
+            ["kind": "weekly_scoped", "percent": 1, "scope": ["model": ["display_name": "Model \(i)"]]]
+        }
+        var rows = 0
+        #expect(clock.measure { rows = ClaudeAPI.map(usage: ["limits": limits], plan: nil).count } < .seconds(10))
+        #expect(rows == 40_000)
+        // 40,000 dates past the strip, and 40,000 more on one day of it.
+        let late = (0..<40_000).map { grant("l\($0)", .full, in: 40 + Double($0) / day, usable: true) }
+        let near = (0..<40_000).map { grant("n\($0)", .full, in: 10 + Double($0) / day / 2, usable: true) }
+        let p = plan([], late + near)
+        var beyond = 0
+        #expect(clock.measure { beyond = p.beyond.count } < .seconds(10))
+        #expect(beyond == 40_000)
+        var items = 0
+        let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(10 * day))
+        #expect(clock.measure { items = p.day(at: midnight).items.count + p.day(at: midnight.addingTimeInterval(1.5 * day)).items.count } < .seconds(10))
+        #expect(items == 40_000)
+    }
+
     @Test func theStripHoldsThirtyDaysAndCountsTheRest() {
         let p = plan(
             [],

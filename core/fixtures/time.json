@@ -1,0 +1,620 @@
+[
+  {
+    "name": "countdown: 45 minutes",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800002700,"zone":"UTC"},
+    "expected": "45m"
+  },
+  {
+    "name": "countdown: rounded up to the minute",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800015070,"zone":"UTC"},
+    "expected": "4h 12m"
+  },
+  {
+    "name": "countdown: days and hours",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800190800,"zone":"UTC"},
+    "expected": "2d 5h"
+  },
+  {
+    "name": "countdown: 17 days",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1801468800,"zone":"UTC"},
+    "expected": "17d"
+  },
+  {
+    "name": "countdown: nothing",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800000000,"zone":"UTC"},
+    "expected": null
+  },
+  {
+    "name": "countdown: already past",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1799999940,"zone":"UTC"},
+    "expected": null
+  },
+  {
+    "name": "countdown: one second",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800000001,"zone":"UTC"},
+    "expected": "1m"
+  },
+  {
+    "name": "countdown: one minute",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800000060,"zone":"UTC"},
+    "expected": "1m"
+  },
+  {
+    "name": "countdown: a second over a minute",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800000060.5,"zone":"UTC"},
+    "expected": "2m"
+  },
+  {
+    "name": "countdown: exactly a day",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800086400,"zone":"UTC"},
+    "expected": "1d"
+  },
+  {
+    "name": "countdown: a day and a minute shows the two largest units only",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800086460,"zone":"UTC"},
+    "expected": "1d"
+  },
+  {
+    "name": "countdown: 23:59:30 rounds to a day",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1800086370,"zone":"UTC"},
+    "expected": "1d"
+  },
+  {
+    "name": "countdown: a calendar month",
+    "op": "ai.duration",
+    "input": {"from":1799971200,"to":1802649600,"zone":"UTC"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: a month and days",
+    "op": "ai.duration",
+    "input": {"from":1800014400,"to":1804118400,"zone":"UTC"},
+    "expected": "1mo 16d"
+  },
+  {
+    "name": "countdown: 31 January to 28 February is a month",
+    "op": "ai.duration",
+    "input": {"from":1801353600,"to":1803772800,"zone":"UTC"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: 31 January to 1 March",
+    "op": "ai.duration",
+    "input": {"from":1801353600,"to":1803859200,"zone":"UTC"},
+    "expected": "1mo 1d"
+  },
+  {
+    "name": "countdown: 31 January to 31 March",
+    "op": "ai.duration",
+    "input": {"from":1801386000,"to":1806483600,"zone":"UTC"},
+    "expected": "2mo"
+  },
+  {
+    "name": "countdown: 30 days in February",
+    "op": "ai.duration",
+    "input": {"from":1801440000,"to":1804032000,"zone":"UTC"},
+    "expected": "1mo 2d"
+  },
+  {
+    "name": "countdown: a year",
+    "op": "ai.duration",
+    "input": {"from":1799971200,"to":1831507200,"zone":"UTC"},
+    "expected": "1y"
+  },
+  {
+    "name": "countdown: a year less a minute",
+    "op": "ai.duration",
+    "input": {"from":1799971200,"to":1831507140,"zone":"UTC"},
+    "expected": "11mo 30d"
+  },
+  {
+    "name": "countdown: years and months",
+    "op": "ai.duration",
+    "input": {"from":1799971200,"to":1871337600,"zone":"UTC"},
+    "expected": "2y 3mo"
+  },
+  {
+    "name": "countdown: 29 February to 28 February",
+    "op": "ai.duration",
+    "input": {"from":1835395200,"to":1866931200,"zone":"UTC"},
+    "expected": "1y"
+  },
+  {
+    "name": "countdown: 29 February to 29 March a year later",
+    "op": "ai.duration",
+    "input": {"from":1835395200,"to":1869436800,"zone":"UTC"},
+    "expected": "1y 1mo"
+  },
+  {
+    "name": "countdown: 29 February to 28 March a year later",
+    "op": "ai.duration",
+    "input": {"from":1835395200,"to":1869350400,"zone":"UTC"},
+    "expected": "1y 1mo"
+  },
+  {
+    "name": "countdown: a year with days shows no days after the months",
+    "op": "ai.duration",
+    "input": {"from":1798761600,"to":1830729600,"zone":"UTC"},
+    "expected": "1y"
+  },
+  {
+    "name": "countdown: a month over the spring clock change",
+    "op": "ai.duration",
+    "input": {"from":1803142800,"to":1805558400,"zone":"America/New_York"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: an hour less than a month over it",
+    "op": "ai.duration",
+    "input": {"from":1803142800,"to":1805554800,"zone":"America/New_York"},
+    "expected": "27d 22h"
+  },
+  {
+    "name": "countdown: a day over the spring clock change is 23 hours",
+    "op": "ai.duration",
+    "input": {"from":1804957200,"to":1805040000,"zone":"America/New_York"},
+    "expected": "23h"
+  },
+  {
+    "name": "countdown: a day over the autumn clock change is 25 hours",
+    "op": "ai.duration",
+    "input": {"from":1825516800,"to":1825606800,"zone":"America/New_York"},
+    "expected": "1d 1h"
+  },
+  {
+    "name": "countdown: a month that ends in the skipped hour",
+    "op": "ai.duration",
+    "input": {"from":1802590200,"to":1805025600,"zone":"America/New_York"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: a month that ends in the repeated hour",
+    "op": "ai.duration",
+    "input": {"from":1822887000,"to":1825569000,"zone":"America/New_York"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: the zone decides the month",
+    "op": "ai.duration",
+    "input": {"from":1801396800,"to":1803816000,"zone":"Pacific/Tongatapu"},
+    "expected": "1mo"
+  },
+  {
+    "name": "countdown: and here it is not one yet",
+    "op": "ai.duration",
+    "input": {"from":1801371600,"to":1803790800,"zone":"Pacific/Pago_Pago"},
+    "expected": "28d"
+  },
+  {
+    "name": "countdown: a half-hour zone",
+    "op": "ai.duration",
+    "input": {"from":1801335600,"to":1803927600,"zone":"Asia/Kolkata"},
+    "expected": "1mo 2d"
+  },
+  {
+    "name": "reset: soon",
+    "op": "ai.resetTime",
+    "input": {"absolute":false,"at":1800000120,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "soon"
+  },
+  {
+    "name": "reset: soon at 5 minutes",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800000300,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "soon"
+  },
+  {
+    "name": "reset: not at a second more",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800000301,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "08:05"
+  },
+  {
+    "name": "reset: past",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1799913600,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "soon"
+  },
+  {
+    "name": "reset: no date",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":null,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": null
+  },
+  {
+    "name": "reset: the countdown",
+    "op": "ai.resetTime",
+    "input": {"absolute":false,"at":1800604800,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "7d"
+  },
+  {
+    "name": "reset: today, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "17:00"
+  },
+  {
+    "name": "reset: this week, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800187200,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sun 12:00"
+  },
+  {
+    "name": "reset: midnight, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800057600,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 00:00"
+  },
+  {
+    "name": "reset: noon this week, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800100800,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00"
+  },
+  {
+    "name": "reset: next month, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1801728000,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Feb 4"
+  },
+  {
+    "name": "reset: a week from now, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604800,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Jan 22"
+  },
+  {
+    "name": "reset: a second less than a week, 24h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604799,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Fri 07:59"
+  },
+  {
+    "name": "reset: today, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "17:00"
+  },
+  {
+    "name": "reset: this week, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800187200,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sun 12:00"
+  },
+  {
+    "name": "reset: midnight, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800057600,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 00:00"
+  },
+  {
+    "name": "reset: noon this week, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800100800,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00"
+  },
+  {
+    "name": "reset: next month, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1801728000,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "4 Feb"
+  },
+  {
+    "name": "reset: a week from now, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604800,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "22 Jan"
+  },
+  {
+    "name": "reset: a second less than a week, 24h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604799,"clock":"24h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Fri 07:59"
+  },
+  {
+    "name": "reset: today, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "5:00 PM"
+  },
+  {
+    "name": "reset: this week, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800187200,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sun 12:00 PM"
+  },
+  {
+    "name": "reset: midnight, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800057600,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00 AM"
+  },
+  {
+    "name": "reset: noon this week, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800100800,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00 PM"
+  },
+  {
+    "name": "reset: next month, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1801728000,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Feb 4"
+  },
+  {
+    "name": "reset: a week from now, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604800,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Jan 22"
+  },
+  {
+    "name": "reset: a second less than a week, 12h monthDay",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604799,"clock":"12h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Fri 7:59 AM"
+  },
+  {
+    "name": "reset: today, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "5:00 pm"
+  },
+  {
+    "name": "reset: this week, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800187200,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sun 12:00 pm"
+  },
+  {
+    "name": "reset: midnight, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800057600,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00 am"
+  },
+  {
+    "name": "reset: noon this week, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800100800,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Sat 12:00 pm"
+  },
+  {
+    "name": "reset: next month, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1801728000,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "4 Feb"
+  },
+  {
+    "name": "reset: a week from now, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604800,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "22 Jan"
+  },
+  {
+    "name": "reset: a second less than a week, 12h dayMonth",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800604799,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"UTC"},
+    "expected": "Fri 7:59 am"
+  },
+  {
+    "name": "reset: month 1",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1799496000,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 Jan"
+  },
+  {
+    "name": "reset: month 2",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1802174400,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Feb 9"
+  },
+  {
+    "name": "reset: month 3",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804593600,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 Mar"
+  },
+  {
+    "name": "reset: month 4",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1807272000,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Apr 9"
+  },
+  {
+    "name": "reset: month 5",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1809864000,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 May"
+  },
+  {
+    "name": "reset: month 6",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1812542400,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Jun 9"
+  },
+  {
+    "name": "reset: month 7",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1815134400,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 Jul"
+  },
+  {
+    "name": "reset: month 8",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1817812800,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Aug 9"
+  },
+  {
+    "name": "reset: month 9",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1820491200,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 Sep"
+  },
+  {
+    "name": "reset: month 10",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1823083200,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Oct 9"
+  },
+  {
+    "name": "reset: month 11",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1825761600,"clock":"24h","dates":"dayMonth","now":1796083200,"zone":"UTC"},
+    "expected": "9 Nov"
+  },
+  {
+    "name": "reset: month 12",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1828353600,"clock":"24h","dates":"monthDay","now":1796083200,"zone":"UTC"},
+    "expected": "Dec 9"
+  },
+  {
+    "name": "reset: weekday 0",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1803884700,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Mon 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 1",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1803971100,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Tue 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 2",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804057500,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Wed 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 3",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804143900,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Thu 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 4",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804230300,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Fri 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 5",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804316700,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Sat 7:05 AM"
+  },
+  {
+    "name": "reset: weekday 6",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1804403100,"clock":"12h","dates":"monthDay","now":1803857400,"zone":"UTC"},
+    "expected": "Sun 7:05 AM"
+  },
+  {
+    "name": "reset: today or tomorrow in Pacific/Tongatapu",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Pacific/Tongatapu"},
+    "expected": "Sat 06:00"
+  },
+  {
+    "name": "reset: today or tomorrow in Pacific/Pago_Pago",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Pacific/Pago_Pago"},
+    "expected": "Fri 06:00"
+  },
+  {
+    "name": "reset: today or tomorrow in Asia/Kolkata",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Asia/Kolkata"},
+    "expected": "22:30"
+  },
+  {
+    "name": "reset: today or tomorrow in Asia/Kathmandu",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Asia/Kathmandu"},
+    "expected": "22:45"
+  },
+  {
+    "name": "reset: today or tomorrow in America/New_York",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"America/New_York"},
+    "expected": "12:00"
+  },
+  {
+    "name": "reset: today or tomorrow in Asia/Manila",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Asia/Manila"},
+    "expected": "Sat 01:00"
+  },
+  {
+    "name": "reset: today or tomorrow in Pacific/Kiritimati",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Pacific/Kiritimati"},
+    "expected": "Sat 07:00"
+  },
+  {
+    "name": "reset: today or tomorrow in Australia/Lord_Howe",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1800032400,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"Australia/Lord_Howe"},
+    "expected": "Sat 04:00"
+  },
+  {
+    "name": "reset: after the spring clock change",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1805040000,"clock":"24h","dates":"monthDay","now":1804953600,"zone":"America/New_York"},
+    "expected": "Sun 12:00"
+  },
+  {
+    "name": "reset: the skipped hour",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1805007600,"clock":"24h","dates":"monthDay","now":1804809600,"zone":"America/New_York"},
+    "expected": "Sun 03:00"
+  },
+  {
+    "name": "reset: the repeated hour, first",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1825565400,"clock":"24h","dates":"monthDay","now":1825372800,"zone":"America/New_York"},
+    "expected": "Sun 01:30"
+  },
+  {
+    "name": "reset: the repeated hour, second",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1825569000,"clock":"24h","dates":"monthDay","now":1825372800,"zone":"America/New_York"},
+    "expected": "Sun 01:30"
+  },
+  {
+    "name": "countdown: tens of thousands of years",
+    "op": "ai.duration",
+    "input": {"from":1800000000,"to":1000000000000,"zone":"UTC"},
+    "expected": "31631y 8mo"
+  },
+  {
+    "name": "reset: the year 33658",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1000000000000,"clock":"24h","dates":"monthDay","now":1800000000,"zone":"UTC"},
+    "expected": "Sep 27"
+  },
+  {
+    "name": "reset: the year 33658 in New York, 12h",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":1000000003600,"clock":"12h","dates":"dayMonth","now":1800000000,"zone":"America/New_York"},
+    "expected": "26 Sep"
+  },
+  {
+    "name": "reset: this week in the year 20000",
+    "op": "ai.resetTime",
+    "input": {"absolute":true,"at":568972080000,"clock":"24h","dates":"monthDay","now":568971820800,"zone":"Europe/Berlin"},
+    "expected": "Tue 01:00"
+  }
+]

@@ -1,0 +1,313 @@
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using Heron.App;
+using Heron.Core;
+
+// A small console test with no test framework: every public static method of `Cases` is one case.
+// Run: dotnet run --project windows/app/tests [part of a name]. The exit code is 1 when a case fails.
+
+var failed = 0;
+var cases = typeof(Cases).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+    .Where(m => args.Length == 0 || args.Any(m.Name.Contains)).OrderBy(m => m.Name, StringComparer.Ordinal).ToList();
+foreach (var test in cases)
+{
+    try
+    {
+        test.Invoke(null, null);
+        Console.WriteLine($"PASS {test.Name}");
+    }
+    catch (TargetInvocationException e)
+    {
+        failed++;
+        Console.WriteLine($"FAIL {test.Name}: {(e.InnerException is CheckException c ? c.Message : e.InnerException)}");
+    }
+}
+Console.WriteLine($"{cases.Count} cases, {failed} failed");
+return failed == 0 && cases.Count > 0 ? 0 : 1;
+
+sealed class CheckException(string message) : Exception(message);
+
+static class Cases
+{
+    static void Check(bool good, string what) { if (!good) throw new CheckException(what); }
+    static void Same<T>(T wanted, T got, string what) => Check(EqualityComparer<T>.Default.Equals(wanted, got), $"{what}: wanted {wanted}, got {got}");
+
+    // MARK: 6o, contrast
+
+    static readonly (string Name, Tone Tone)[] sections =
+        [("Cpu", Palette.Cpu), ("Gpu", Palette.Gpu), ("Memory", Palette.Memory), ("Network", Palette.Network), ("Disk", Palette.Disk), ("Ai", Palette.Ai)];
+
+    static void Reaches(double least, string name, uint over, uint under, bool dark)
+    {
+        var got = Palette.Contrast(over, under);
+        Check(got >= least, $"{name}, {(dark ? "dark" : "light")}: {got:0.00} is below {least}");
+    }
+
+    static void Each(Action<bool> check) { check(false); check(true); }
+
+    public static void ContrastIsThatOfWcag()
+    {
+        Same(21.0, Math.Round(Palette.Contrast(0x000000, 0xFFFFFF), 2), "black on white");
+        Same(4.48, Math.Round(Palette.Contrast(0xFFFFFF, 0x777777), 2), "white on 777777");
+        Same(0x804020u, Palette.Mix(0xFF8040, 0x000000, 0.5), "half black");
+    }
+
+    public static void TextReaches4Point5OnEverySurface() => Each(dark =>
+    {
+        (string, Tone)[] texts = [("Ink", Palette.Ink), ("Muted", Palette.Muted), ("NavyText", Palette.NavyText), ("Warning", Palette.Warning), ("Caution", Palette.Caution), .. sections];
+        (string, Tone)[] surfaces = [("Stock", Palette.Stock), ("Sheet", Palette.Sheet), ("Selected", Palette.Selected)];
+        foreach (var (text, tone) in texts)
+            foreach (var (surface, ground) in surfaces) Reaches(4.5, $"{text} on {surface}", tone.In(dark), ground.In(dark), dark);
+        foreach (var (surface, ground) in new[] { ("Track", Palette.Track), ("Segment", Palette.Segment), ("calm sheet", Palette.CalmGround), ("alarm sheet", Palette.AlarmGround), ("Taskbar", Palette.Taskbar) })
+            Reaches(4.5, $"Ink on {surface}", Palette.Ink.In(dark), ground.In(dark), dark);
+        Reaches(4.5, "Warning on Taskbar", Palette.Warning.In(dark), Palette.Taskbar.In(dark), dark);
+        Reaches(4.5, "NavyText on Track", Palette.NavyText.In(dark), Palette.Track.In(dark), dark);
+        Reaches(4.5, "calm label", Palette.CalmLabel.In(dark), Palette.CalmGround.In(dark), dark);
+        Reaches(4.5, "alarm label", Palette.AlarmLabel.In(dark), Palette.AlarmGround.In(dark), dark);
+        Reaches(4.5, "OnNavy on Navy", Palette.OnNavy.In(dark), Palette.Navy.In(dark), dark);
+    });
+
+    public static void PillTextReaches4Point5OnItsTint() => Each(dark =>
+    {
+        foreach (var (name, tone) in new[] { ("Memory", Palette.Memory), ("Caution", Palette.Caution), ("Warning", Palette.Warning) })
+        {
+            var tint = Palette.Mix(Palette.Stock.In(dark), tone.In(dark), Palette.TintAlpha(dark));
+            Reaches(4.5, $"{name} pill", Palette.OnTint(tone).In(dark), tint, dark);
+        }
+    });
+
+    public static void MarksReach3() => Each(dark =>
+    {
+        foreach (var (name, tone) in sections.Append(("Warning", Palette.Warning)).Append(("Caution", Palette.Caution)))
+        {
+            Reaches(3, $"{name} bar on Track", tone.In(dark), Palette.Track.In(dark), dark);
+            Reaches(3, $"{name} icon on its tile", tone.In(dark), Palette.Mix(Palette.Sheet.In(dark), tone.In(dark), Palette.TintAlpha(dark)), dark);
+        }
+        Reaches(3, "knob on Navy", Palette.KnobOn.In(dark), Palette.Navy.In(dark), dark);
+        Reaches(3, "knob on Track", Palette.Muted.In(dark), Palette.Track.In(dark), dark);
+        Reaches(3, "edge of a switch that is off", Palette.OffEdge.In(dark), Palette.Sheet.In(dark), dark);
+    });
+
+    // MARK: 6n and the palette, read from the sources
+
+    static IEnumerable<(string File, string Text)> Sources()
+    {
+        var folder = typeof(Cases).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "AppFolder").Value!;
+        var files = Directory.GetFiles(folder, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllText(f))).ToList();
+        Check(files.Count > 15, $"only {files.Count} source files in {folder}");
+        return files;
+    }
+
+    /// <summary>A control gets its name where it is made (Named, Header) or through its variable (SetName, .Header).
+    /// Ui.Button and Ui.Link name theirs.</summary>
+    public static void EveryControlHasAName()
+    {
+        var found = 0;
+        foreach (var (file, text) in Sources())
+            foreach (Match made in Regex.Matches(text, @"(?:(\w+) = |return )?(?:new (?:Button|ToggleButton|TextBox|ComboBox|NumberBox|Slider|CheckBox|HyperlinkButton)\b|Ui\.(?:Surface|Toggle)\()"))
+            {
+                found++;
+                var end = text.IndexOf(";\n", made.Index, StringComparison.Ordinal);
+                var statement = text[made.Index..end];
+                var name = made.Groups[1].Value;
+                var good = statement.Contains(".Named(") || statement.Contains("Header = ")
+                    || name.Length > 0 && Regex.IsMatch(text, $@"SetName\({name},|\b{name}\.Header = |\b{name}\.Named\(");
+                // The two makers in Ui.cs: their callers are checked here.
+                if (!good && file == "Ui.cs" && Regex.IsMatch(text[..made.Index], @"static (Toggle)?Button (Surface|Toggle)\([^\n]*\n    \{\n        var $")) continue;
+                Check(good, $"{file}, line {text[..made.Index].Count(c => c == '\n') + 1}: a control with no name");
+            }
+        Check(found > 12, $"found only {found} controls");
+    }
+
+    public static void ColoursAreOnlyInThePalette()
+    {
+        foreach (var (file, text) in Sources().Where(s => s.File is not ("Palette.cs" or "Win32.cs")))
+            Check(!Regex.IsMatch(text, @"0x[0-9A-Fa-f]{6}\b|""#[0-9A-Fa-f]{6}|\bColors\."), $"{file} has a colour of its own");
+    }
+
+    // MARK: The icon
+
+    public static void GlyphFillsTheIconAtEachSize()
+    {
+        foreach (var size in new[] { 16, 20, 24, 32, 40, 48 })
+        {
+            var c = HeronShape.GlyphCoverage(size);
+            Same(size * size, c.Length, "pixels");
+            byte At(double x, double y) => c[(int)(y * size) * size + (int)(x * size)];
+            Check(At(0.5, 0.53) == 255, $"{size}: the head is not solid");
+            // The dial: full on the left, faint on the right, open at the bottom.
+            Check(At(0.05, 0.5) > 150, $"{size}: no dial on the left: {At(0.05, 0.5)}");
+            Check(At(0.95, 0.6) is > 40 and < 110, $"{size}: the empty part of the dial is not faint: {At(0.95, 0.6)}");
+            Check(At(0.5, 0.97) == 0, $"{size}: the dial is closed at the bottom");
+            Check(At(0.02, 0.02) == 0, $"{size}: the corner is not empty");
+            // The first and the last row and column: nothing of the shape is cut, and no room is lost.
+            Check(Enumerable.Range(0, size).Any(i => c[i * size] > 0) && Enumerable.Range(0, size).Any(i => c[i * size + size - 1] > 0), $"{size}: it does not fill the width");
+        }
+    }
+
+    public static void PixelsAreBlueGreenRedAlphaNotPremultiplied()
+    {
+        var p = HeronShape.Pixels([0, 128, 255], 0x112233);
+        Check(p.SequenceEqual(new byte[] { 0x33, 0x22, 0x11, 0, 0x33, 0x22, 0x11, 128, 0x33, 0x22, 0x11, 255 }), Convert.ToHexString(p));
+    }
+
+    // MARK: Secrets
+
+    const int Limit = 2560;
+    const string Prefix = "app.heron.ai.accounts/";
+
+    /// <summary>As the Credential Manager: a value over the limit is refused. It can stop after some steps, like a PC that loses its power.</summary>
+    sealed class Vault : IVault
+    {
+        public Dictionary<string, byte[]> Items { get; init; } = [];
+        public int StepsLeft = int.MaxValue;
+        public bool Refuses;
+        public int Steps;
+        void Step() { if (StepsLeft-- <= 0) throw new IOException("the power went off"); Steps++; }
+        public byte[]? Read(string name) => Items.GetValueOrDefault(name);
+        public bool Write(string name, byte[] secret)
+        {
+            if (Refuses && StepsLeft-- <= 0) return false;
+            if (!Refuses) Step();
+            if (secret.Length > Limit || name.Contains('*')) return false;
+            Items[name] = secret;
+            return true;
+        }
+        public void Delete(string name) { if (!Refuses) Step(); Items.Remove(name); }
+        public IReadOnlyList<string> Names(string start) => [.. Items.Keys.Where(k => k.StartsWith(start, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    static SecretParts Parts(Vault vault) => new(vault, Prefix, Limit);
+    static string Text(int length, char c) => new(c, length);
+
+    public static void SecretsOfEverySizeComeBack()
+    {
+        foreach (var size in new[] { 0, 1, Limit - 2, Limit - 1, Limit, Limit + 1, 2 * Limit, 2 * Limit + 1, 9000 })
+        {
+            var vault = new Vault();
+            Check(Parts(vault).Save("a", Text(size, 'x')), $"{size}: not saved");
+            Same(Text(size, 'x'), Parts(vault).Load("a"), $"{size}");
+            Check(vault.Items.Keys.All(k => k.StartsWith(Prefix, StringComparison.Ordinal)), "a name without the prefix");
+        }
+        // A letter of three bytes on the border of two parts.
+        var text = Text(Limit - 1, 'x') + "€€€";
+        var other = new Vault();
+        Parts(other).Save("a", text);
+        Same(text, Parts(other).Load("a"), "a letter that is cut in two");
+        Same(null, Parts(other).Load("b"), "an unknown account");
+    }
+
+    public static void AStopAtAnyStepLeavesOneWholeSecret()
+    {
+        foreach (var (before, after) in new[] { (9000, 8000), (9000, 10), (10, 9000), (10, 20) })
+        {
+            var stops = 0;
+            for (var steps = 0; ; steps++)
+            {
+                var vault = new Vault();
+                Parts(vault).Save("a", Text(before, 'o'));
+                vault.StepsLeft = steps;
+                var ended = true;
+                try { Parts(vault).Save("a", Text(after, 'n')); } catch (IOException) { ended = false; stops++; }
+                var got = Parts(vault).Load("a");
+                Check(got == Text(before, 'o') || got == Text(after, 'n'), $"{before} to {after}, stopped after {steps}: {got?.Length.ToString() ?? "nothing"}");
+                if (ended) { Same(Text(after, 'n'), got, "a full save"); break; }
+                // The next save clears what the stop left.
+                vault.StepsLeft = int.MaxValue;
+                Parts(vault).Save("a", "z");
+                Same(1, vault.Items.Count, $"{before} to {after}, stopped after {steps}: entries after the next save");
+            }
+            Check(stops > 0, "it never stopped");
+        }
+    }
+
+    public static void ARefusedSaveKeepsTheOldSecret()
+    {
+        for (var writes = 0; writes < 4; writes++)
+        {
+            var vault = new Vault();
+            Parts(vault).Save("a", Text(9000, 'o'));
+            var items = vault.Items.Count;
+            (vault.Refuses, vault.StepsLeft) = (true, writes);
+            Check(!Parts(vault).Save("a", Text(8000, 'n')), "a refused save says it is saved");
+            Same(Text(9000, 'o'), Parts(vault).Load("a"), $"after {writes} writes");
+            Same(items, vault.Items.Count, $"entries after {writes} writes");
+        }
+    }
+
+    public static void ABrokenSecretIsNoSecret()
+    {
+        var vault = new Vault();
+        Parts(vault).Save("a", Text(9000, 'x'));
+        var part = vault.Items.Keys.First(k => k.EndsWith("/1", StringComparison.Ordinal));
+        vault.Items[part] = Encoding.UTF8.GetBytes(Text(Limit, 'y'));
+        Same(null, Parts(vault).Load("a"), "a part of another secret");
+        vault.Items.Remove(part);
+        Same(null, Parts(vault).Load("a"), "a part that is gone");
+    }
+
+    public static void DeleteLeavesNothingAndTouchesNoOther()
+    {
+        var vault = new Vault();
+        string[] ids = ["a", "a/b", "a*", "ab"];
+        foreach (var id in ids) Check(Parts(vault).Save(id, id + Text(6000, 'x')), $"{id}: not saved");
+        Parts(vault).Delete("a");
+        Same(null, Parts(vault).Load("a"), "a");
+        foreach (var id in ids[1..]) Same(id + Text(6000, 'x'), Parts(vault).Load(id), id);
+        foreach (var id in ids) Parts(vault).Delete(id);
+        Same(0, vault.Items.Count, "entries that stay");
+    }
+
+    // MARK: Shortcut, dates, chart
+
+    public static void ShortcutsReadAndWrite()
+    {
+        foreach (var text in new[] { "Ctrl+Alt+H", "Win+Shift+F12", "Alt+Space", "Ctrl+0" })
+        {
+            var normal = text == "Win+Shift+F12" ? "Shift+Win+F12" : text;
+            Same(normal, Shortcut.Parse(text)?.ToString(), text);
+        }
+        Same("Ctrl + Alt + H", Shortcut.Parse("ctrl+alt+h")?.Label, "label");
+        Same((3u, 0x48), (Shortcut.Parse("Ctrl+Alt+H")!.Value.Modifiers, Shortcut.Parse("Ctrl+Alt+H")!.Value.Key), "the numbers of Windows");
+        Same((12u, 0x7B), (Shortcut.Parse("Win+Shift+F12")!.Value.Modifiers, Shortcut.Parse("Win+Shift+F12")!.Value.Key), "the numbers of Windows");
+        foreach (var bad in new[] { null, "", "H", "Shift+H", "Ctrl", "Ctrl+", "Ctrl+Alt", "Foo+H", "Ctrl+F13", "Ctrl+?" })
+            Same(null, Shortcut.Parse(bad), $"\"{bad}\"");
+    }
+
+    public static void DateOrderComesFromThePattern()
+    {
+        foreach (var (pattern, first) in new[] { ("M/d/yyyy", false), ("dd/MM/yyyy", true), ("dd.MM.yyyy", true), ("yyyy-MM-dd", false), ("d 'de Mayo' M", true), ("'d' M/d", false), ("", false) })
+            Same(first, DateOrder.DayFirst(pattern), pattern);
+        foreach (var (pattern, twelve) in new[] { ("h:mm tt", true), ("hh:mm tt", true), ("HH:mm", false), ("H 'h' mm", false), ("", false) })
+            Same(twelve, DateOrder.TwelveHour(pattern), pattern);
+    }
+
+    static List<ChartPoint> Points(params double?[] values) =>
+        [.. values.Select((v, i) => new ChartPoint(DateTimeOffset.UnixEpoch.AddSeconds(i), v))];
+
+    public static void ChartLinesBreakAtAGapAndKeepAPeak()
+    {
+        var lines = ChartMath.Lines(Points(0, 1, null, 0.5, double.NaN, 2), 100, 50, 1, 5);
+        Same(3, lines.Count, "lines");
+        Same((0.0, 45.0), lines[0][0], "zero is at the bottom, inside the inset");
+        Same((20.0, 5.0), lines[0][1], "the top");
+        Same(2, lines[1].Count, "one point alone still shows");
+        Same((100.0, 5.0), lines[2][^1], "a value over the top stays inside");
+        var peak = ChartMath.Lines(Points([.. Enumerable.Range(0, 1001).Select(i => (double?)(i == 503 ? 1 : 0))]), 100, 50, 1, 0);
+        Check(peak[0].Count <= 101, $"{peak[0].Count} points for 100 pixels");
+        Check(peak[0].Any(p => p.Y == 0), "the peak is lost");
+        Same(0, ChartMath.Lines([], 100, 50, 1, 0).Count, "no points");
+        Same(45.0, ChartMath.Lines(Points(1, 1), 100, 50, 0, 5)[0][0].Y, "a top of zero");
+    }
+
+    public static void ThePointerReadsTheNearestPoint()
+    {
+        var points = Points(1, 2, null, 4);
+        Same(1.0, ChartMath.Nearest(points, 0)?.Value, "left");
+        Same(2.0, ChartMath.Nearest(points, 0.3)?.Value, "near the second");
+        Same(null, ChartMath.Nearest(points, 0.66), "in a gap");
+        Same(4.0, ChartMath.Nearest(points, 2)?.Value, "past the end");
+        Same(null, ChartMath.Nearest([], 0.5), "no points");
+    }
+}

@@ -117,7 +117,7 @@ public struct AIPriorityBoard: Equatable, Sendable {
             switch reason {
             case .burningFast(let r), .low(_, _, let r?):
                 guard let reset = line.resetsAt, r < reset.timeIntervalSince(now) else { return nil }
-                return AIDuration.text(seconds: r).map { "Out in \($0)" }
+                return AIDuration.text(seconds: r, now: now).map { "Out in \($0)" }
             case .useItOrLoseIt(let at): return AIDuration.text(from: now, to: at).map { "Resets in \($0)" }
             default: return nil
             }
@@ -208,12 +208,13 @@ public enum AIDuration {
         return text(from: now, to: now.addingTimeInterval(seconds))
     }
     /// A row's reset text: countdown ("4d 18h"), or the clock ("16:00", "Wed 16:00", "Nov 30"); "soon" once passed.
-    public static func reset(_ at: Date?, absolute: Bool, now: Date = Date(), calendar: Calendar = .current) -> String? {
+    public static func reset(_ at: Date?, absolute: Bool, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String? {
         guard let at else { return nil }
         if at <= now.addingTimeInterval(5 * 60) { return "soon" }
         guard absolute else { return text(from: now, to: at, calendar: calendar) }
         let f = DateFormatter()
         f.calendar = calendar
+        f.locale = locale
         // The calendar's own zone: a formatter keeps the system's otherwise, and the day test above
         // would then disagree with the time printed.
         f.timeZone = calendar.timeZone

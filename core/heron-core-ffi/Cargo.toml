@@ -1,0 +1,20 @@
+[package]
+name = "heron-core-ffi"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+# The file apps load: heron_core.dll (libheron_core.dylib on a Mac).
+name = "heron_core"
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+# Adds the op "test.panic", so a test can prove that a panic never crosses the border.
+# Never in a library that ships.
+panic-test = []
+
+[dependencies]
+# Renamed: this library has the same name.
+logic = { package = "heron-core", path = "../heron-core" }

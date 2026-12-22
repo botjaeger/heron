@@ -1,0 +1,476 @@
+[
+  {
+    "name": "number: a number",
+    "op": "parse.number",
+    "input": {"value":"42"},
+    "expected": 42
+  },
+  {
+    "name": "number: a JSON number",
+    "op": "parse.number",
+    "input": {"value":42.5},
+    "expected": 42.5
+  },
+  {
+    "name": "number: NaN as text",
+    "op": "parse.number",
+    "input": {"value":"nan"},
+    "expected": null
+  },
+  {
+    "name": "number: infinity as text",
+    "op": "parse.number",
+    "input": {"value":"inf"},
+    "expected": null
+  },
+  {
+    "name": "number: minus infinity as text",
+    "op": "parse.number",
+    "input": {"value":"-inf"},
+    "expected": null
+  },
+  {
+    "name": "number: a huge number",
+    "op": "parse.number",
+    "input": {"value":1.0000000000000001e+300},
+    "expected": null
+  },
+  {
+    "name": "number: a huge number as text",
+    "op": "parse.number",
+    "input": {"value":"1e300"},
+    "expected": null
+  },
+  {
+    "name": "number: the largest magnitude",
+    "op": "parse.number",
+    "input": {"value":1000000000000000},
+    "expected": 1000000000000000
+  },
+  {
+    "name": "number: over the largest magnitude",
+    "op": "parse.number",
+    "input": {"value":1000000000100000},
+    "expected": null
+  },
+  {
+    "name": "number: a negative number",
+    "op": "parse.number",
+    "input": {"value":-3},
+    "expected": -3
+  },
+  {
+    "name": "number: true is not a number",
+    "op": "parse.number",
+    "input": {"value":true},
+    "expected": null
+  },
+  {
+    "name": "number: false is not a number",
+    "op": "parse.number",
+    "input": {"value":false},
+    "expected": null
+  },
+  {
+    "name": "number: null",
+    "op": "parse.number",
+    "input": {"value":null},
+    "expected": null
+  },
+  {
+    "name": "number: a list",
+    "op": "parse.number",
+    "input": {"value":[1]},
+    "expected": null
+  },
+  {
+    "name": "number: an object",
+    "op": "parse.number",
+    "input": {"value":{"a":1}},
+    "expected": null
+  },
+  {
+    "name": "number: spaces and a tab around it",
+    "op": "parse.number",
+    "input": {"value":" \t42 "},
+    "expected": 42
+  },
+  {
+    "name": "number: a line break after it",
+    "op": "parse.number",
+    "input": {"value":"42\n"},
+    "expected": null
+  },
+  {
+    "name": "number: a no-break space before it",
+    "op": "parse.number",
+    "input": {"value":" 42"},
+    "expected": 42
+  },
+  {
+    "name": "number: empty text",
+    "op": "parse.number",
+    "input": {"value":""},
+    "expected": null
+  },
+  {
+    "name": "number: a comma",
+    "op": "parse.number",
+    "input": {"value":"1,5"},
+    "expected": null
+  },
+  {
+    "name": "number: an exponent",
+    "op": "parse.number",
+    "input": {"value":"1.5e3"},
+    "expected": 1500
+  },
+  {
+    "name": "number: a point at the end",
+    "op": "parse.number",
+    "input": {"value":"5."},
+    "expected": 5
+  },
+  {
+    "name": "number: a point at the start",
+    "op": "parse.number",
+    "input": {"value":".5"},
+    "expected": 0.5
+  },
+  {
+    "name": "number: a plus sign",
+    "op": "parse.number",
+    "input": {"value":"+7"},
+    "expected": 7
+  },
+  {
+    "name": "number: too small for a double",
+    "op": "parse.number",
+    "input": {"value":"1e-400"},
+    "expected": 0
+  },
+  {
+    "name": "date: with microseconds and an offset",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00.180046+00:00"},
+    "expected": 1795716000.1800001
+  },
+  {
+    "name": "date: without a fraction",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00+00:00"},
+    "expected": 1795716000
+  },
+  {
+    "name": "date: Z",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00Z"},
+    "expected": 1795716000
+  },
+  {
+    "name": "date: one fraction digit",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00.1Z"},
+    "expected": 1795716000.0999999
+  },
+  {
+    "name": "date: a fraction is cut, not rounded",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00.1809Z"},
+    "expected": 1795716000.1800001
+  },
+  {
+    "name": "date: east of UTC",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00+05:30"},
+    "expected": 1795696200
+  },
+  {
+    "name": "date: west of UTC without a colon",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00-0530"},
+    "expected": 1795735800
+  },
+  {
+    "name": "date: hours only",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00+14"},
+    "expected": 1795665600
+  },
+  {
+    "name": "date: before 1970",
+    "op": "parse.date",
+    "input": {"value":"1969-12-31T23:59:59.5Z"},
+    "expected": -0.5
+  },
+  {
+    "name": "date: no zone",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00"},
+    "expected": null
+  },
+  {
+    "name": "date: a day only",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26"},
+    "expected": null
+  },
+  {
+    "name": "date: a space for the T",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26 18:00:00Z"},
+    "expected": null
+  },
+  {
+    "name": "date: 30 February rolls on",
+    "op": "parse.date",
+    "input": {"value":"2026-02-30T00:00:00Z"},
+    "expected": 1772409600
+  },
+  {
+    "name": "date: month 13",
+    "op": "parse.date",
+    "input": {"value":"2026-13-01T00:00:00Z"},
+    "expected": null
+  },
+  {
+    "name": "date: hour 24 is the next midnight",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T24:00:00Z"},
+    "expected": 1795737600
+  },
+  {
+    "name": "date: hour 25",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T25:00:00Z"},
+    "expected": null
+  },
+  {
+    "name": "date: minute 60",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:60:00Z"},
+    "expected": null
+  },
+  {
+    "name": "date: second 60",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:60Z"},
+    "expected": null
+  },
+  {
+    "name": "date: a point without digits",
+    "op": "parse.date",
+    "input": {"value":"2026-11-26T18:00:00.Z"},
+    "expected": null
+  },
+  {
+    "name": "date: leap day",
+    "op": "parse.date",
+    "input": {"value":"2028-02-29T12:00:00Z"},
+    "expected": 1835438400
+  },
+  {
+    "name": "date: far away",
+    "op": "parse.date",
+    "input": {"value":"9999-12-31T23:59:59Z"},
+    "expected": 253402300799
+  },
+  {
+    "name": "date: seconds",
+    "op": "parse.date",
+    "input": {"value":1795602919},
+    "expected": 1795602919
+  },
+  {
+    "name": "date: milliseconds",
+    "op": "parse.date",
+    "input": {"value":1795602919000},
+    "expected": 1795602919
+  },
+  {
+    "name": "date: seconds with a fraction",
+    "op": "parse.date",
+    "input": {"value":1795602919.25},
+    "expected": 1795602919.25
+  },
+  {
+    "name": "date: seconds as text",
+    "op": "parse.date",
+    "input": {"value":"1795602919"},
+    "expected": 1795602919
+  },
+  {
+    "name": "date: milliseconds as text",
+    "op": "parse.date",
+    "input": {"value":"1795602919000"},
+    "expected": 1795602919
+  },
+  {
+    "name": "date: text with a space",
+    "op": "parse.date",
+    "input": {"value":" 1795602919"},
+    "expected": null
+  },
+  {
+    "name": "date: just under the milliseconds border",
+    "op": "parse.date",
+    "input": {"value":9999999999},
+    "expected": 9999999999
+  },
+  {
+    "name": "date: the milliseconds border",
+    "op": "parse.date",
+    "input": {"value":10000000000},
+    "expected": 10000000
+  },
+  {
+    "name": "date: negative seconds",
+    "op": "parse.date",
+    "input": {"value":-86400},
+    "expected": -86400
+  },
+  {
+    "name": "date: too large",
+    "op": "parse.date",
+    "input": {"value":1.0000000000000001e+300},
+    "expected": null
+  },
+  {
+    "name": "date: not a date",
+    "op": "parse.date",
+    "input": {"value":"soon"},
+    "expected": null
+  },
+  {
+    "name": "date: empty text",
+    "op": "parse.date",
+    "input": {"value":""},
+    "expected": null
+  },
+  {
+    "name": "date: null",
+    "op": "parse.date",
+    "input": {"value":null},
+    "expected": null
+  },
+  {
+    "name": "date: true",
+    "op": "parse.date",
+    "input": {"value":true},
+    "expected": null
+  },
+  {
+    "name": "date: an object",
+    "op": "parse.date",
+    "input": {"value":{}},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: seconds",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"120"},
+    "expected": 120
+  },
+  {
+    "name": "Retry-After: seconds with spaces",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":" 120 "},
+    "expected": 120
+  },
+  {
+    "name": "Retry-After: a fraction",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"1.5"},
+    "expected": 1.5
+  },
+  {
+    "name": "Retry-After: negative",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"-5"},
+    "expected": 0
+  },
+  {
+    "name": "Retry-After: a date",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Jan 2027 08:01:30 GMT"},
+    "expected": 90
+  },
+  {
+    "name": "Retry-After: a date already past",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Jan 2027 07:00:00 GMT"},
+    "expected": 0
+  },
+  {
+    "name": "Retry-After: a date with the wrong weekday",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Mon, 15 Jan 2027 08:01:30 GMT"},
+    "expected": 90
+  },
+  {
+    "name": "Retry-After: a date in UTC",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Jan 2027 08:01:30 UTC"},
+    "expected": 90
+  },
+  {
+    "name": "Retry-After: a date with an offset",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Jan 2027 10:01:30 +0200"},
+    "expected": 90
+  },
+  {
+    "name": "Retry-After: a day the month does not have",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Sun, 31 Feb 2027 08:01:30 GMT"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: a date without a zone",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Jan 2027 08:01:30"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: a date with an unknown month",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"Fri, 15 Foo 2027 08:01:30 GMT"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: words",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"soon"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: empty text",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":""},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: no header",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":null},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: NaN",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"nan"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: infinity",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"inf"},
+    "expected": null
+  },
+  {
+    "name": "Retry-After: a large number",
+    "op": "parse.retryAfter",
+    "input": {"now":1800000000,"value":"1e300"},
+    "expected": 1.0000000000000001e+300
+  }
+]

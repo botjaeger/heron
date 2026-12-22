@@ -70,10 +70,12 @@ public struct AIResetPlan: Equatable, Sendable {
         let end = now.addingTimeInterval(Self.span)
         var result: [Beyond] = []
         for kind in kinds {
+            var places: [Date?: Int] = [:]
             for date in kind.expiries where date.map({ $0 > end }) ?? true {
-                if let i = result.firstIndex(where: { $0.kind == kind.kind && $0.date == date }) {
+                if let i = places[date] {
                     result[i].count += 1
                 } else {
+                    places[date] = result.count
                     result.append(Beyond(kind: kind.kind, count: 1, date: date))
                 }
             }
@@ -108,11 +110,13 @@ public struct AIResetPlan: Equatable, Sendable {
     public func day(at date: Date, calendar: Calendar = .current) -> Day {
         let start = calendar.startOfDay(for: date)
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
-        let away = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: start).day ?? 0
+        // Rounded: a day the clocks change on is an hour longer or shorter than the others.
+        let away = Int((start.timeIntervalSince(calendar.startOfDay(for: now)) / 86400).rounded())
         func within(_ d: Date) -> Bool { d >= start && d < end }
         var items: [Day.Item] = []
         for kind in kinds {
-            for d in kind.expiries.compactMap({ $0 }) where within(d) && !items.contains(.expires(kind.kind, d)) {
+            var seen: Set<Date> = []
+            for d in kind.expiries.compactMap({ $0 }) where within(d) && seen.insert(d).inserted {
                 items.append(.expires(kind.kind, d))
             }
         }
@@ -135,7 +139,10 @@ public struct AIResetPlan: Equatable, Sendable {
     }
 
     /// `soon`: how far ahead a reset counts as running out soon (`Warnings.resetSoon`).
-    public static func make(account: AIAccount, reading: AIReading?, soon: TimeInterval, now: Date = Date()) -> AIResetPlan {
+    /// `calendar` and `locale` write the dates in the advice.
+    public static func make(
+        account: AIAccount, reading: AIReading?, soon: TimeInterval, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current
+    ) -> AIResetPlan {
         let grants = reading?.grants ?? []
         let end = now.addingTimeInterval(span)
         let all = AIResetGrant.list(grants)
@@ -160,7 +167,7 @@ public struct AIResetPlan: Equatable, Sendable {
 
         var plan = AIResetPlan(
             now: now, expiries: dated.filter { $0 <= end }, later: dated.filter { $0 > end }, lanes: lanes, kinds: kinds, advice: nil)
-        plan.advice = advice(plan, soon: soon)
+        plan.advice = advice(plan, soon: soon, calendar: calendar, locale: locale)
         return plan
     }
 
@@ -194,8 +201,9 @@ public struct AIResetPlan: Equatable, Sendable {
 
     // MARK: Advice
 
-    static func advice(_ plan: AIResetPlan, soon: TimeInterval) -> Advice? {
+    static func advice(_ plan: AIResetPlan, soon: TimeInterval, calendar: Calendar, locale: Locale) -> Advice? {
         let now = plan.now
+        func clock(_ date: Date) -> String? { AIDuration.reset(date, absolute: true, now: now, calendar: calendar, locale: locale) }
         let usable = plan.kinds.filter { $0.usable != nil }
         let soonCount = plan.kinds.flatMap(\.expiries).compactMap { $0 }.filter { $0.timeIntervalSince(now) <= soon }.count
         let days = Int((soon / 86400).rounded())
@@ -210,21 +218,21 @@ public struct AIResetPlan: Equatable, Sendable {
                 return Advice(
                     text: "\(lead) within \(days) days, and \(outNames) \(unique(outNow).count == 1 ? "is" : "are") out now. Using one refills \(them) at once.", urgent: true)
             }
-            if let advice = spendFirst(plan, soon: soon) { return advice }
+            if let advice = spendFirst(plan, soon: soon, calendar: calendar, locale: locale) { return advice }
             return Advice(
                 text: "\(lead) within \(days) days. Use \(soonCount == 1 ? "it" : "them") when a limit runs low, or \(soonCount == 1 ? "it is" : "they are") lost.", urgent: true)
         }
         // A limit a usable reset refills is out now.
         if let lane = outNow.first, let kind = usable.first(where: { $0.gains.contains(lane) }) {
-            let back = lane.refills.first.flatMap { AIDuration.reset($0, absolute: true, now: now) }
+            let back = lane.refills.first.flatMap(clock)
             return Advice(text: "\(lane.title) is out\(back.map { " until \($0)" } ?? ""). A \(kind.kind.freeName) refills it now.", urgent: false)
         }
         // A limit a usable reset refills runs out at this pace before it refills.
         for kind in usable {
             for lane in kind.gains {
                 guard let out = lane.out, let back = lane.refills.first,
-                    let runs = AIDuration.text(from: now, to: out.lowerBound), let wait = AIDuration.text(from: out.lowerBound, to: back),
-                    let at = AIDuration.reset(back, absolute: true, now: now)
+                    let runs = AIDuration.text(from: now, to: out.lowerBound, calendar: calendar), let wait = AIDuration.text(from: out.lowerBound, to: back, calendar: calendar),
+                    let at = clock(back)
                 else { continue }
                 return Advice(
                     text: "At this pace \(lane.title) runs out in \(runs) and stays out \(wait), until \(at). Use the \(kind.kind.freeName) then to skip the wait.",
@@ -232,10 +240,10 @@ public struct AIResetPlan: Equatable, Sendable {
             }
         }
         // The weekly limit resets with much of it unused.
-        if let lane = plan.weekly, let unused = lane.unused, let back = lane.refills.first, let at = AIDuration.reset(back, absolute: true, now: now) {
+        if let lane = plan.weekly, let unused = lane.unused, let back = lane.refills.first, let at = clock(back) {
             var text = "At this pace about \(percent(unused)) of \(lane.title) is unused when it resets \(at)."
             text += " Use it before then: it does not carry over."
-            if let kind = usable.first, let end = kind.usable?.expiresAt, end > back, let expires = AIDuration.reset(end, absolute: true, now: now) {
+            if let kind = usable.first, let end = kind.usable?.expiresAt, end > back, let expires = clock(end) {
                 text += " Keep the \(kind.kind.freeName) for after that; it expires \(expires)."
             }
             return Advice(text: text, urgent: false)
@@ -259,12 +267,13 @@ public struct AIResetPlan: Equatable, Sendable {
 
     /// A free reset expires soon and the limit it refills still has some left: use that up first, in
     /// the order the two dates come. The weekly limit counts first, being the one worth most.
-    static func spendFirst(_ plan: AIResetPlan, soon: TimeInterval) -> Advice? {
+    static func spendFirst(_ plan: AIResetPlan, soon: TimeInterval, calendar: Calendar, locale: Locale) -> Advice? {
         let now = plan.now
+        func clock(_ date: Date) -> String? { AIDuration.reset(date, absolute: true, now: now, calendar: calendar, locale: locale) }
         for kind in plan.kinds {
-            guard let end = kind.usable?.expiresAt, end > now, end.timeIntervalSince(now) <= soon, let expires = AIDuration.reset(end, absolute: true, now: now),
+            guard let end = kind.usable?.expiresAt, end > now, end.timeIntervalSince(now) <= soon, let expires = clock(end),
                 let lane = kind.gains.first(where: { $0.key == "weekly" }) ?? kind.gains.first(where: { ($0.period ?? 0) > AIPeriod.day }),
-                lane.left > 0, let back = lane.refills.first, let resets = AIDuration.reset(back, absolute: true, now: now)
+                lane.left > 0, let back = lane.refills.first, let resets = clock(back)
             else { continue }
             let rest = lane.left >= 0.995 ? "all of \(lane.title)" : "the \(percent(lane.left)) left of \(lane.title)"
             if back < end {

@@ -1,0 +1,758 @@
+[
+  {
+    "name": "percent 0.234",
+    "op": "format.percent",
+    "input": {"fraction":0.23400000000000001},
+    "expected": "23%"
+  },
+  {
+    "name": "percent 1.7",
+    "op": "format.percent",
+    "input": {"fraction":1.7},
+    "expected": "100%"
+  },
+  {
+    "name": "percent -0.2",
+    "op": "format.percent",
+    "input": {"fraction":-0.20000000000000001},
+    "expected": "0%"
+  },
+  {
+    "name": "percent 0",
+    "op": "format.percent",
+    "input": {"fraction":0},
+    "expected": "0%"
+  },
+  {
+    "name": "percent 1",
+    "op": "format.percent",
+    "input": {"fraction":1},
+    "expected": "100%"
+  },
+  {
+    "name": "percent 0.005",
+    "op": "format.percent",
+    "input": {"fraction":0.0050000000000000001},
+    "expected": "1%"
+  },
+  {
+    "name": "percent 0.125",
+    "op": "format.percent",
+    "input": {"fraction":0.125},
+    "expected": "13%"
+  },
+  {
+    "name": "percent 0.995",
+    "op": "format.percent",
+    "input": {"fraction":0.995},
+    "expected": "100%"
+  },
+  {
+    "name": "percent 0.145",
+    "op": "format.percent",
+    "input": {"fraction":0.14499999999999999},
+    "expected": "14%"
+  },
+  {
+    "name": "percent 1e+300",
+    "op": "format.percent",
+    "input": {"fraction":1.0000000000000001e+300},
+    "expected": "100%"
+  },
+  {
+    "name": "bytes 0",
+    "op": "format.bytes",
+    "input": {"value":0},
+    "expected": "0 KB"
+  },
+  {
+    "name": "bytes 511",
+    "op": "format.bytes",
+    "input": {"value":511},
+    "expected": "0 KB"
+  },
+  {
+    "name": "bytes 512",
+    "op": "format.bytes",
+    "input": {"value":512},
+    "expected": "0 KB"
+  },
+  {
+    "name": "bytes 1536",
+    "op": "format.bytes",
+    "input": {"value":1536},
+    "expected": "2 KB"
+  },
+  {
+    "name": "bytes 1048575",
+    "op": "format.bytes",
+    "input": {"value":1048575},
+    "expected": "1024 KB"
+  },
+  {
+    "name": "bytes 1048576",
+    "op": "format.bytes",
+    "input": {"value":1048576},
+    "expected": "1 MB"
+  },
+  {
+    "name": "bytes 1572864",
+    "op": "format.bytes",
+    "input": {"value":1572864},
+    "expected": "2 MB"
+  },
+  {
+    "name": "bytes 2621440",
+    "op": "format.bytes",
+    "input": {"value":2621440},
+    "expected": "2 MB"
+  },
+  {
+    "name": "bytes 1073741823",
+    "op": "format.bytes",
+    "input": {"value":1073741823},
+    "expected": "1024 MB"
+  },
+  {
+    "name": "bytes 1073741824",
+    "op": "format.bytes",
+    "input": {"value":1073741824},
+    "expected": "1.0 GB"
+  },
+  {
+    "name": "bytes 19540000000",
+    "op": "format.bytes",
+    "input": {"value":19540000000},
+    "expected": "18.2 GB"
+  },
+  {
+    "name": "bytes 107374182400",
+    "op": "format.bytes",
+    "input": {"value":107374182400},
+    "expected": "100 GB"
+  },
+  {
+    "name": "bytes 107320495308",
+    "op": "format.bytes",
+    "input": {"value":107320495308},
+    "expected": "99.9 GB"
+  },
+  {
+    "name": "bytes 1073741824000",
+    "op": "format.bytes",
+    "input": {"value":1073741824000},
+    "expected": "1.0 TB"
+  },
+  {
+    "name": "bytes 1099511627776",
+    "op": "format.bytes",
+    "input": {"value":1099511627776},
+    "expected": "1.0 TB"
+  },
+  {
+    "name": "bytes 18446744073709551615",
+    "op": "format.bytes",
+    "input": {"value":18446744073709551615},
+    "expected": "16777216.0 TB"
+  },
+  {
+    "name": "diskBytes 0",
+    "op": "format.diskBytes",
+    "input": {"value":0},
+    "expected": "0 GB"
+  },
+  {
+    "name": "diskBytes 499999999",
+    "op": "format.diskBytes",
+    "input": {"value":499999999},
+    "expected": "0 GB"
+  },
+  {
+    "name": "diskBytes 500000000",
+    "op": "format.diskBytes",
+    "input": {"value":500000000},
+    "expected": "0 GB"
+  },
+  {
+    "name": "diskBytes 1500000000",
+    "op": "format.diskBytes",
+    "input": {"value":1500000000},
+    "expected": "2 GB"
+  },
+  {
+    "name": "diskBytes 2500000000",
+    "op": "format.diskBytes",
+    "input": {"value":2500000000},
+    "expected": "2 GB"
+  },
+  {
+    "name": "diskBytes 994000000000",
+    "op": "format.diskBytes",
+    "input": {"value":994000000000},
+    "expected": "994 GB"
+  },
+  {
+    "name": "diskBytes 999999999999",
+    "op": "format.diskBytes",
+    "input": {"value":999999999999},
+    "expected": "1000 GB"
+  },
+  {
+    "name": "diskBytes 1000000000000",
+    "op": "format.diskBytes",
+    "input": {"value":1000000000000},
+    "expected": "1.0 TB"
+  },
+  {
+    "name": "diskBytes 2050000000000",
+    "op": "format.diskBytes",
+    "input": {"value":2050000000000},
+    "expected": "2.0 TB"
+  },
+  {
+    "name": "diskBytes 18446744073709551615",
+    "op": "format.diskBytes",
+    "input": {"value":18446744073709551615},
+    "expected": "18446744.1 TB"
+  },
+  {
+    "name": "rate 0",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":0},
+    "expected": "0 B/s"
+  },
+  {
+    "name": "rate 0.5",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":0.5},
+    "expected": "0 B/s"
+  },
+  {
+    "name": "rate 1.5",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":1.5},
+    "expected": "2 B/s"
+  },
+  {
+    "name": "rate 999.4",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":999.39999999999998},
+    "expected": "999 B/s"
+  },
+  {
+    "name": "rate 999.6",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":999.60000000000002},
+    "expected": "1000 B/s"
+  },
+  {
+    "name": "rate 1000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":1000},
+    "expected": "1 KB/s"
+  },
+  {
+    "name": "rate 1500",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":1500},
+    "expected": "2 KB/s"
+  },
+  {
+    "name": "rate 2500",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":2500},
+    "expected": "2 KB/s"
+  },
+  {
+    "name": "rate 312000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":312000},
+    "expected": "312 KB/s"
+  },
+  {
+    "name": "rate 999999",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":999999},
+    "expected": "1000 KB/s"
+  },
+  {
+    "name": "rate 1000000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":1000000},
+    "expected": "1.0 MB/s"
+  },
+  {
+    "name": "rate 8400000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":8400000},
+    "expected": "8.4 MB/s"
+  },
+  {
+    "name": "rate 9960000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":9960000},
+    "expected": "10.0 MB/s"
+  },
+  {
+    "name": "rate 9999999",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":9999999},
+    "expected": "10.0 MB/s"
+  },
+  {
+    "name": "rate 10000000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":10000000},
+    "expected": "10 MB/s"
+  },
+  {
+    "name": "rate 12500000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":12500000},
+    "expected": "12 MB/s"
+  },
+  {
+    "name": "rate 999999999",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":999999999},
+    "expected": "1000 MB/s"
+  },
+  {
+    "name": "rate 1000000000",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":1000000000},
+    "expected": "1.0 GB/s"
+  },
+  {
+    "name": "rate 10000000000000.0",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":10000000000000},
+    "expected": "10000.0 GB/s"
+  },
+  {
+    "name": "rate -5",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":-5},
+    "expected": "-5 B/s"
+  },
+  {
+    "name": "rate -0.4",
+    "op": "format.rate",
+    "input": {"bytesPerSecond":-0.40000000000000002},
+    "expected": "-0 B/s"
+  },
+  {
+    "name": "rate 100 bits True",
+    "op": "format.rate",
+    "input": {"bits":true,"bytesPerSecond":100},
+    "expected": "800 b/s"
+  },
+  {
+    "name": "rate 1000000 bits True",
+    "op": "format.rate",
+    "input": {"bits":true,"bytesPerSecond":1000000},
+    "expected": "8.0 Mb/s"
+  },
+  {
+    "name": "rate 1250000 bits True",
+    "op": "format.rate",
+    "input": {"bits":true,"bytesPerSecond":1250000},
+    "expected": "10 Mb/s"
+  },
+  {
+    "name": "rate 8400000 bits True",
+    "op": "format.rate",
+    "input": {"bits":true,"bytesPerSecond":8400000},
+    "expected": "67 Mb/s"
+  },
+  {
+    "name": "rate 125000000 bits True",
+    "op": "format.rate",
+    "input": {"bits":true,"bytesPerSecond":125000000},
+    "expected": "1.0 Gb/s"
+  },
+  {
+    "name": "temperature 62.4",
+    "op": "format.temperature",
+    "input": {"celsius":62.399999999999999},
+    "expected": "62°"
+  },
+  {
+    "name": "temperature 62.5",
+    "op": "format.temperature",
+    "input": {"celsius":62.5},
+    "expected": "63°"
+  },
+  {
+    "name": "temperature -0.4",
+    "op": "format.temperature",
+    "input": {"celsius":-0.40000000000000002},
+    "expected": "0°"
+  },
+  {
+    "name": "temperature -0.5",
+    "op": "format.temperature",
+    "input": {"celsius":-0.5},
+    "expected": "-1°"
+  },
+  {
+    "name": "temperature -12.5",
+    "op": "format.temperature",
+    "input": {"celsius":-12.5},
+    "expected": "-13°"
+  },
+  {
+    "name": "temperature 0",
+    "op": "format.temperature",
+    "input": {"celsius":0},
+    "expected": "0°"
+  },
+  {
+    "name": "temperature 100 unit fahrenheit",
+    "op": "format.temperature",
+    "input": {"celsius":100,"unit":"fahrenheit"},
+    "expected": "212°"
+  },
+  {
+    "name": "temperature 37 unit fahrenheit",
+    "op": "format.temperature",
+    "input": {"celsius":37,"unit":"fahrenheit"},
+    "expected": "99°"
+  },
+  {
+    "name": "temperature -40 unit fahrenheit",
+    "op": "format.temperature",
+    "input": {"celsius":-40,"unit":"fahrenheit"},
+    "expected": "-40°"
+  },
+  {
+    "name": "temperature 36.5 unit fahrenheit",
+    "op": "format.temperature",
+    "input": {"celsius":36.5,"unit":"fahrenheit"},
+    "expected": "98°"
+  },
+  {
+    "name": "converted 95 to fahrenheit",
+    "op": "format.converted",
+    "input": {"celsius":95,"to":"fahrenheit"},
+    "expected": 203
+  },
+  {
+    "name": "converted 36.6 to fahrenheit",
+    "op": "format.converted",
+    "input": {"celsius":36.600000000000001,"to":"fahrenheit"},
+    "expected": 97.88000000000001
+  },
+  {
+    "name": "converted -40 to fahrenheit",
+    "op": "format.converted",
+    "input": {"celsius":-40,"to":"fahrenheit"},
+    "expected": -40
+  },
+  {
+    "name": "converted 95.5 to celsius",
+    "op": "format.converted",
+    "input": {"celsius":95.5,"to":"celsius"},
+    "expected": 95.5
+  },
+  {
+    "name": "celsius 212 from fahrenheit",
+    "op": "format.celsius",
+    "input": {"from":"fahrenheit","value":212},
+    "expected": 100
+  },
+  {
+    "name": "celsius 203 from fahrenheit",
+    "op": "format.celsius",
+    "input": {"from":"fahrenheit","value":203},
+    "expected": 95
+  },
+  {
+    "name": "celsius 98.6 from fahrenheit",
+    "op": "format.celsius",
+    "input": {"from":"fahrenheit","value":98.599999999999994},
+    "expected": 37
+  },
+  {
+    "name": "celsius 50 from celsius",
+    "op": "format.celsius",
+    "input": {"from":"celsius","value":50},
+    "expected": 50
+  },
+  {
+    "name": "watts 4.44",
+    "op": "format.watts",
+    "input": {"value":4.4400000000000004},
+    "expected": "4.4 W"
+  },
+  {
+    "name": "watts 4.45",
+    "op": "format.watts",
+    "input": {"value":4.4500000000000002},
+    "expected": "4.5 W"
+  },
+  {
+    "name": "watts 0.25",
+    "op": "format.watts",
+    "input": {"value":0.25},
+    "expected": "0.2 W"
+  },
+  {
+    "name": "watts 0.35",
+    "op": "format.watts",
+    "input": {"value":0.34999999999999998},
+    "expected": "0.3 W"
+  },
+  {
+    "name": "watts 14.2",
+    "op": "format.watts",
+    "input": {"value":14.199999999999999},
+    "expected": "14 W"
+  },
+  {
+    "name": "watts 9.96",
+    "op": "format.watts",
+    "input": {"value":9.9600000000000009},
+    "expected": "10.0 W"
+  },
+  {
+    "name": "watts 10",
+    "op": "format.watts",
+    "input": {"value":10},
+    "expected": "10 W"
+  },
+  {
+    "name": "watts 10.5",
+    "op": "format.watts",
+    "input": {"value":10.5},
+    "expected": "10 W"
+  },
+  {
+    "name": "watts 11.5",
+    "op": "format.watts",
+    "input": {"value":11.5},
+    "expected": "12 W"
+  },
+  {
+    "name": "watts -12.6",
+    "op": "format.watts",
+    "input": {"value":-12.6},
+    "expected": "-13 W"
+  },
+  {
+    "name": "watts -3.21",
+    "op": "format.watts",
+    "input": {"value":-3.21},
+    "expected": "-3.2 W"
+  },
+  {
+    "name": "watts 0",
+    "op": "format.watts",
+    "input": {"value":0},
+    "expected": "0.0 W"
+  },
+  {
+    "name": "watts -0.04",
+    "op": "format.watts",
+    "input": {"value":-0.040000000000000001},
+    "expected": "-0.0 W"
+  },
+  {
+    "name": "rpm 2400",
+    "op": "format.rpm",
+    "input": {"value":2400},
+    "expected": "2,400 rpm"
+  },
+  {
+    "name": "rpm 980",
+    "op": "format.rpm",
+    "input": {"value":980},
+    "expected": "980 rpm"
+  },
+  {
+    "name": "rpm 999.5",
+    "op": "format.rpm",
+    "input": {"value":999.5},
+    "expected": "1,000 rpm"
+  },
+  {
+    "name": "rpm 1000",
+    "op": "format.rpm",
+    "input": {"value":1000},
+    "expected": "1,000 rpm"
+  },
+  {
+    "name": "rpm 0",
+    "op": "format.rpm",
+    "input": {"value":0},
+    "expected": "0 rpm"
+  },
+  {
+    "name": "rpm -20",
+    "op": "format.rpm",
+    "input": {"value":-20},
+    "expected": "0 rpm"
+  },
+  {
+    "name": "rpm 1000000",
+    "op": "format.rpm",
+    "input": {"value":1000000},
+    "expected": "1000,000 rpm"
+  },
+  {
+    "name": "rpm 12345.6",
+    "op": "format.rpm",
+    "input": {"value":12345.6},
+    "expected": "12,346 rpm"
+  },
+  {
+    "name": "rpm 2005",
+    "op": "format.rpm",
+    "input": {"value":2005},
+    "expected": "2,005 rpm"
+  },
+  {
+    "name": "minutes 310",
+    "op": "format.minutes",
+    "input": {"value":310},
+    "expected": "5h 10m"
+  },
+  {
+    "name": "minutes 59",
+    "op": "format.minutes",
+    "input": {"value":59},
+    "expected": "59m"
+  },
+  {
+    "name": "minutes 60",
+    "op": "format.minutes",
+    "input": {"value":60},
+    "expected": "1h 0m"
+  },
+  {
+    "name": "minutes 0",
+    "op": "format.minutes",
+    "input": {"value":0},
+    "expected": "0m"
+  },
+  {
+    "name": "minutes 1440",
+    "op": "format.minutes",
+    "input": {"value":1440},
+    "expected": "24h 0m"
+  },
+  {
+    "name": "minutes -5",
+    "op": "format.minutes",
+    "input": {"value":-5},
+    "expected": "-5m"
+  },
+  {
+    "name": "minutes 125",
+    "op": "format.minutes",
+    "input": {"value":125},
+    "expected": "2h 5m"
+  },
+  {
+    "name": "gigahertz 4056",
+    "op": "format.gigahertz",
+    "input": {"mhz":4056},
+    "expected": "4.1 GHz"
+  },
+  {
+    "name": "gigahertz 600",
+    "op": "format.gigahertz",
+    "input": {"mhz":600},
+    "expected": "0.6 GHz"
+  },
+  {
+    "name": "gigahertz 0",
+    "op": "format.gigahertz",
+    "input": {"mhz":0},
+    "expected": "0.0 GHz"
+  },
+  {
+    "name": "gigahertz 3250",
+    "op": "format.gigahertz",
+    "input": {"mhz":3250},
+    "expected": "3.2 GHz"
+  },
+  {
+    "name": "gigahertz 3350",
+    "op": "format.gigahertz",
+    "input": {"mhz":3350},
+    "expected": "3.4 GHz"
+  },
+  {
+    "name": "gigahertz 24",
+    "op": "format.gigahertz",
+    "input": {"mhz":24},
+    "expected": "0.0 GHz"
+  },
+  {
+    "name": "uptime 0 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1800000000},
+    "expected": "0m"
+  },
+  {
+    "name": "uptime 59 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799999941},
+    "expected": "0m"
+  },
+  {
+    "name": "uptime 60 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799999940},
+    "expected": "1m"
+  },
+  {
+    "name": "uptime 3599 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799996401},
+    "expected": "59m"
+  },
+  {
+    "name": "uptime 3600 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799996400},
+    "expected": "1h 0m"
+  },
+  {
+    "name": "uptime 3661 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799996339},
+    "expected": "1h 1m"
+  },
+  {
+    "name": "uptime 86399 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799913601},
+    "expected": "23h 59m"
+  },
+  {
+    "name": "uptime 86400 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799913600},
+    "expected": "1d 0h"
+  },
+  {
+    "name": "uptime 90061 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1799909939},
+    "expected": "1d 1h"
+  },
+  {
+    "name": "uptime 8640000 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1791360000},
+    "expected": "100d 0h"
+  },
+  {
+    "name": "uptime -120 s",
+    "op": "format.uptime",
+    "input": {"now":1800000000,"since":1800000120},
+    "expected": "-2m"
+  }
+]

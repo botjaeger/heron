@@ -1,0 +1,248 @@
+[
+  {
+    "name": "thresholds 90 and 1",
+    "op": "ai.thresholds",
+    "input": {"critical":1,"warning":90},
+    "expected": {"critical":5,"warning":70}
+  },
+  {
+    "name": "thresholds 20 and 25",
+    "op": "ai.thresholds",
+    "input": {"critical":25,"warning":20},
+    "expected": {"critical":15,"warning":20}
+  },
+  {
+    "name": "thresholds 30 and 10",
+    "op": "ai.thresholds",
+    "input": {"critical":10,"warning":30},
+    "expected": {"critical":10,"warning":30}
+  },
+  {
+    "name": "thresholds 0 and 0",
+    "op": "ai.thresholds",
+    "input": {"critical":0,"warning":0},
+    "expected": {"critical":5,"warning":20}
+  },
+  {
+    "name": "thresholds 70 and 25",
+    "op": "ai.thresholds",
+    "input": {"critical":25,"warning":70},
+    "expected": {"critical":25,"warning":70}
+  },
+  {
+    "name": "thresholds 25 and 24",
+    "op": "ai.thresholds",
+    "input": {"critical":24,"warning":25},
+    "expected": {"critical":20,"warning":25}
+  },
+  {
+    "name": "pace: ahead",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":30},
+    "expected": {"projectedFraction":0.59999999999999998,"runway":705600,"share":0.5,"status":"ahead","tooltip":"~40% left at reset"}
+  },
+  {
+    "name": "pace: on track",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800296352,"used":49},
+    "expected": {"projectedFraction":0.96078431372549022,"runway":321037.71428571426,"share":0.51000000000000001,"status":"onTrack","tooltip":"~96% used at reset"}
+  },
+  {
+    "name": "pace: behind",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":80},
+    "expected": {"projectedFraction":1.6000000000000001,"runway":75599.999999999971,"share":0.5,"status":"behind","tooltip":"~60% over limit at reset"}
+  },
+  {
+    "name": "pace: too early in the window",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800604770,"used":5},
+    "expected": null
+  },
+  {
+    "name": "pace: no window",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":null,"used":5},
+    "expected": null
+  },
+  {
+    "name": "pace: no length",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":null,"resetsAt":1800302400,"used":5},
+    "expected": null
+  },
+  {
+    "name": "pace: nothing used never runs out",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":0},
+    "expected": {"projectedFraction":0,"runway":null,"share":0.5,"status":"ahead","tooltip":"~100% left at reset"}
+  },
+  {
+    "name": "pace: used up",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":100},
+    "expected": {"projectedFraction":2,"runway":0,"share":0.5,"status":"behind","tooltip":"~100% over limit at reset"}
+  },
+  {
+    "name": "pace: over the limit",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":130},
+    "expected": {"projectedFraction":2.6000000000000001,"runway":0,"share":0.5,"status":"behind","tooltip":"~160% over limit at reset"}
+  },
+  {
+    "name": "pace: under 5% used and behind is too little to say",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800586656,"used":4},
+    "expected": null
+  },
+  {
+    "name": "pace: exactly 90% is ahead",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":45},
+    "expected": {"projectedFraction":0.90000000000000002,"runway":369600,"share":0.5,"status":"ahead","tooltip":"~10% left at reset"}
+  },
+  {
+    "name": "pace: exactly the limit is on track",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":50},
+    "expected": {"projectedFraction":1,"runway":302400,"share":0.5,"status":"onTrack","tooltip":"~100% used at reset"}
+  },
+  {
+    "name": "pace: the window has ended",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800000000,"used":50},
+    "expected": null
+  },
+  {
+    "name": "pace: at the first minute of an hour",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":3600,"resetsAt":1800003540,"used":10},
+    "expected": {"projectedFraction":6,"runway":540,"share":0.016666666666666666,"status":"behind","tooltip":"~500% over limit at reset"}
+  },
+  {
+    "name": "pace: a second before it",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":3600,"resetsAt":1800003541,"used":10},
+    "expected": null
+  },
+  {
+    "name": "pace: no limit",
+    "op": "ai.pace",
+    "input": {"limit":0,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":5},
+    "expected": null
+  },
+  {
+    "name": "pace: a window without a length",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":0,"resetsAt":1800000010,"used":5},
+    "expected": null
+  },
+  {
+    "name": "pace: half a percent rounds up",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":604800,"resetsAt":1800302400,"used":30.25},
+    "expected": {"projectedFraction":0.60499999999999998,"runway":697269.42148760334,"share":0.5,"status":"ahead","tooltip":"~40% left at reset"}
+  },
+  {
+    "name": "pace: a tiny window",
+    "op": "ai.pace",
+    "input": {"limit":100,"now":1800000000,"period":1e-10,"resetsAt":1800000000,"used":50},
+    "expected": null
+  },
+  {
+    "name": "board: each limit in its section",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800411264,"type":"limit","unit":"percent","used":51}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":92}}},{"account":{"id":"c","label":"c","pinned":[],"provider":"claude"},"metric":{"key":"monthly","title":"monthly","value":{"limit":100,"period":2592000,"resetsAt":1801728000,"type":"limit","unit":"percent","used":75}}},{"account":{"id":"d","label":"d","pinned":[],"provider":"claude"},"metric":{"key":"spark","title":"spark","value":{"limit":100,"period":18000,"resetsAt":1800007200,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"e","label":"e","pinned":[],"provider":"claude"},"metric":{"key":"opus","title":"opus","value":{"limit":100,"period":604800,"resetsAt":1800032400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"f","label":"f","pinned":[],"provider":"claude"},"metric":{"key":"calm","title":"calm","value":{"limit":100,"period":604800,"resetsAt":1800302400,"type":"limit","unit":"percent","used":10}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":["b/session","c/monthly"],"pinned":[{"id":"a/weekly","note":"Out in 2d 3h","percentLeft":49,"reason":{"runway":185946.35294117648,"type":"burningFast"},"severity":"normal"}],"runningOut":[{"id":"b/session","note":"Out in 21m","percentLeft":8,"reason":{"remaining":0.07999999999999996,"runway":1252.1739130434778,"severity":"critical","type":"low"},"severity":"critical"},{"id":"c/monthly","note":"Out in 3d 8h","percentLeft":25,"reason":{"remaining":0.25,"runway":288000,"severity":"warning","type":"low"},"severity":"warning"}],"usedUp":[{"id":"d/spark","note":null,"percentLeft":0,"reason":{"resetsAt":1800007200,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[{"id":"e/opus","note":"Resets in 9h","percentLeft":80,"reason":{"resetsAt":1800032400,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: the menu bar always shows",
+    "op": "ai.board",
+    "input": {"alwaysShow":true,"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800411264,"type":"limit","unit":"percent","used":51}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":92}}},{"account":{"id":"c","label":"c","pinned":[],"provider":"claude"},"metric":{"key":"monthly","title":"monthly","value":{"limit":100,"period":2592000,"resetsAt":1801728000,"type":"limit","unit":"percent","used":75}}},{"account":{"id":"d","label":"d","pinned":[],"provider":"claude"},"metric":{"key":"spark","title":"spark","value":{"limit":100,"period":18000,"resetsAt":1800007200,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"e","label":"e","pinned":[],"provider":"claude"},"metric":{"key":"opus","title":"opus","value":{"limit":100,"period":604800,"resetsAt":1800032400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"f","label":"f","pinned":[],"provider":"claude"},"metric":{"key":"calm","title":"calm","value":{"limit":100,"period":604800,"resetsAt":1800302400,"type":"limit","unit":"percent","used":10}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":["a/weekly","b/session","c/monthly","e/opus","d/spark"],"pinned":[{"id":"a/weekly","note":"Out in 2d 3h","percentLeft":49,"reason":{"runway":185946.35294117648,"type":"burningFast"},"severity":"normal"}],"runningOut":[{"id":"b/session","note":"Out in 21m","percentLeft":8,"reason":{"remaining":0.07999999999999996,"runway":1252.1739130434778,"severity":"critical","type":"low"},"severity":"critical"},{"id":"c/monthly","note":"Out in 3d 8h","percentLeft":25,"reason":{"remaining":0.25,"runway":288000,"severity":"warning","type":"low"},"severity":"warning"}],"usedUp":[{"id":"d/spark","note":null,"percentLeft":0,"reason":{"resetsAt":1800007200,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[{"id":"e/opus","note":"Resets in 9h","percentLeft":80,"reason":{"resetsAt":1800032400,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: use it or lose it off",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800411264,"type":"limit","unit":"percent","used":51}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":92}}},{"account":{"id":"c","label":"c","pinned":[],"provider":"claude"},"metric":{"key":"monthly","title":"monthly","value":{"limit":100,"period":2592000,"resetsAt":1801728000,"type":"limit","unit":"percent","used":75}}},{"account":{"id":"d","label":"d","pinned":[],"provider":"claude"},"metric":{"key":"spark","title":"spark","value":{"limit":100,"period":18000,"resetsAt":1800007200,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"e","label":"e","pinned":[],"provider":"claude"},"metric":{"key":"opus","title":"opus","value":{"limit":100,"period":604800,"resetsAt":1800032400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"f","label":"f","pinned":[],"provider":"claude"},"metric":{"key":"calm","title":"calm","value":{"limit":100,"period":604800,"resetsAt":1800302400,"type":"limit","unit":"percent","used":10}}}],"now":1800000000,"options":{"useItOrLoseIt":false},"zone":"UTC"},
+    "expected": {"menuBar":["b/session","c/monthly"],"pinned":[{"id":"a/weekly","note":"Out in 2d 3h","percentLeft":49,"reason":{"runway":185946.35294117648,"type":"burningFast"},"severity":"normal"}],"runningOut":[{"id":"b/session","note":"Out in 21m","percentLeft":8,"reason":{"remaining":0.07999999999999996,"runway":1252.1739130434778,"severity":"critical","type":"low"},"severity":"critical"},{"id":"c/monthly","note":"Out in 3d 8h","percentLeft":25,"reason":{"remaining":0.25,"runway":288000,"severity":"warning","type":"low"},"severity":"warning"}],"usedUp":[{"id":"d/spark","note":null,"percentLeft":0,"reason":{"resetsAt":1800007200,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: burning fast off",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800411264,"type":"limit","unit":"percent","used":51}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":92}}},{"account":{"id":"c","label":"c","pinned":[],"provider":"claude"},"metric":{"key":"monthly","title":"monthly","value":{"limit":100,"period":2592000,"resetsAt":1801728000,"type":"limit","unit":"percent","used":75}}},{"account":{"id":"d","label":"d","pinned":[],"provider":"claude"},"metric":{"key":"spark","title":"spark","value":{"limit":100,"period":18000,"resetsAt":1800007200,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"e","label":"e","pinned":[],"provider":"claude"},"metric":{"key":"opus","title":"opus","value":{"limit":100,"period":604800,"resetsAt":1800032400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"f","label":"f","pinned":[],"provider":"claude"},"metric":{"key":"calm","title":"calm","value":{"limit":100,"period":604800,"resetsAt":1800302400,"type":"limit","unit":"percent","used":10}}}],"now":1800000000,"options":{"burningFast":false},"zone":"UTC"},
+    "expected": {"menuBar":["b/session","c/monthly"],"pinned":[{"id":"a/weekly","note":null,"percentLeft":49,"reason":null,"severity":"normal"}],"runningOut":[{"id":"b/session","note":null,"percentLeft":8,"reason":{"remaining":0.07999999999999996,"runway":null,"severity":"critical","type":"low"},"severity":"critical"},{"id":"c/monthly","note":null,"percentLeft":25,"reason":{"remaining":0.25,"runway":null,"severity":"warning","type":"low"},"severity":"warning"}],"usedUp":[{"id":"d/spark","note":null,"percentLeft":0,"reason":{"resetsAt":1800007200,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[{"id":"e/opus","note":"Resets in 9h","percentLeft":80,"reason":{"resetsAt":1800032400,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: other thresholds",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800411264,"type":"limit","unit":"percent","used":51}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":92}}},{"account":{"id":"c","label":"c","pinned":[],"provider":"claude"},"metric":{"key":"monthly","title":"monthly","value":{"limit":100,"period":2592000,"resetsAt":1801728000,"type":"limit","unit":"percent","used":75}}},{"account":{"id":"d","label":"d","pinned":[],"provider":"claude"},"metric":{"key":"spark","title":"spark","value":{"limit":100,"period":18000,"resetsAt":1800007200,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"e","label":"e","pinned":[],"provider":"claude"},"metric":{"key":"opus","title":"opus","value":{"limit":100,"period":604800,"resetsAt":1800032400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"f","label":"f","pinned":[],"provider":"claude"},"metric":{"key":"calm","title":"calm","value":{"limit":100,"period":604800,"resetsAt":1800302400,"type":"limit","unit":"percent","used":10}}}],"now":1800000000,"options":{"thresholds":{"critical":25,"warning":70}},"zone":"UTC"},
+    "expected": {"menuBar":["b/session","c/monthly"],"pinned":[{"id":"a/weekly","note":"Out in 2d 3h","percentLeft":49,"reason":{"remaining":0.48999999999999999,"runway":185946.35294117648,"severity":"warning","type":"low"},"severity":"warning"}],"runningOut":[{"id":"b/session","note":"Out in 21m","percentLeft":8,"reason":{"remaining":0.07999999999999996,"runway":1252.1739130434778,"severity":"critical","type":"low"},"severity":"critical"},{"id":"c/monthly","note":"Out in 3d 8h","percentLeft":25,"reason":{"remaining":0.25,"runway":288000,"severity":"critical","type":"low"},"severity":"critical"}],"usedUp":[{"id":"d/spark","note":null,"percentLeft":0,"reason":{"resetsAt":1800007200,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[{"id":"e/opus","note":"Resets in 9h","percentLeft":80,"reason":{"resetsAt":1800032400,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: a pinned limit used up moves to used up",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":100}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[{"id":"a/weekly","note":null,"percentLeft":0,"reason":{"resetsAt":1800003600,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: a 5-hour window is never use it or lose it",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"session","title":"session","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":5}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: only limits are pinned",
+    "op": "ai.board",
+    "input": {"alwaysShow":true,"lines":[{"account":{"id":"a","label":"a","pinned":["weekly","today","resets"],"provider":"codex"},"metric":{"key":"weekly","title":"Weekly","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":10}}},{"account":{"id":"a","label":"a","pinned":["weekly","today","resets"],"provider":"codex"},"metric":{"key":"today","title":"Today","value":{"tokens":5,"type":"tokens"}}},{"account":{"id":"a","label":"a","pinned":["weekly","today","resets"],"provider":"codex"},"metric":{"key":"resets","title":"Limit resets","value":{"count":3,"expiries":[],"type":"resets"}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":["a/weekly"],"pinned":[{"id":"a/weekly","note":null,"percentLeft":90,"reason":null,"severity":"normal"}],"runningOut":[],"usedUp":[],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: a hidden limit is nowhere",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"hidden":["weekly"],"id":"a","label":"a","pinned":["weekly"],"provider":"claude"},"metric":{"key":"weekly","title":"weekly","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":99}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: equal ranks keep the user's order",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"1","label":"1","pinned":[],"provider":"claude"},"metric":{"key":"x","title":"x","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":80}}},{"account":{"id":"2","label":"2","pinned":[],"provider":"claude"},"metric":{"key":"x","title":"x","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":80}}},{"account":{"id":"3","label":"3","pinned":[],"provider":"claude"},"metric":{"key":"x","title":"x","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":85}}},{"account":{"id":"4","label":"4","pinned":[],"provider":"claude"},"metric":{"key":"u","title":"u","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"5","label":"5","pinned":[],"provider":"claude"},"metric":{"key":"u","title":"u","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":100}}},{"account":{"id":"6","label":"6","pinned":[],"provider":"claude"},"metric":{"key":"u","title":"u","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":100}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":["3/x","1/x","2/x"],"pinned":[],"runningOut":[{"id":"3/x","note":null,"percentLeft":15,"reason":{"remaining":0.15000000000000002,"runway":null,"severity":"warning","type":"low"},"severity":"warning"},{"id":"1/x","note":null,"percentLeft":20,"reason":{"remaining":0.19999999999999996,"runway":null,"severity":"warning","type":"low"},"severity":"warning"},{"id":"2/x","note":null,"percentLeft":20,"reason":{"remaining":0.19999999999999996,"runway":null,"severity":"warning","type":"low"},"severity":"warning"}],"usedUp":[{"id":"5/u","note":null,"percentLeft":0,"reason":{"resetsAt":1800003600,"type":"usedUp"},"severity":"critical"},{"id":"4/u","note":null,"percentLeft":0,"reason":{"resetsAt":null,"type":"usedUp"},"severity":"critical"},{"id":"6/u","note":null,"percentLeft":0,"reason":{"resetsAt":null,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: money is never use it or lose it, credits are",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"usd","title":"usd","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"usd","used":5}}},{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"credits","title":"credits","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"credits","used":5}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[{"id":"a/credits","note":"Resets in 1h","percentLeft":95,"reason":{"resetsAt":1800003600,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: a day before the reset, and a second more",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"day","title":"day","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":20}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"more","title":"more","value":{"limit":100,"period":604800,"resetsAt":1800086401,"type":"limit","unit":"percent","used":20}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[{"id":"a/day","note":"Resets in 1d","percentLeft":80,"reason":{"resetsAt":1800086400,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: exactly half left is not much left",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"half","title":"half","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":50}}},{"account":{"id":"b","label":"b","pinned":[],"provider":"claude"},"metric":{"key":"over","title":"over","value":{"limit":100,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":49}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[{"id":"b/over","note":"Resets in 1h","percentLeft":51,"reason":{"resetsAt":1800003600,"type":"useItOrLoseIt"},"severity":"normal"}]}
+  },
+  {
+    "name": "board: a limit of 0 and an amount are not ranked",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"zero","title":"zero","value":{"limit":0,"period":604800,"resetsAt":1800003600,"type":"limit","unit":"percent","used":5}}},{"account":{"id":"a","label":"a","provider":"claude"},"metric":{"key":"extra","title":"Extra","value":{"amount":4.5,"label":"spent","type":"amount","unit":"usd"}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: half a percent left rounds up",
+    "op": "ai.board",
+    "input": {"lines":[{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"a","title":"a","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":99.5}}},{"account":{"id":"a","label":"a","pinned":[],"provider":"claude"},"metric":{"key":"b","title":"b","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"percent","used":99.599999999999994}}}],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":["a/a"],"pinned":[],"runningOut":[{"id":"a/a","note":null,"percentLeft":1,"reason":{"remaining":0.0050000000000000044,"runway":null,"severity":"critical","type":"low"},"severity":"critical"}],"usedUp":[{"id":"a/b","note":null,"percentLeft":0,"reason":{"resetsAt":null,"type":"usedUp"},"severity":"critical"}],"useItOrLoseIt":[]}
+  },
+  {
+    "name": "board: no lines",
+    "op": "ai.board",
+    "input": {"lines":[],"now":1800000000,"zone":"UTC"},
+    "expected": {"menuBar":[],"pinned":[],"runningOut":[],"usedUp":[],"useItOrLoseIt":[]}
+  }
+]

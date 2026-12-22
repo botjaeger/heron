@@ -731,6 +731,24 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.5.1", date: "December 2026",
+            groups: [
+                (
+                    "FIXED",
+                    [
+                        ChangelogItem(
+                            "Limits stay on a network with a login page", "A hotel or airport login page no longer clears your AI limits. The last values stay.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "No limit hides another", "When Heron cannot read one limit or free reset, all the others still show.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Days until a reset", "The count of days is correct when the clocks change.",
+                            icon: .ai, color: Theme.ai),
+                    ]
+                )
+            ]),
+        ChangelogEntry(
             version: "1.5.0", date: "December 2026",
             groups: [
                 (

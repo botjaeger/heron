@@ -1,0 +1,58 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+
+namespace Heron.App;
+
+static class Program
+{
+    /// <summary>The folder of this user on this PC: settings, history and the names of the AI accounts.</summary>
+    public static string DataFolder { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Heron");
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        // One Heron for each user session. A second start opens the window of the first.
+        using var only = new Mutex(initiallyOwned: true, @"Local\app.heron.windows", out var first);
+        if (!first)
+        {
+            if (args.Contains(WindowsSystem.Background)) return;
+            // The first one can still be on its way up, or on its way out: then this one takes its place.
+            for (var i = 0; !Take(only); i++)
+            {
+                if (i == 50 || MessageWindow.AskToOpen()) return;
+                Thread.Sleep(100);
+            }
+        }
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        // Windows starts Heron for a click on a notification that is older than this Heron.
+        var background = args.Contains(WindowsSystem.Background) || args.Any(a => a.Contains("----AppNotificationActivated:", StringComparison.Ordinal));
+        Application.Start(start =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            _ = new App(openWindow: !background);
+        });
+    }
+
+    static bool Take(Mutex only)
+    {
+        try { return only.WaitOne(0); }
+        catch (AbandonedMutexException) { return true; }
+    }
+}
+
+static class CrashLog
+{
+    /// <summary>The type and the place only. The text of an exception can hold a path or an account name.</summary>
+    public static void Write(Exception? e)
+    {
+        try
+        {
+            Directory.CreateDirectory(Program.DataFolder);
+            File.WriteAllText(Path.Combine(Program.DataFolder, "crash.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e?.GetType().FullName} 0x{e?.HResult:X8}\n{e?.StackTrace}\n");
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+    }
+}

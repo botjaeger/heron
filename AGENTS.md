@@ -15,14 +15,17 @@ This file holds the rules for changing it.
 | `Heron` | The app: `AppDelegate` (wires the parts together; `main` answers `Heron usage --json` and `Heron changelog --notes` before any UI), `StatusBarController` (status item, popover, panel; its smoke hooks in `StatusBarController+Smoke`), `DetailPanelWindow`, `WindowManager`, `BundleWatcher` (reload when the installed copy is replaced), `HotKey` (the AI panel shortcut), notifications and Sparkle (`Services`), `UpdateDriver` (Sparkle's steps, shown by Heron instead of Sparkle's windows) |
 | `heron-probe` | Prints every reading once. Prove a new data source here before any UI uses it |
 | `heron-snap` | Renders every screen to PNG in light and dark (the Heron window's pages in `PageSnaps`; the website's frames in `SiteSnaps`) |
+| `core/` | Rust, for the Windows app: `heron-core` (pure logic behind one JSON `call`), `heron-core-ffi` (C interface), `fixtures/` (cases that the Swift and the Rust tests both run), `csharp-tests/`. The Mac app does not use it |
+| `windows/` | C#, .NET 10: `app/` (the Windows app: WinUI 3, C# only, no `.xaml`), `app/tests/`, `app-core/` (its logic with no UI and no Windows call; `Contracts.cs` holds the interfaces), `app-core-tests/`, `probe/` (prints every Windows reading once; the app compiles the same files), `probe-tests/`. Not yet run on a Windows PC |
 | `site/` | The website: one static `index.html`; its overview, panels and AI card are real `heron-snap` renders in `site/img` (WebP frames that loop, from `scripts/site-images.sh`), the menu bar item above them is drawn in HTML with the same readings; published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ## Commands
 
 ```sh
-scripts/check.sh                              # the one gate runner: format lint, swiftlint, site links, the builds, swift test, heron-snap
-scripts/check.sh --fast                       # format lint, swiftlint, site links, debug build (pre-commit runs the same on staged Swift files, without site links)
+scripts/check.sh                              # the one gate runner: format lint, swiftlint, site links, the Rust core, the Windows app (needs the .NET 10 SDK), the builds, swift test, heron-snap
+scripts/check.sh --fast                       # format lint, swiftlint, site links, the Rust core, debug build (pre-commit runs the same on staged Swift files, without site links and the Rust core)
 scripts/check.sh --fix                        # swift format in place, then swiftlint --fix, then swift format again
+scripts/check.ps1                             # on Windows: the Rust core and the C# code (-Fast: format, clippy, probe and app logic builds)
 scripts/install-hooks.sh                      # once per clone: pre-commit (staged files) and pre-push (check.sh) hooks
 ```
 
@@ -33,6 +36,8 @@ builds use `.build/gate` with warnings as errors, so a warning cached by an earl
 swift format lint --strict --recursive Sources Tests Package.swift
 swiftlint lint --strict
 # site links: every local file and #anchor site/index.html points to exists
+cargo fmt --check, clippy -D warnings, cargo test    # in core/; needs Rust
+dotnet build windows/app (x64, ARM64) and the four C# test programs    # skipped, and says so, without the .NET 10 SDK
 swift build                                   # debug, every target; must have 0 warnings
 swift build -c release
 swift test                                    # unit, guard and live cross-check tests
@@ -117,6 +122,8 @@ Heron within 2 s when the installed copy is replaced).
   byte for byte.
 - A defect is a class: find every sibling site, fix them all, add or extend a guard test, and add a
   row to `docs/workstreams/heron-redesign-defect-classes.md`.
+- `HeronCore` logic that `core/` also has (AI usage, `Format`, `Warnings`) changes in both, in the
+  same change: Swift decides, `core/fixtures` holds the cases (`docs.md` › Windows and the shared core).
 - New data: add it to `heron-probe`, run it on a real Mac, paste the output, then build UI.
 - Look at the `heron-snap` PNGs in both modes after any UI change; tests don't catch layout.
 - Docs move with the code: a new data source goes in `docs.md`'s source table, a new command in

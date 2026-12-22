@@ -2,14 +2,17 @@
 # Heron's one gate runner. Runs the checks AGENTS.md lists, prints each step's time, and stops at
 # the first failure.
 #
-#   scripts/check.sh           format lint, SwiftLint, site links, debug build, release build, tests, heron-snap
-#   scripts/check.sh --fast    format lint, SwiftLint, site links, debug build (what pre-commit needs)
+#   scripts/check.sh           format lint, SwiftLint, site links, Rust core, Windows app, debug build, release build, tests, heron-snap
+#   scripts/check.sh --fast    format lint, SwiftLint, site links, Rust core, debug build (what pre-commit needs)
 #   scripts/check.sh --fix     swift format in place, then swiftlint --fix, then swift format again
 #
 # Builds, tests and heron-snap use their own build folder (.build/gate) with warnings turned into
 # errors: an incremental build does not print the warnings of files it skips, so grepping the
 # output of a plain `swift build` would pass a warning compiled earlier. The output is grepped
 # for `warning:` too (linker and package warnings are not errors).
+#
+# The Windows app (windows/) needs the .NET 10 SDK. A Mac without it skips those steps and says so
+# at the end: a Mac can compile that app and test its logic, but cannot run it.
 #
 # Never runs the smoke run, make-app.sh or install.sh: those stay manual (AGENTS.md).
 set -euo pipefail
@@ -75,6 +78,60 @@ swiftlint_lint() {
     print -u2 ""; cat "$logs/swiftlint.log" >&2
     return 1
 }
+
+# The shared Rust core (core/): format, clippy with 0 warnings, tests.
+rust_format() {
+    need cargo "Install Rust from https://rustup.rs" || return 1
+    cargo fmt --manifest-path core/Cargo.toml --all --check > "$logs/rust-format.log" 2>&1 && return 0
+    print -u2 ""; cat "$logs/rust-format.log" >&2
+    return 1
+}
+
+rust_clippy() {
+    cargo clippy --manifest-path core/Cargo.toml --locked --workspace --all-targets -- -D warnings > "$logs/rust-clippy.log" 2>&1 && return 0
+    print -u2 ""; cat "$logs/rust-clippy.log" >&2
+    return 1
+}
+
+rust_tests() {
+    if ! cargo test --manifest-path core/Cargo.toml --locked --workspace > "$logs/rust-test.log" 2>&1; then
+        print -u2 ""; tail -60 "$logs/rust-test.log" >&2
+        return 1
+    fi
+    print -n -- "$(grep -c '^test .* ok$' "$logs/rust-test.log") tests; "
+}
+
+# The Windows app's C# code, on this Mac: compiles for both processors, and the tests that need no Windows.
+# No build server stays behind after a step.
+csharp=(-p:UseSharedCompilation=false -nodeReuse:false)
+csharp_tests() {
+    local project=$1 log="$logs/${1//\//-}.log"
+    if ! dotnet run --project "$project" -p:UseSharedCompilation=false > "$log" 2>&1; then
+        print -u2 ""; tail -40 "$log" >&2
+        return 1
+    fi
+    print -n -- "$(tail -1 "$log") "
+}
+
+rust_library() {
+    cargo build --manifest-path core/Cargo.toml --locked --workspace --release > "$logs/rust-library.log" 2>&1 && return 0
+    print -u2 ""; tail -40 "$logs/rust-library.log" >&2
+    return 1
+}
+
+windows_build() {
+    local target
+    for target in win-x64 win-arm64; do
+        dotnet build windows/app -r $target -warnaserror --nologo $csharp > "$logs/windows-$target.log" 2>&1 && continue
+        print -u2 ""; tail -40 "$logs/windows-$target.log" >&2
+        return 1
+    done
+}
+
+windows_core_tests() { csharp_tests windows/app-core-tests; }
+windows_app_tests() { csharp_tests windows/app/tests; }
+windows_probe_tests() { csharp_tests windows/probe-tests; }
+rust_from_csharp() { csharp_tests core/csharp-tests; }
 
 build_debug() {
     if ! swift build --build-tests $gate > "$logs/build-debug.log" 2>&1; then
@@ -144,12 +201,31 @@ fixable="Fix the layout and the auto-fixable lint with scripts/check.sh --fix, t
 step "swift format lint --strict" format_lint "$fixable"
 step "swiftlint --strict" swiftlint_lint "$fixable"
 step "site links" site_links
+step "cargo fmt --check" rust_format "Fix the layout with cargo fmt --manifest-path core/Cargo.toml --all."
+step "cargo clippy (0 warnings)" rust_clippy
+step "cargo test" rust_tests
+skipped=""
+if [[ $mode == full ]]; then
+    if command -v dotnet > /dev/null; then
+        export DOTNET_CLI_TELEMETRY_OPTOUT=1 MSBUILDDISABLENODEREUSE=1
+        step "cargo build --release" rust_library
+        step "C# calls the core" rust_from_csharp
+        step "Windows app compiles (x64, ARM64, 0 warnings)" windows_build
+        step "Windows app logic tests" windows_core_tests
+        step "Windows app drawing and secrets tests" windows_app_tests
+        step "Windows probe tests" windows_probe_tests
+    else
+        skipped="NOT CHECKED: the Windows app (windows/). It needs the .NET 10 SDK: https://dotnet.microsoft.com/download"
+        print -- "==> Windows app ... SKIPPED, no .NET SDK"
+    fi
+fi
 step "swift build (debug + tests, 0 warnings)" build_debug
 if [[ $mode == full ]]; then
     step "swift build -c release (0 warnings)" build_release
     step "swift test" run_tests
     step "heron-snap" run_snap
     printf 'All full checks passed (%.1fs). Snapshots: %s/snap\n' $((EPOCHREALTIME - total)) "$logs"
+    [[ -z $skipped ]] || print -u2 -- "$skipped"
 else
     rm -rf "$logs"
     printf 'All fast checks passed (%.1fs).\n' $((EPOCHREALTIME - total))

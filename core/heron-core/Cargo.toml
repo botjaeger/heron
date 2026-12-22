@@ -1,0 +1,17 @@
+[package]
+name = "heron-core"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Time zones: the tz database is compiled in, because Windows has none to read. The default
+# features stay off: they look for the system's zone and its files.
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a number reads as the same double that Swift reads.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+serde_json = "1"

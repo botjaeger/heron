@@ -64,7 +64,8 @@ public struct AIAccount: Codable, Identifiable, Hashable, Sendable {
     /// `metrics` in this account's order (the user's first, the rest as the provider sent them).
     public func ordered(_ metrics: [AIMetric]) -> [AIMetric] {
         guard !order.isEmpty else { return metrics }
-        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        // A key saved twice counts once, at its last place.
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { $1 })
         return metrics.enumerated().sorted { a, b in
             (rank[a.element.key] ?? order.count + a.offset, a.offset) < (rank[b.element.key] ?? order.count + b.offset, b.offset)
         }.map(\.element)

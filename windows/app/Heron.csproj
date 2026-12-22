@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Heron for Windows. The UI is C# only: a .xaml file needs a compiler that runs on Windows only. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>Heron</AssemblyName>
+    <RootNamespace>Heron.App</RootNamespace>
+    <Version>1.0.0</Version>
+    <Company>Heron</Company>
+    <Product>Heron</Product>
+    <!-- Windows shows this name in Task Manager and in notifications. -->
+    <AssemblyTitle>Heron</AssemblyTitle>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Heron.ico</ApplicationIcon>
+
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <OnWindows>$([MSBuild]::IsOSPlatform('Windows'))</OnWindows>
+    <HostIsArm64>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().Equals('Arm64'))</HostIsArm64>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(OnWindows)' == 'True' and '$(HostIsArm64)' == 'True'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <!-- On Windows: a folder that runs on a PC with no .NET and no Windows App SDK. -->
+  <PropertyGroup Condition="'$(OnWindows)' == 'True'">
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Makes resources.pri, which holds the styles of the controls, without Visual Studio. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+  </PropertyGroup>
+
+  <!-- On another system: a compile check. The tools that merge manifests and make resources.pri are Windows programs. -->
+  <PropertyGroup Condition="'$(OnWindows)' != 'True'">
+    <SelfContained>false</SelfContained>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <EnableDefaultPriItems>false</EnableDefaultPriItems>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <ProjectReference Include="../app-core/Heron.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- The readings are the probe's, so the app and the probe cannot differ. -->
+    <Compile Include="../probe/CounterQuery.cs;../probe/Native.cs;../probe/NativeStructs.cs;../probe/ProbeMath.cs;../probe/Sampler.cs" LinkBase="Probe" />
+    <Content Include="Assets/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The shared Rust core. A cargo build with no target makes the library of the computer it runs on. -->
+  <PropertyGroup>
+    <RustTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">x86_64-pc-windows-msvc</RustTarget>
+    <RustTarget Condition="'$(RuntimeIdentifier)' == 'win-arm64'">aarch64-pc-windows-msvc</RustTarget>
+    <CoreTarget>$(MSBuildThisFileDirectory)../../core/target/</CoreTarget>
+    <CoreLibrary>$(CoreTarget)$(RustTarget)/release/heron_core.dll</CoreLibrary>
+    <BuildIsForThisPC Condition="'$(OnWindows)' == 'True' and ('$(RuntimeIdentifier)' == 'win-arm64') == ('$(HostIsArm64)' == 'True')">true</BuildIsForThisPC>
+    <CoreLibrary Condition="!Exists('$(CoreLibrary)') and '$(BuildIsForThisPC)' == 'true'">$(CoreTarget)release/heron_core.dll</CoreLibrary>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(CoreLibrary)')">
+    <Content Include="$(CoreLibrary)" Link="heron_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="NeedCoreLibrary" BeforeTargets="PrepareForBuild" Condition="'$(OnWindows)' == 'True' and !Exists('$(CoreLibrary)')">
+    <Error Text="heron_core.dll is missing for $(RuntimeIdentifier). Make it first: cargo build --release --manifest-path core/Cargo.toml --target $(RustTarget)" />
+  </Target>
+
+</Project>

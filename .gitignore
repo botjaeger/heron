@@ -3,6 +3,9 @@ dist/
 .swiftpm/
 *.xcodeproj/
 xcuserdata/
+core/target/
+core/csharp-tests/bin/
+core/csharp-tests/obj/
 .DS_Store
 
 # Local agent and tool state (not part of the project)

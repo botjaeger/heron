@@ -1,0 +1,2 @@
+# The tests compare text: a checkout on Windows must keep these line ends.
+* text=auto eol=lf

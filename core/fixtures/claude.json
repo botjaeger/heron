@@ -1,0 +1,326 @@
+[
+  {
+    "name": "usage: without a 5-hour window it shows the week and the scoped model",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":false},"five_hour":null,"limits":[{"group":"weekly","is_active":true,"kind":"all","percent":51,"resets_at":"2026-11-26T18:00:00.180046+00:00"},{"kind":"weekly_scoped","percent":7,"resets_at":"2026-11-26T18:00:00+00:00","scope":{"model":{"display_name":"Fable"}}}],"seven_day":{"resets_at":"2026-11-26T18:00:00.180046+00:00","utilization":51},"seven_day_sonnet":null},"plan":"Max"},
+    "expected": [{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795716000.1800001,"type":"limit","unit":"percent","used":51}},{"key":"fable","title":"Fable","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":7}}]
+  },
+  {
+    "name": "usage: every window",
+    "op": "claude.usage",
+    "input": {"body":{"five_hour":{"resets_at":"2026-11-26T18:00:00Z","utilization":12.5},"seven_day":{"resets_at":1795716000,"utilization":"51"},"seven_day_sonnet":{"resets_at":null,"utilization":3}},"plan":"Pro"},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1795716000,"type":"limit","unit":"percent","used":12.5}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":51}},{"key":"sonnet","title":"Sonnet","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":3}}]
+  },
+  {
+    "name": "usage: a percent over 100 and one under 0 are held in range",
+    "op": "claude.usage",
+    "input": {"body":{"five_hour":{"utilization":140},"seven_day":{"utilization":-4}},"plan":null},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":100}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: a boolean, NaN or huge percent is no row",
+    "op": "claude.usage",
+    "input": {"body":{"five_hour":{"utilization":true},"seven_day":{"utilization":"nan"},"seven_day_sonnet":{"utilization":1.0000000000000001e+300}},"plan":null},
+    "expected": []
+  },
+  {
+    "name": "usage: a window of another type is no row",
+    "op": "claude.usage",
+    "input": {"body":{"five_hour":[1],"seven_day":"51","seven_day_sonnet":7},"plan":null},
+    "expected": []
+  },
+  {
+    "name": "usage: a scoped limit with a key already shown is skipped",
+    "op": "claude.usage",
+    "input": {"body":{"limits":[{"kind":"weekly_scoped","percent":7,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"Sonnet"}}},{"kind":"weekly_scoped","percent":7,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"Fable"}}},{"kind":"weekly_scoped","percent":9,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"FABLE"}}}],"seven_day_sonnet":{"utilization":3}},"plan":null},
+    "expected": [{"key":"sonnet","title":"Sonnet","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":3}},{"key":"fable","title":"Fable","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":7}}]
+  },
+  {
+    "name": "usage: a scoped limit without a name or percent is skipped",
+    "op": "claude.usage",
+    "input": {"body":{"limits":[{"kind":"weekly_scoped","percent":4},{"kind":"weekly_scoped","percent":"x","resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"Opus"}}},{"kind":"weekly_scoped","percent":12,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"Opus 5"}}}]},"plan":null},
+    "expected": [{"key":"opus 5","title":"Opus 5","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":12}}]
+  },
+  {
+    "name": "usage: one limit that is not an object hides no other",
+    "op": "claude.usage",
+    "input": {"body":{"limits":[{"kind":"weekly_scoped","percent":7,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"Fable"}}},3]},"plan":null},
+    "expected": [{"key":"fable","title":"Fable","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":7}}]
+  },
+  {
+    "name": "usage: a Greek name in lower case",
+    "op": "claude.usage",
+    "input": {"body":{"limits":[{"kind":"weekly_scoped","percent":7,"resets_at":"2026-11-26T18:00:00Z","scope":{"model":{"display_name":"ΟΔΟΣ"}}}]},"plan":null},
+    "expected": [{"key":"οδοσ","title":"ΟΔΟΣ","value":{"limit":100,"period":604800,"resetsAt":1795716000,"type":"limit","unit":"percent","used":7}}]
+  },
+  {
+    "name": "usage: extra usage in dollars",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":2,"is_enabled":true,"monthly_limit":5000,"used_credits":412}},"plan":"Max"},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":50,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":4.1200000000000001}}]
+  },
+  {
+    "name": "usage: extra usage off",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":false,"used_credits":412}},"plan":null},
+    "expected": []
+  },
+  {
+    "name": "usage: extra usage without a cap",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":true,"used_credits":412.5}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":4.1299999999999999,"label":"spent","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: extra usage with a cap of 0",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":true,"monthly_limit":0,"used_credits":412}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":4.1200000000000001,"label":"spent","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: Enterprise calls it Spend",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":2,"is_enabled":true,"monthly_limit":5000,"used_credits":412}},"plan":"Enterprise 5x"},
+    "expected": [{"key":"extraUsage","title":"Spend","value":{"limit":50,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":4.1200000000000001}}]
+  },
+  {
+    "name": "usage: extra usage on as the number 1",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":1,"used_credits":100}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"amount":1,"label":"spent","type":"amount","unit":"usd"}}]
+  },
+  {
+    "name": "usage: extra usage on as the number 2 is not on",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"is_enabled":2,"used_credits":100}},"plan":null},
+    "expected": []
+  },
+  {
+    "name": "usage: 1e+15 decimal places stay finite",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":1000000000000000,"is_enabled":true,"monthly_limit":5000,"used_credits":1234}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":0.0050000000000000001,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":0.0012340000000000001}}]
+  },
+  {
+    "name": "usage: -1e+15 decimal places stay finite",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":-1000000000000000,"is_enabled":true,"monthly_limit":5000,"used_credits":1234}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":5000,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":1234}}]
+  },
+  {
+    "name": "usage: 400 decimal places stay finite",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":400,"is_enabled":true,"monthly_limit":5000,"used_credits":1234}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":0.0050000000000000001,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":0.0012340000000000001}}]
+  },
+  {
+    "name": "usage: -400 decimal places stay finite",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":-400,"is_enabled":true,"monthly_limit":5000,"used_credits":1234}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":5000,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":1234}}]
+  },
+  {
+    "name": "usage: 1.5 decimal places stay finite",
+    "op": "claude.usage",
+    "input": {"body":{"extra_usage":{"decimal_places":1.5,"is_enabled":true,"monthly_limit":5000,"used_credits":1234}},"plan":null},
+    "expected": [{"key":"extraUsage","title":"Extra usage","value":{"limit":50,"period":null,"resetsAt":null,"type":"limit","unit":"usd","used":12.34}}]
+  },
+  {
+    "name": "usage: nothing",
+    "op": "claude.usage",
+    "input": {"body":{},"plan":null},
+    "expected": []
+  },
+  {
+    "name": "plan: Max at 20x is Ultra",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x"}}},
+    "expected": "Ultra"
+  },
+  {
+    "name": "plan: Max at 5x",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_5x"}}},
+    "expected": "Max"
+  },
+  {
+    "name": "plan: Pro",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_pro","rate_limit_tier":"default"}}},
+    "expected": "Pro"
+  },
+  {
+    "name": "plan: a multiplier on another plan",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_pro","rate_limit_tier":"default_5x"}}},
+    "expected": "Pro 5x"
+  },
+  {
+    "name": "plan: the first multiplier counts",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_team","rate_limit_tier":"x_10x_5x"}}},
+    "expected": "Team 10x"
+  },
+  {
+    "name": "plan: an ultra tier",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_max","rate_limit_tier":"Default_ULTRA"}}},
+    "expected": "Ultra"
+  },
+  {
+    "name": "plan: an Ultra plan",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_ultra","rate_limit_tier":null}}},
+    "expected": "Ultra"
+  },
+  {
+    "name": "plan: two words",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"claude_enterprise_plus","rate_limit_tier":"tier"}}},
+    "expected": "Enterprise Plus"
+  },
+  {
+    "name": "plan: no claude prefix",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"raven","rate_limit_tier":null}}},
+    "expected": "Raven"
+  },
+  {
+    "name": "plan: empty",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":"","rate_limit_tier":null}}},
+    "expected": ""
+  },
+  {
+    "name": "plan: no organization",
+    "op": "claude.plan",
+    "input": {"profile":{}},
+    "expected": null
+  },
+  {
+    "name": "plan: a type that is not text",
+    "op": "claude.plan",
+    "input": {"profile":{"organization":{"organization_type":3}}},
+    "expected": null
+  },
+  {
+    "name": "grants: every reset left counts, only usable ones can be spent",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"clears":["five_hour"],"ends_at":"2099-01-01T00:00:00Z","id":"g1","resets_left":2,"usable_now":true},{"clears":["seven_day"],"ends_at":"2000-01-01T00:00:00Z","id":"g2","resets_left":1,"usable_now":true},{"clears":["five_hour","seven_day"],"ends_at":"2099-01-01T00:00:00Z","id":"g3","resets_left":1,"usable_now":false}]}},"now":1800000000},
+    "expected": {"grants":[{"count":2,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":4070908800,"id":"g1","kind":"five_hour","refills":["session"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":4070908800,"id":"g3","kind":"full","refills":["session","weekly"],"usableNow":false}],"metric":{"key":"resets","title":"Limit resets","value":{"count":3,"expiries":[4070908800,4070908800,4070908800],"type":"resets"}}}
+  },
+  {
+    "name": "grants: not eligible",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":false,"grants":[]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: eligible with none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: no cedar_ember",
+    "op": "claude.grants",
+    "input": {"body":{},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: one without an id is skipped",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"resets_left":1,"usable_now":true},{"id":"good","resets_left":2,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":2,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"good","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":2,"expiries":[64092211200,64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: nan resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":"nan","usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: inf resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":"inf","usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: 1e+300 resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":1.0000000000000001e+300,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: True resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":true,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: 0 resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":0,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: -3 resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":-3,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: 0.9 resets left is none",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":0.90000000000000002,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[],"metric":null}
+  },
+  {
+    "name": "grants: 2.9 resets left are 2",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","resets_left":2.8999999999999999,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":2,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":2,"expiries":[64092211200,64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: many hold at most a thousand expiries",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g0","resets_left":5000,"usable_now":true},{"id":"g1","resets_left":1000,"usable_now":true},{"id":"g2","resets_left":1000,"usable_now":true},{"id":"g3","resets_left":1000,"usable_now":true},{"id":"g4","resets_left":1000,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":1000,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g0","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1000,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g1","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1000,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g2","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1000,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g3","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1000,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g4","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1000,"expiries":[64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: a paused one cannot be used",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"g","paused":true,"resets_left":1,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"g","kind":"full","refills":["session","weekly"],"usableNow":false}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: one that ends now is gone",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"ends_at":1800000000,"id":"g","resets_left":1},{"ends_at":1800000001,"id":"h","resets_left":1}]}},"now":1800000000},
+    "expected": {"grants":[{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":1800000001,"id":"h","kind":"full","refills":["session","weekly"],"usableNow":false}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[1800000001],"type":"resets"}}}
+  },
+  {
+    "name": "grants: expiries are sorted, none last",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"a","resets_left":1},{"ends_at":1800000200,"id":"b","resets_left":1},{"ends_at":1800000100,"id":"c","resets_left":2}]}},"now":1800000000},
+    "expected": {"grants":[{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"a","kind":"full","refills":["session","weekly"],"usableNow":false},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":1800000200,"id":"b","kind":"full","refills":["session","weekly"],"usableNow":false},{"count":2,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":1800000100,"id":"c","kind":"full","refills":["session","weekly"],"usableNow":false}],"metric":{"key":"resets","title":"Limit resets","value":{"count":4,"expiries":[1800000100,1800000100,1800000200,64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: one entry that is not an object hides no other",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"id":"a","resets_left":1},null]}},"now":1800000000},
+    "expected": {"grants":[{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"a","kind":"full","refills":["session","weekly"],"usableNow":false}],"metric":{"key":"resets","title":"Limit resets","value":{"count":1,"expiries":[64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: the kind comes from the type, never the label",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"clears":["five_hour"],"id":"a","label":"Full reset","resets_left":2,"type":"weekly","usable_now":true},{"gives_back_weekly":true,"id":"b","resets_left":1,"type":"session","usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":2,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":null,"id":"a","kind":"weekly","refills":["session"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"b","kind":"fable","refills":["fable"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":3,"expiries":[64092211200,64092211200,64092211200],"type":"resets"}}}
+  },
+  {
+    "name": "grants: every rule for the kind, the rows and the text",
+    "op": "claude.grants",
+    "input": {"body":{"cedar_ember":{"eligible":true,"grants":[{"clears":["five_hour"],"gives_back_weekly":true,"id":"k0","resets_left":1,"type":"session","usable_now":true},{"clears":[],"gives_back_weekly":true,"id":"k1","resets_left":1,"type":null,"usable_now":true},{"clears":["seven_day"],"gives_back_weekly":false,"id":"k2","resets_left":1,"type":"session","usable_now":true},{"clears":["five_hour"],"gives_back_weekly":false,"id":"k3","resets_left":1,"type":"weekly","usable_now":true},{"clears":["five_hour"],"gives_back_weekly":false,"id":"k4","resets_left":1,"type":"full","usable_now":true},{"clears":["five_hour"],"gives_back_weekly":false,"id":"k5","resets_left":1,"type":"other","usable_now":true},{"clears":["five_hour"],"gives_back_weekly":false,"id":"k6","resets_left":1,"type":null,"usable_now":true},{"clears":["seven_day"],"gives_back_weekly":false,"id":"k7","resets_left":1,"type":null,"usable_now":true},{"clears":["seven_day","seven_day_overage_included"],"gives_back_weekly":false,"id":"k8","resets_left":1,"type":null,"usable_now":true},{"clears":["seven_day_new"],"gives_back_weekly":false,"id":"k9","resets_left":1,"type":null,"usable_now":true},{"clears":["five_hour","seven_day"],"gives_back_weekly":false,"id":"k10","resets_left":1,"type":null,"usable_now":true},{"clears":["five_hour","seven_day_new"],"gives_back_weekly":false,"id":"k11","resets_left":1,"type":null,"usable_now":true},{"clears":[],"gives_back_weekly":false,"id":"k12","resets_left":1,"type":null,"usable_now":true},{"clears":["seven_day_overage_included"],"gives_back_weekly":true,"id":"k13","resets_left":1,"type":null,"usable_now":true},{"clears":["five_hour","seven_day","seven_day_overage_included"],"gives_back_weekly":false,"id":"k14","resets_left":1,"type":null,"usable_now":true},{"clears":["five_hour",3],"gives_back_weekly":false,"id":"k15","resets_left":1,"type":null,"usable_now":true}]}},"now":1800000000},
+    "expected": {"grants":[{"count":1,"detail":"Refills your 5-hour limit now and gives back what Fable used of your weekly limit. This can't be undone.","expiresAt":null,"id":"k0","kind":"fable","refills":["session"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"k1","kind":"fable","refills":["fable"],"usableNow":true},{"count":1,"detail":"Refills your weekly limit now. This can't be undone.","expiresAt":null,"id":"k2","kind":"five_hour","refills":["weekly"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":null,"id":"k3","kind":"weekly","refills":["session"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":null,"id":"k4","kind":"full","refills":["session"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":null,"id":"k5","kind":"five_hour","refills":["session"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour limit now. This can't be undone.","expiresAt":null,"id":"k6","kind":"five_hour","refills":["session"],"usableNow":true},{"count":1,"detail":"Refills your weekly limit now. This can't be undone.","expiresAt":null,"id":"k7","kind":"weekly","refills":["weekly"],"usableNow":true},{"count":1,"detail":"Refills your weekly and Fable limits now. This can't be undone.","expiresAt":null,"id":"k8","kind":"weekly","refills":["weekly","fable"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"k9","kind":"weekly","refills":["weekly"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour and weekly limits now. This can't be undone.","expiresAt":null,"id":"k10","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"k11","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"k12","kind":"full","refills":["session","weekly"],"usableNow":true},{"count":1,"detail":"Refills your Fable limit now and gives back what Fable used of your weekly limit. This can't be undone.","expiresAt":null,"id":"k13","kind":"fable","refills":["fable"],"usableNow":true},{"count":1,"detail":"Refills your 5-hour, weekly and Fable limits now. This can't be undone.","expiresAt":null,"id":"k14","kind":"full","refills":["session","weekly","fable"],"usableNow":true},{"count":1,"detail":"Immediately reset your usage limits. This can't be undone.","expiresAt":null,"id":"k15","kind":"full","refills":["session","weekly"],"usableNow":true}],"metric":{"key":"resets","title":"Limit resets","value":{"count":16,"expiries":[64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200,64092211200],"type":"resets"}}}
+  }
+]

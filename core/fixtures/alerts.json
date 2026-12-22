@@ -1,0 +1,300 @@
+[
+  {
+    "name": "the first reading only primes",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800003600,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":96}}}],"now":1800003900,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "warning then critical each fire once",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":72}}}],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your warning level (30% left). Resets in 59m.","keptBody":"Below your warning level (30% left). Resets in 59m.","keptTitle":"ChatGPT 5 hours: 28% left","kind":"warning","lineID":"a/session","title":"ChatGPT 5 hours: 28% left"}]}
+      },
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":75}}}],"now":1800014520,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":92}}}],"now":1800014580,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 57m.","keptBody":"Below your critical level (10% left). Resets in 57m.","keptTitle":"ChatGPT 5 hours: 8% left, out in 22m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 8% left, out in 22m"}]}
+      },
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":93}}}],"now":1800014640,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "straight to critical sends only critical",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":40}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"}]}
+      }
+    ]
+  },
+  {
+    "name": "burning fast re-arms only once the pace is ahead again",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800003600,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":40}}}],"now":1800003660,"zone":"UTC"},
+        "expected": {"fired":[{"body":"60% left; at this pace it runs out before it resets. Resets in 3h 59m.","keptBody":"60% left; at this pace it runs out before it resets. Resets in 3h 59m.","keptTitle":"ChatGPT 5 hours: burning fast, out in 1h 32m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 1h 32m"}]}
+      },
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":39}}}],"now":1800007200,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":60}}}],"now":1800007260,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800010800,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["burningFast"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":85}}}],"now":1800010860,"zone":"UTC"},
+        "expected": {"fired":[{"body":"15% left; at this pace it runs out before it resets. Resets in 1h 59m.","keptBody":"15% left; at this pace it runs out before it resets. Resets in 1h 59m.","keptTitle":"ChatGPT 5 hours: burning fast, out in 32m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 32m"}]}
+      }
+    ]
+  },
+  {
+    "name": "use it or lose it never repeats in one window",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1800604800,"type":"limit","unit":"percent","used":20}}}],"now":1800259200,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1800604800,"type":"limit","unit":"percent","used":30}}}],"now":1800561600,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Use it or lose it: what is left is gone at the reset.","keptBody":"Use it or lose it: what is left is gone at the reset.","keptTitle":"ChatGPT Weekly: 70% left, resets in 12h","kind":"useItOrLoseIt","lineID":"a/weekly","title":"ChatGPT Weekly: 70% left, resets in 12h"}]}
+      },
+      {
+        "input": {"enabled":["useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1800604800,"type":"limit","unit":"percent","used":55}}}],"now":1800562200,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1800604800,"type":"limit","unit":"percent","used":30}}}],"now":1800562800,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "a new window re-arms everything, a drift does not",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"}]}
+      },
+      {
+        "input": {"enabled":["critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800036000,"type":"limit","unit":"percent","used":95}}}],"now":1800032400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"}]}
+      },
+      {
+        "input": {"enabled":["critical"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800036030,"type":"limit","unit":"percent","used":96}}}],"now":1800032400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "only enabled alerts are sent but every state is tracked",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":[],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":96}}}],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "several accounts are named",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}},{"account":{"id":"b","label":"Work","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}},{"account":{"id":"b","label":"Work","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT Personal 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT Personal 5 hours: burning fast, out in 13m"}]}
+      }
+    ]
+  },
+  {
+    "name": "unless labels are hidden",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"hideLabels":true,"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}},{"account":{"id":"b","label":"Work","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"hideLabels":true,"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}},{"account":{"id":"b","label":"Work","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 13m"}]}
+      }
+    ]
+  },
+  {
+    "name": "kept text never names the account",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"me@example.com","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}},{"account":{"id":"b","label":"work@example.com","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"me@example.com","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}},{"account":{"id":"b","label":"work@example.com","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT me@example.com 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT me@example.com 5 hours: burning fast, out in 13m"}]}
+      }
+    ]
+  },
+  {
+    "name": "two providers are not several accounts",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}},{"account":{"id":"b","label":"Personal","provider":"claude"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}},{"account":{"id":"b","label":"Personal","provider":"claude"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":10}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 13m"}]}
+      }
+    ]
+  },
+  {
+    "name": "a limit that went away and came back only primes",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800014520,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "other thresholds",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":40}}}],"now":1800014400,"thresholds":{"critical":20,"warning":50},"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":55}}}],"now":1800014460,"thresholds":{"critical":20,"warning":50},"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your warning level (50% left). Resets in 59m.","keptBody":"Below your warning level (50% left). Resets in 59m.","keptTitle":"ChatGPT 5 hours: 45% left","kind":"warning","lineID":"a/session","title":"ChatGPT 5 hours: 45% left"}]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":81}}}],"now":1800014520,"thresholds":{"critical":20,"warning":50},"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (20% left). Resets in 58m.","keptBody":"Below your critical level (20% left). Resets in 58m.","keptTitle":"ChatGPT 5 hours: 19% left, out in 57m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 19% left, out in 57m"},{"body":"19% left; at this pace it runs out before it resets. Resets in 58m.","keptBody":"19% left; at this pace it runs out before it resets. Resets in 58m.","keptTitle":"ChatGPT 5 hours: burning fast, out in 57m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 57m"}]}
+      }
+    ]
+  },
+  {
+    "name": "a limit without a reset time",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"o","label":"P","provider":"opencode"},"metric":{"key":"credits","title":"Credits","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"credits","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"o","label":"P","provider":"opencode"},"metric":{"key":"credits","title":"Credits","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"credits","used":95}}}],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left).","keptBody":"Below your critical level (10% left).","keptTitle":"OpenCode Credits: 5% left","kind":"critical","lineID":"o/credits","title":"OpenCode Credits: 5% left"}]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"o","label":"P","provider":"opencode"},"metric":{"key":"credits","title":"Credits","value":{"limit":100,"period":null,"resetsAt":null,"type":"limit","unit":"credits","used":100}}}],"now":1800014520,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "used up",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":100}}}],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 59m.","keptBody":"Below your critical level (10% left). Resets in 59m.","keptTitle":"ChatGPT 5 hours: 0% left","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 0% left"}]}
+      }
+    ]
+  },
+  {
+    "name": "a metric that is not a limit",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"a","provider":"claude"},"metric":{"key":"today","title":"Today","value":{"tokens":5,"type":"tokens"}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      }
+    ]
+  },
+  {
+    "name": "a reset time that arrives later",
+    "op": "ai.alerts",
+    "steps": [
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":50}}}],"now":1800014400,"zone":"UTC"},
+        "expected": {"fired":[]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":95}}}],"now":1800014460,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 59m.","keptBody":"Below your critical level (10% left). Resets in 59m.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 59m.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 59m.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 13m"}]}
+      },
+      {
+        "input": {"enabled":["warning","critical","burningFast","useItOrLoseIt"],"lines":[{"account":{"id":"a","label":"Personal","provider":"codex"},"metric":{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800036000,"type":"limit","unit":"percent","used":95}}}],"now":1800032400,"zone":"UTC"},
+        "expected": {"fired":[{"body":"Below your critical level (10% left). Resets in 1h.","keptBody":"Below your critical level (10% left). Resets in 1h.","keptTitle":"ChatGPT 5 hours: 5% left, out in 13m","kind":"critical","lineID":"a/session","title":"ChatGPT 5 hours: 5% left, out in 13m"},{"body":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptBody":"5% left; at this pace it runs out before it resets. Resets in 1h.","keptTitle":"ChatGPT 5 hours: burning fast, out in 13m","kind":"burningFast","lineID":"a/session","title":"ChatGPT 5 hours: burning fast, out in 13m"}]}
+      }
+    ]
+  }
+]

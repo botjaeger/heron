@@ -10,6 +10,8 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         var headers: [String: String] = [:]
         var body: Any = [String: Any]()
         var delay: TimeInterval = 0
+        /// Sent in place of `body`: an answer that is not JSON.
+        var text: String?
     }
     struct Seen { var url: String; var body: String }
 
@@ -50,7 +52,7 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
             guard !gone else { return }
             let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: (try? JSONSerialization.data(withJSONObject: reply.body)) ?? Data())
+            client?.urlProtocol(self, didLoad: reply.text.map { Data($0.utf8) } ?? (try? JSONSerialization.data(withJSONObject: reply.body)) ?? Data())
             client?.urlProtocolDidFinishLoading(self)
         }
     }
@@ -98,6 +100,27 @@ func waitFor(_ seconds: Double = 3, _ condition: () -> Bool) async {
         async let two: Void = s.refresh(a, force: true)
         _ = await (one, two)
         #expect(StubProtocol.seen.filter { $0.url == usage }.count == 1)
+    }
+
+    /// The login page of a hotel network answers 200 with HTML.
+    @Test func anAnswerThatIsNoJSONKeepsTheLastValues() async {
+        let store = MemoryTokenStore()
+        let (s, a) = make("not-json", store: store)
+        store.tokens[a.id] = fresh
+        let grants: [String: Any] = ["eligible": true, "grants": [["id": "g1", "resets_left": 1, "ends_at": "2099-01-01T00:00:00Z", "usable_now": true]]]
+        StubProtocol.handler = { _, _ in .init(status: 200, body: ["seven_day": ["utilization": 40], "cedar_ember": grants]) }
+        await s.refresh(a, force: true)
+        let good = s.readings[a.id]
+        #expect(good?.metrics.map(\.key) == ["weekly", "resets"] && good?.problem == nil)
+        StubProtocol.handler = { _, _ in .init(status: 200, text: "<html>Sign in to the Wi-Fi</html>") }
+        await s.refresh(a, force: true)
+        #expect(s.readings[a.id]?.metrics == good?.metrics && s.readings[a.id]?.grants == good?.grants)
+        #expect(s.readings[a.id]?.problem == .unreadable)
+        // Only the hourly read of the resets meets that page: they stay too.
+        StubProtocol.handler = { r, _ in self.isUsage(r) ? .init(status: 200, body: ["seven_day": ["utilization": 40]]) : .init(status: 200, text: "<html>") }
+        s.lastHourly[a.id] = nil
+        await s.refresh(a, force: true)
+        #expect(s.readings[a.id]?.grants == good?.grants && s.readings[a.id]?.problem == nil)
     }
 
     @Test func aRenewalRacingAnotherKeepsTheAccountSignedIn() async {

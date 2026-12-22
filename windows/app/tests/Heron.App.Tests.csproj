@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>heron-app-tests</AssemblyName>
+    <RootNamespace>Heron.App.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- The app's files with no WinUI and no Windows call. The tests compile them again, so they run on a Mac. -->
+  <ItemGroup>
+    <Compile Include="../Palette.cs;../HeronShape.cs;../SecretParts.cs;../Shortcut.cs;../DateOrder.cs;../ChartMath.cs" LinkBase="App" />
+    <ProjectReference Include="../../app-core/Heron.Core.csproj" />
+    <AssemblyMetadata Include="AppFolder" Value="$(MSBuildThisFileDirectory).." />
+  </ItemGroup>
+
+</Project>

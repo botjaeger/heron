@@ -22,7 +22,7 @@ public final class AIUsageService {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var failures: [String: Int] = [:]
     @ObservationIgnored private(set) var waitUntil: [String: Date] = [:]
-    @ObservationIgnored private(set) var lastHourly: [String: Date] = [:]
+    @ObservationIgnored var lastHourly: [String: Date] = [:]
     @ObservationIgnored private var hourlyCache: [String: (plan: String?, extras: [AIMetric], grants: [AIResetGrant])] = [:]
     /// One refresh per account at a time: a second caller waits for the one in flight.
     @ObservationIgnored private var inFlight: [String: Task<Void, Never>] = [:]
@@ -308,7 +308,7 @@ public final class AIUsageService {
             return AIReading(plan: cache?.plan, metrics: metrics, grants: grants, fetchedAt: now)
         } catch {
             if a.provider == .codex, a.signIn == .borrowed, let log = await codexLog() { return log }
-            return AIReading(problem: .offline)
+            return AIReading(problem: error is NotJSON ? .unreadable : .offline)
         }
     }
 
@@ -365,12 +365,18 @@ public final class AIUsageService {
         }
     }
 
+    /// A 200 answer that is no JSON object: the login page of a hotel network. It is not an account
+    /// with no limits, so the last values stay.
+    private struct NotJSON: Error {}
+
     /// Status, JSON body and the response (headers are read through `value(forHTTPHeaderField:)`,
     /// which ignores case: a server may send "retry-after").
     private func get(_ r: URLRequest) async throws -> (Int, [String: Any], HTTPURLResponse?) {
         let (data, response) = try await session.data(for: r)
         let http = response as? HTTPURLResponse
-        return (http?.statusCode ?? 0, AIParse.json(data) ?? [:], http)
+        let body = AIParse.json(data)
+        if body == nil, http?.statusCode == 200 { throw NotJSON() }
+        return (http?.statusCode ?? 0, body ?? [:], http)
     }
 
     /// The tokens to read with: borrowed ones fresh from the CLI; Heron's own, renewed when near expiry.
@@ -479,7 +485,7 @@ public final class AIUsageService {
                 }
             case .opencode: outcome = .noCredit
             }
-        } catch { return .failed("Not reachable") }
+        } catch { return .failed(error is NotJSON ? "Not confirmed; try again" : "Not reachable") }
         // Removed while the claim was out: `remove` already forgot its request ids; keep nothing.
         guard exists(account.id) else { return outcome }
         if case .failed = outcome {} else { claimIDs[key] = nil }

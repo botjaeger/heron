@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import HeronCore
 import Testing
 
 // Guards for the classes found by sweep C (the app target, recovery, long runs and the docs), listed
@@ -135,6 +136,41 @@ private func appSource(_ file: String) -> String? { sourceFiles("Heron").first {
         }
     }
 
+    /// Class: one bad entry defeats a whole list. A cast to a list of objects fails for every entry
+    /// when one is null or a number; `AIParse.objects` leaves out that entry only.
+    @Test func serverListsAreReadEntryByEntry() {
+        for (name, text) in sourceFiles("HeronCore") {
+            #expect(!text.contains("as? [[String: Any]]"), "\(name): read the list with AIParse.objects")
+        }
+    }
+
+    /// Class: a crash on a key that comes twice. Only keys that cannot repeat (`allCases`) may use
+    /// `uniqueKeysWithValues`.
+    @Test func dictionariesFromDataAllowAKeyTwice() throws {
+        let call = try Regex(#"uniqueKeysWithValues:\s*([^\n]*)"#)
+        for (name, text) in sourceFiles("HeronCore") + sourceFiles("HeronUI") + sourceFiles("Heron") {
+            for m in text.matches(of: call) {
+                let keys = m.output[1].substring.map(String.init) ?? ""
+                #expect(keys.contains("allCases"), "\(name): \(keys) can hold a key twice; use uniquingKeysWith")
+            }
+        }
+        let account = AIAccount(id: "c", provider: .claude, label: "P", signIn: .oauth, order: ["b", "a", "b"])
+        let metrics = ["b", "c", "a"].map { AIMetric(key: $0, title: $0, value: .tokens(1)) }
+        #expect(account.ordered(metrics).map(\.key) == ["a", "b", "c"])
+    }
+
+    /// Class: a time given and not used. The countdown starts at the caller's `now`: 28 and a half
+    /// days from 1 February are over a month ("1mo"), from any longer month "28d 12h".
+    @Test func theRunwayCountsFromTheTimeGiven() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 2, day: 1, hour: 6)))
+        let line = AILimitLine(
+            account: AIAccount(id: "c", provider: .opencode, label: "P", signIn: .oauth),
+            metric: AIMetric(
+                key: "monthly", title: "Monthly",
+                value: .limit(used: 50, limit: 100, unit: .percent, resetsAt: now.addingTimeInterval(30 * 86400), period: AIPeriod.month)))
+        #expect(AIPriorityBoard.Entry(line: line, reason: .burningFast(runway: 28.5 * 86400)).note(now: now) == "Out in 1mo")
+    }
+
     /// Class: docs that drift from the tree. AGENTS.md's layout names every AI file and every app
     /// file; docs.md's Checks lists every step `scripts/check.sh` runs.
     @Test func docsNameWhatTheTreeHas() throws {
@@ -153,6 +189,10 @@ private func appSource(_ file: String) -> String? { sourceFiles("Heron").first {
         // What docs.md's Checks table says for each function check.sh runs as a gate step.
         let documented = [
             "format_lint": "swift format lint --strict", "swiftlint_lint": "swiftlint lint --strict", "site_links": "Site links",
+            "rust_format": "`cargo fmt --check`", "rust_clippy": "`cargo clippy -- -D warnings`", "rust_tests": "`cargo test`",
+            "rust_library": "`cargo build --release`", "rust_from_csharp": "`core/csharp-tests`",
+            "windows_build": "`dotnet build windows/app`", "windows_core_tests": "`windows/app-core-tests`",
+            "windows_app_tests": "`windows/app/tests`", "windows_probe_tests": "`windows/probe-tests`",
             "build_debug": "`swift build`", "build_release": "swift build -c release", "run_tests": "`swift test`",
             "run_snap": "swift run heron-snap", "fix_format": "`--fix`", "fix_lint": "`--fix`",
         ]

@@ -1,0 +1,314 @@
+[
+  {
+    "name": "the thresholds",
+    "op": "warnings.thresholds",
+    "input": {},
+    "expected": {"barScaleCelsius":110,"busyLoad":0.90000000000000002,"fansIdleBelow":0.29999999999999999,"fansNearMax":0.90000000000000002,"hotCelsius":90,"lowBattery":0.20000000000000001,"nearlyFullBytes":10000000000,"nearlyFullUsed":0.94999999999999996,"resetSoon":604800}
+  },
+  {
+    "name": "hot at 89.9",
+    "op": "warnings.isHot",
+    "input": {"celsius":89.900000000000006},
+    "expected": false
+  },
+  {
+    "name": "hot at 90",
+    "op": "warnings.isHot",
+    "input": {"celsius":90},
+    "expected": true
+  },
+  {
+    "name": "hot at 90.1",
+    "op": "warnings.isHot",
+    "input": {"celsius":90.099999999999994},
+    "expected": true
+  },
+  {
+    "name": "hot at -5",
+    "op": "warnings.isHot",
+    "input": {"celsius":-5},
+    "expected": false
+  },
+  {
+    "name": "nearly full: plenty free",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":500000000000,"total":1000000000000},
+    "expected": false
+  },
+  {
+    "name": "nearly full: 95% used is not over it",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":50000000000,"total":1000000000000},
+    "expected": false
+  },
+  {
+    "name": "nearly full: just over 95%",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":49999999999,"total":1000000000000},
+    "expected": true
+  },
+  {
+    "name": "nearly full: exactly 10 GB free",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":10000000000,"total":100000000000},
+    "expected": false
+  },
+  {
+    "name": "nearly full: under 10 GB free",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":9999999999,"total":100000000000},
+    "expected": true
+  },
+  {
+    "name": "nearly full: a small volume",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":8000000000,"total":8000000000},
+    "expected": true
+  },
+  {
+    "name": "nearly full: nothing",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":0,"total":0},
+    "expected": true
+  },
+  {
+    "name": "nearly full: more free than there is",
+    "op": "warnings.isNearlyFull",
+    "input": {"available":30000000000,"total":20000000000},
+    "expected": false
+  },
+  {
+    "name": "nearly full from, with 0 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":0},
+    "expected": 0.94999999999999996
+  },
+  {
+    "name": "nearly full from, with 5000000000 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":5000000000},
+    "expected": 0
+  },
+  {
+    "name": "nearly full from, with 10000000000 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":10000000000},
+    "expected": 0
+  },
+  {
+    "name": "nearly full from, with 20000000000 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":20000000000},
+    "expected": 0.5
+  },
+  {
+    "name": "nearly full from, with 200000000000 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":200000000000},
+    "expected": 0.94999999999999996
+  },
+  {
+    "name": "nearly full from, with 1000000000000 bytes",
+    "op": "warnings.nearlyFullFraction",
+    "input": {"total":1000000000000},
+    "expected": 0.94999999999999996
+  },
+  {
+    "name": "busy at None",
+    "op": "warnings.isBusy",
+    "input": {"lowestLastMinute":null},
+    "expected": false
+  },
+  {
+    "name": "busy at 0.89",
+    "op": "warnings.isBusy",
+    "input": {"lowestLastMinute":0.89000000000000001},
+    "expected": false
+  },
+  {
+    "name": "busy at 0.9",
+    "op": "warnings.isBusy",
+    "input": {"lowestLastMinute":0.90000000000000002},
+    "expected": true
+  },
+  {
+    "name": "busy at 1",
+    "op": "warnings.isBusy",
+    "input": {"lowestLastMinute":1},
+    "expected": true
+  },
+  {
+    "name": "fans at their maximum: none",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: none",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[]},
+    "expected": true
+  },
+  {
+    "name": "fans at their maximum: stopped",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":0}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: stopped",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":0}]},
+    "expected": true
+  },
+  {
+    "name": "fans at their maximum: a fifth",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":1000}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: a fifth",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":1000}]},
+    "expected": true
+  },
+  {
+    "name": "fans at their maximum: 30%",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":1500}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: 30%",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":1500}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: half",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":2500}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: half",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":2500}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: 90%",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":4500}]},
+    "expected": true
+  },
+  {
+    "name": "fans idle: 90%",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":4500}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: two on average",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":5000},{"maxRPM":5000,"rpm":3900}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: two on average",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":5000},{"maxRPM":5000,"rpm":3900}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: one near its end",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":5000},{"maxRPM":5000,"rpm":4100}]},
+    "expected": true
+  },
+  {
+    "name": "fans idle: one near its end",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":5000},{"maxRPM":5000,"rpm":4100}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: no maximum",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":0,"rpm":2000}]},
+    "expected": false
+  },
+  {
+    "name": "fans idle: no maximum",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":0,"rpm":2000}]},
+    "expected": false
+  },
+  {
+    "name": "fans at their maximum: one without a maximum",
+    "op": "warnings.fansAtMax",
+    "input": {"fans":[{"maxRPM":5000,"rpm":4600},{"maxRPM":0,"rpm":100}]},
+    "expected": true
+  },
+  {
+    "name": "fans idle: one without a maximum",
+    "op": "warnings.fansIdle",
+    "input": {"fans":[{"maxRPM":5000,"rpm":4600},{"maxRPM":0,"rpm":100}]},
+    "expected": false
+  },
+  {
+    "name": "battery: low on the battery",
+    "op": "warnings.isLow",
+    "input": {"onAC":false,"percent":0.19,"present":true},
+    "expected": true
+  },
+  {
+    "name": "battery: exactly 20%",
+    "op": "warnings.isLow",
+    "input": {"onAC":false,"percent":0.20000000000000001,"present":true},
+    "expected": false
+  },
+  {
+    "name": "battery: low but charging",
+    "op": "warnings.isLow",
+    "input": {"onAC":true,"percent":0.050000000000000003,"present":true},
+    "expected": false
+  },
+  {
+    "name": "battery: no battery",
+    "op": "warnings.isLow",
+    "input": {"onAC":false,"percent":0.050000000000000003,"present":false},
+    "expected": false
+  },
+  {
+    "name": "a reset expires soon: a week",
+    "op": "warnings.isResetExpiringSoon",
+    "input": {"date":1800604800,"now":1800000000},
+    "expected": true
+  },
+  {
+    "name": "a reset expires soon: a second more than a week",
+    "op": "warnings.isResetExpiringSoon",
+    "input": {"date":1800604801,"now":1800000000},
+    "expected": false
+  },
+  {
+    "name": "a reset expires soon: tomorrow",
+    "op": "warnings.isResetExpiringSoon",
+    "input": {"date":1800086400,"now":1800000000},
+    "expected": true
+  },
+  {
+    "name": "a reset expires soon: past",
+    "op": "warnings.isResetExpiringSoon",
+    "input": {"date":1799913600,"now":1800000000},
+    "expected": true
+  },
+  {
+    "name": "a reset expires soon: no date",
+    "op": "warnings.isResetExpiringSoon",
+    "input": {"date":null,"now":1800000000},
+    "expected": false
+  }
+]

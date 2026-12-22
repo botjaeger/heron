@@ -54,6 +54,13 @@ public enum AIParse {
     static func titleCased(_ s: String, separator: Character = "_") -> String {
         s.split(separator: separator).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
+    /// The objects of a list; an entry of another type is left out and hides no other. Nil when `v`
+    /// is no list, or has entries and none is an object: that is a broken reply, not an empty one.
+    static func objects(_ v: Any?) -> [[String: Any]]? {
+        guard let list = v as? [Any] else { return nil }
+        let objects = list.compactMap { $0 as? [String: Any] }
+        return objects.isEmpty && !list.isEmpty ? nil : objects
+    }
     static func json(_ data: Data) -> [String: Any]? { try? JSONSerialization.jsonObject(with: data) as? [String: Any] }
 }
 
@@ -97,12 +104,14 @@ public enum ClaudeAPI {
         if let w = window(body["five_hour"], key: "session", title: "5 hours", period: AIPeriod.session) { m.append(w) }
         if let w = window(body["seven_day"], key: "weekly", title: "Weekly", period: AIPeriod.week) { m.append(w) }
         if let w = window(body["seven_day_sonnet"], key: "sonnet", title: "Sonnet", period: AIPeriod.week) { m.append(w) }
-        if let limits = body["limits"] as? [[String: Any]] {
+        if let limits = AIParse.objects(body["limits"]) {
+            // A set: a search of the rows for each entry took seconds on a very long list.
+            var keys = Set(m.map(\.key))
             for l in limits where (l["kind"] as? String) == "weekly_scoped" {
                 let name = ((l["scope"] as? [String: Any])?["model"] as? [String: Any])?["display_name"] as? String
                 guard let name, let used = AIParse.number(l["percent"]) else { continue }
                 let key = name.lowercased()
-                guard !m.contains(where: { $0.key == key }) else { continue }
+                guard keys.insert(key).inserted else { continue }
                 m.append(
                     AIMetric(
                         key: key, title: name,
@@ -140,7 +149,7 @@ public enum ClaudeAPI {
     /// Reset grants (cedar_ember): the count row and the grants that can be spent.
     public static func grants(_ body: [String: Any], now: Date = Date()) -> (AIMetric?, [AIResetGrant]) {
         guard let ce = body["cedar_ember"] as? [String: Any], (ce["eligible"] as? Bool) == true,
-            let list = ce["grants"] as? [[String: Any]]
+            let list = AIParse.objects(ce["grants"])
         else { return (nil, []) }
         var expiries: [Date] = [], grants: [AIResetGrant] = []
         for g in list {
@@ -276,7 +285,7 @@ public enum CodexAPI {
 
     public static func map(usage body: [String: Any], now: Date = Date()) -> [AIMetric] {
         var m = meters(body["rate_limit"] as? [String: Any], keys: ("session", "weekly"), titles: ("5 hours", "Weekly"), now: now)
-        if let extra = body["additional_rate_limits"] as? [[String: Any]],
+        if let extra = AIParse.objects(body["additional_rate_limits"]),
             let spark = extra.first(where: { (($0["limit_name"] as? String) ?? ($0["metered_feature"] as? String) ?? "").lowercased().contains("spark") })
         {
             m += meters(spark["rate_limit"] as? [String: Any], keys: ("spark", "sparkWeekly"), titles: ("Spark", "Spark weekly"), now: now)
@@ -311,7 +320,7 @@ public enum CodexAPI {
         let count = AIParse.int(AIParse.number(embedded?["available_count"]) ?? AIParse.number(list?["available_count"]), .towardZero) ?? 0
         guard count > 0 else { return (nil, []) }
         let source = (list.map { AIParse.int(AIParse.number($0["available_count"]), .towardZero) == count } ?? false) ? list : embedded
-        let credits = ((source?["credits"] as? [[String: Any]]) ?? []).filter { ($0["status"] as? String).map { $0 == "available" } ?? true }
+        let credits = (AIParse.objects(source?["credits"]) ?? []).filter { ($0["status"] as? String).map { $0 == "available" } ?? true }
         let grants = credits.compactMap { c -> AIResetGrant? in
             guard let id = c["id"] as? String else { return nil }
             // A ChatGPT credit has no type: it always refills the 5-hour and weekly limits.
@@ -326,7 +335,7 @@ public enum CodexAPI {
     /// Daily token counts (UTC days): `[yyyy-MM-dd: tokens]`. An entry without a date or turns is
     /// skipped; nil when the reply has days and none of them reads.
     public static func dailyTokens(_ body: [String: Any]) -> [String: Int]? {
-        guard let data = body["data"] as? [[String: Any]] else { return nil }
+        guard let data = AIParse.objects(body["data"]) else { return nil }
         var out: [String: Int] = [:]
         for d in data {
             guard let date = (d["date"] as? String)?.prefix(10), let totals = d["totals"] as? [String: Any], AIParse.number(totals["turns"]) != nil else { continue }

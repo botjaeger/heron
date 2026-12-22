@@ -1,0 +1,128 @@
+[
+  {
+    "name": "usage: rolling, weekly and monthly become rows",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"monthly":{"percent":140,"resetsAt":"2027-01-24T08:00:00Z"},"rolling":{"percent":12,"resetsAt":"2027-01-15T09:00:00Z"},"weekly":{"percent":22,"resetsAt":"2027-01-16T08:00:00Z"}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":12}},{"key":"weekly","title":"Weekly","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":22}},{"key":"monthly","title":"Monthly","value":{"limit":100,"period":2592000,"resetsAt":1800777600,"type":"limit","unit":"percent","used":100}}]
+  },
+  {
+    "name": "usage: a session at 0% that resets in 5 hours has not started",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":{"percent":0,"resetsAt":"2027-01-15T13:00:00Z"}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: 2 seconds off is still not started",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":{"percent":0,"resetsAt":1800018002}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: 3 seconds off has started",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":{"percent":0,"resetsAt":1800018003}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018003,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: 1% has started",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":{"percent":1,"resetsAt":1800018000}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800018000,"type":"limit","unit":"percent","used":1}}]
+  },
+  {
+    "name": "usage: a window without a reset time, alone",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"weekly":{"percent":3}}},"now":1800000000},
+    "expected": null
+  },
+  {
+    "name": "usage: one bad window hides only itself",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":{"percent":12,"resetsAt":1800003600},"weekly":{"percent":"x"}}},"now":1800000000},
+    "expected": [{"key":"session","title":"5 hours","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":12}}]
+  },
+  {
+    "name": "usage: no windows",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{}},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "usage: windows of another type",
+    "op": "opencode.usage",
+    "input": {"body":{"usage":{"rolling":3}},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "usage: no usage",
+    "op": "opencode.usage",
+    "input": {"body":{},"now":1800000000},
+    "expected": null
+  },
+  {
+    "name": "plan: go",
+    "op": "opencode.plan",
+    "input": {"body":{"product":"go"}},
+    "expected": "Go"
+  },
+  {
+    "name": "plan: go-plus",
+    "op": "opencode.plan",
+    "input": {"body":{"product":"go-plus"}},
+    "expected": "Go Plus"
+  },
+  {
+    "name": "plan: go-teams",
+    "op": "opencode.plan",
+    "input": {"body":{"product":"go-teams"}},
+    "expected": "Go Teams"
+  },
+  {
+    "name": "plan: free",
+    "op": "opencode.plan",
+    "input": {"body":{"product":"free"}},
+    "expected": null
+  },
+  {
+    "name": "plan: 3",
+    "op": "opencode.plan",
+    "input": {"body":{"product":3}},
+    "expected": null
+  },
+  {
+    "name": "plan: none",
+    "op": "opencode.plan",
+    "input": {"body":{}},
+    "expected": null
+  },
+  {
+    "name": "no subscription: refused",
+    "op": "opencode.noSubscription",
+    "input": {"body":{"error":{"type":"EntitlementError"}},"status":403},
+    "expected": true
+  },
+  {
+    "name": "no subscription: no body",
+    "op": "opencode.noSubscription",
+    "input": {"body":{},"status":403},
+    "expected": false
+  },
+  {
+    "name": "no subscription: another error",
+    "op": "opencode.noSubscription",
+    "input": {"body":{"error":{"type":"RateLimit"}},"status":403},
+    "expected": false
+  },
+  {
+    "name": "no subscription: another status",
+    "op": "opencode.noSubscription",
+    "input": {"body":{"error":{"type":"EntitlementError"}},"status":401},
+    "expected": false
+  },
+  {
+    "name": "no subscription: the error is text",
+    "op": "opencode.noSubscription",
+    "input": {"body":{"error":"EntitlementError"},"status":403},
+    "expected": false
+  }
+]
