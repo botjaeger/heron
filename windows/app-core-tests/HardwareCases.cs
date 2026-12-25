@@ -59,7 +59,7 @@ static partial class Cases
         w.Read(World.Full, 5);
         string Rows(Section s) => string.Join("; ", w.Model.Detail(s, TenMinutes)!.Rows.Select(r => $"{r.Key} {r.Value}"));
         Check.Equal("In use 17.4 GB; Cached 9.8 GB; Free 4.8 GB; Committed 22.1 of 38.0 GB", Rows(Section.Memory));
-        Check.Equal("Windows (C:) 341 GB free of 953 GB; Data (D:) 1.2 TB free of 1.8 TB; Read 8.5 MB/s; Write 2.0 MB/s", Rows(Section.Disk));
+        Check.Equal("Windows (C:) 341 GB free of 953 GB; Data (D:) 1.17 TB free of 1.75 TB; Read 8.5 MB/s; Write 2.0 MB/s", Rows(Section.Disk));
         Check.Equal("Download 4.2 MB/s; Upload 310 KB/s; Since Heron started ↓ 20 MB · ↑ 1 MB; Interface Wi-Fi; Adapter Radio 7", Rows(Section.Network));
         Check.Equal("Power On battery; Time left 4h 10m; Health 91%; Charge cycles 212", Rows(Section.Battery));
         var cpu = w.Model.Detail(Section.Cpu, TenMinutes)!;
@@ -67,6 +67,37 @@ static partial class Cases
         Check.Sequence(["Chrome (31) 9% 1.00", "Code (14) 6% 0.67"], cpu.Processes.Select(p => $"{p.Name} {p.Value} {p.Fraction:0.00}"));
         Check.Sequence(["Chrome (31) 4.7 GB", "Code (14) 2.9 GB", "Idle tool 10 MB"],
             w.Model.Detail(Section.Memory, TenMinutes)!.Processes.Select(p => $"{p.Name} {p.Value}"));
+    }
+
+    public static async Task R6a_EachLogicalProcessorHasItsLoadAndItsHistory()
+    {
+        using var w = new World();
+        Snapshot Loads(params double[] loads) => World.Full with { Cpu = World.Full.Cpu! with { Loads = loads } };
+        w.Read(Loads(0, 45.2, 130), 20);
+        IReadOnlyList<ProcessorView> Shown() => w.Model.Detail(Section.Cpu, TenMinutes)!.Processors;
+        Check.Sequence(["CPU 0 0%", "CPU 1 45%", "CPU 2 100%"], Shown().Select(p => $"{p.Name} {p.Value}"));
+        Check.Equal(0.452, Math.Round(Shown()[1].Chart!.Series[0].Points[^1].Value!.Value, 3), "the last point of CPU 1");
+        Check.Equal(0, w.Model.Detail(Section.Memory, TenMinutes)!.Processors.Count, "another section");
+        await w.Restart();
+        w.Read(Loads(0, 45.2, 100));
+        Check.True(Shown()[1].Chart!.Series[0].Points.Count > 3, "the history after a restart");
+        w.Pass(5);
+        w.Read(Loads(1, double.NaN, 3));
+        Check.Equal(0, Shown().Count, "one with no number");
+        w.Pass(5);
+        w.Read(World.Full);
+        Check.Equal(0, Shown().Count, "a PC that does not give them");
+    }
+
+    public static void R6a_ATileHasTheHistoryOfItsNumber()
+    {
+        using var w = new World();
+        w.Read(World.Full, 20);
+        foreach (var tile in w.Model.Home.Tiles)
+        {
+            if (tile.Section == Section.Disk) { Check.Equal(null, tile.Spark, "used space has no history"); continue; }
+            Check.Equal(Whole(tile.Figure), tile.Spark!.Text(tile.Spark.Series[0].Points[^1].Value!.Value), tile.Title);
+        }
     }
 
     public static void R6a_APartThatIsNotThereHasNoSurface()
@@ -90,7 +121,7 @@ static partial class Cases
             Cpu = World.Full.Cpu! with { Percent = double.NaN }, Gpu = new(140, null, null, 0), Memory = new(5, 0, null, null, null),
             Network = new("Wi-Fi", null, double.PositiveInfinity, 1), Disk = new([new("C:", null, 10, 20), new("E:", null, 0, 0)], double.NaN, -4),
         });
-        Check.Sequence(["GPU 100%", "Disk 0 of 0 GB", "Battery 72%"], w.Model.Overview.Cards.Select(c => $"{c.Title} {Whole(c.Figure)}"));
+        Check.Sequence(["GPU 100%", "Disk 0 of 10 B", "Battery 72%"], w.Model.Overview.Cards.Select(c => $"{c.Title} {Whole(c.Figure)}"));
         Check.Equal("Write 0 B/s", w.Model.CardOf(Section.Disk)!.FootLeft);
     }
 
@@ -146,12 +177,33 @@ static partial class Cases
     {
         Snapshot Disk(ulong total, ulong free) => World.Full with { Disk = new([new("C:", null, total, free), new("D:", null, 100, 0)], null, null) };
         using var w = new World();
-        Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(100_000_000_000, 10_000_000_000)), "exactly 10 GB free");
-        Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(100_000_000_000, 9_999_999_999)), "one byte less");
+        Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB)), "exactly 10 GB free");
+        Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB - 1)), "one byte less");
         Check.Equal("C: is nearly full", w.Model.Overview.Status);
-        Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(1_000_000_000_000, 50_000_000_000)), "exactly 95% used");
-        Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(1_000_000_000_000, 49_999_999_999)), "more than 95% used");
+        Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB)), "exactly 95% used");
+        Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB - 1024)), "more than 95% used");
         Check.Sequence([Level.Warning, Level.Warning], w.Model.Detail(Section.Disk, TenMinutes)!.Rows.Take(2).Select(r => r.Level), "rows");
+    }
+
+    /// <summary>What StrFormatByteSize of Windows gives for each size; File Explorer shows the same.</summary>
+    public static void R6a_ADriveHasTheSizesOfFileExplorer()
+    {
+        foreach (var (bytes, text) in new (ulong, string)[]
+        {
+            (0, "0 B"), (1023, "1023 B"), (1024, "1.00 KB"), (1_048_575, "0.99 MB"), (524_288_000, "500 MB"), (1_048_576_000, "0.97 GB"),
+            (8_200_000_000, "7.63 GB"), (10 * World.GB - 1, "9.99 GB"), (10 * World.GB, "10.0 GB"), (107_363_444_982, "99.9 GB"),
+            (641_990_236_570, "597 GB"), (1_072_668_082_176, "999 GB"), (1000 * World.GB, "0.97 TB"), (1200 * World.GB, "1.17 TB"), (13_577_869_091_406, "12.3 TB"),
+        }) Check.Equal(text, Text.DiskBytes(bytes), $"{bytes}");
+    }
+
+    public static void R6b_TheAlertAndTheWarningBothMeanTheGigabytesOnTheScreen()
+    {
+        foreach (var (free, below) in new[] { (10 * World.GB, false), (10 * World.GB - 1, true) })
+        {
+            using var w = new World();
+            w.Read(World.Full with { Disk = new([new("C:", null, 100 * World.GB, free)], null, null) });
+            Check.Equal((below ? Level.Warning : Level.Normal, below ? 1 : 0), (w.Model.CardOf(Section.Disk)!.Level, w.System.Notices.Count), $"{free}");
+        }
     }
 
     public static void R6b_TheBatteryIsLowUnder20PercentWithoutTheCharger()
@@ -374,12 +426,12 @@ static partial class Cases
         w.Read(World.Full with
         {
             Gpu = new(99, null, null, null), Memory = new(31 * World.GB, 32 * World.GB, null, null, null),
-            Disk = new([new("C:", null, 500_000_000_000, 8_200_000_000)], null, null), Battery = new(9, false, false, TimeSpan.FromMinutes(25), null, null),
+            Disk = new([new("C:", null, 500 * World.GB, 82 * World.GB / 10)], null, null), Battery = new(9, false, false, TimeSpan.FromMinutes(25), null, null),
         });
         Check.Sequence(
         [
             "Memory used high · 97%: 31.0 of 32.0 GB in use. Using the most: Chrome at 4.7 GB.",
-            "Drive C: almost full · 8.2 GB free: 8.2 GB left on C:. Empty the Recycle Bin or move large files to another drive.",
+            "Drive C: almost full · 8.19 GB free: 8.19 GB left on C:. Empty the Recycle Bin or move large files to another drive.",
             "Battery low · 9%: About 25m left. Connect the charger.", "GPU load high · 99%: Above 90%.",
         ], w.System.Notices.Select(n => $"{n.Title}: {n.Body}"));
     }

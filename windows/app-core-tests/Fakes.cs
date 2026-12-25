@@ -229,7 +229,7 @@ sealed class World : IDisposable
     public static readonly Snapshot Full = new(
         default, new(45.2, "Fast CPU", 16, 8, 3.41), new(29, "Fast GPU", 31 * GB / 10, 8 * GB),
         new(174 * GB / 10, 32 * GB, 98 * GB / 10, 221 * GB / 10, 38 * GB), new("Wi-Fi", "Radio 7", 4_200_000, 310_000),
-        new([new("C:", "Windows", 953_000_000_000, 341_000_000_000), new("D:", "Data", 1_800_000_000_000, 1_200_000_000_000)], 8_500_000, 2_000_000),
+        new([new("C:", "Windows", 953 * GB, 341 * GB), new("D:", "Data", 1800 * GB, 1200 * GB)], 8_500_000, 2_000_000),
         new(72, false, false, TimeSpan.FromMinutes(250), 91, 212), TimeSpan.FromHours(76.5),
         [new("Chrome", 31, 9, 47 * GB / 10), new("Code", 14, 6, 29 * GB / 10), new("Idle tool", 1, 0.1, GB / 100)]);
 

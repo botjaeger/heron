@@ -15,7 +15,8 @@ public enum TrayIcon { Heron, Cpu, Memory, Ai }
 
 public sealed record ProcessUse(string Name, int Count, double? CpuPercent, ulong Bytes);
 
-public sealed record CpuReading(double Percent, string? Name, int Logical, int? Cores, double? Ghz);
+/// <param name="Loads">The load of each logical processor, in the order of Windows; null when Windows does not give all of them.</param>
+public sealed record CpuReading(double Percent, string? Name, int Logical, int? Cores, double? Ghz, IReadOnlyList<double>? Loads = null);
 
 public sealed record GpuReading(double Percent, string? Name, ulong? MemoryUsed, ulong? MemoryTotal);
 
@@ -74,7 +75,11 @@ public sealed record ProcessRow(string Name, string Value, double Fraction);
 /// <summary>Bars holds the last minute of the CPU, 0 to 1. Fraction is the bar below the title.</summary>
 public sealed record Card(
     Section Section, string Title, Figure? Figure, double? Fraction, IReadOnlyList<double>? Bars,
-    string? FootLeft, string? FootRight, IReadOnlyList<LimitRow> Limits, Level Level);
+    string? FootLeft, string? FootRight, IReadOnlyList<LimitRow> Limits, Level Level)
+{
+    /// <summary>The last 10 minutes of the figure, on the tiles of the home page. Null when it has no history.</summary>
+    public Chart? Spark { get; init; }
+}
 
 public sealed record Series(string Name, IReadOnlyList<ChartPoint> Points);
 
@@ -87,7 +92,14 @@ public sealed record Chart(IReadOnlyList<Series> Series, double Max, string Star
 /// <summary>The details of one section: the panel beside the overview and the page in the window.</summary>
 public sealed record Detail(
     Section Section, string Title, string? Subtitle, Figure? Hero, string? HeroNote, Chart? Chart,
-    IReadOnlyList<Row> Rows, IReadOnlyList<ProcessRow> Processes, Level Level);
+    IReadOnlyList<Row> Rows, IReadOnlyList<ProcessRow> Processes, Level Level)
+{
+    /// <summary>Each logical processor. Empty for every other section.</summary>
+    public IReadOnlyList<ProcessorView> Processors { get; init; } = [];
+}
+
+/// <summary>One logical processor, named as in Task Manager: the first one is 0.</summary>
+public sealed record ProcessorView(string Name, string Value, double Fraction, Chart? Chart);
 
 public sealed record Overview(string PcName, string? Uptime, string Status, Level StatusLevel, IReadOnlyList<Card> Cards);
 
@@ -154,6 +166,9 @@ public sealed record Settings
     /// <summary>Null is no shortcut. "Ctrl+Alt+H" when the user never chose one.</summary>
     public string? Shortcut { get; init; } = "Ctrl+Alt+H";
     public bool PrivacyMode { get; init; }
+    /// <summary>Network speeds in bits (Mb/s), as internet plans have them. Everywhere.</summary>
+    public bool NetworkInBits { get; init; }
+    public StripSettings Strip { get; init; } = new();
     public IReadOnlyList<Rule> Rules { get; init; } = [];
     public bool AiWarning { get; init; } = true;
     public bool AiCritical { get; init; } = true;
@@ -179,6 +194,8 @@ public interface IHeronModel : IAsyncDisposable
     Overview Overview { get; }
     Home Home { get; }
     Tray Tray { get; }
+    Strip Strip(bool busy = false);
+    IReadOnlyList<StripChoice> StripChoices { get; }
     /// <param name="span">Ten minutes, an hour or 24 hours.</param>
     Detail? Detail(Section section, TimeSpan span);
 

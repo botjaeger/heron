@@ -194,7 +194,10 @@ sealed class PanelView
     readonly StackPanel rows = Ui.Column(0);
     readonly List<KeyValueView> rowViews = [];
     readonly TextBlock advice = Ui.Text().Wrapped();
-    readonly Border adviceSheet, processSheet;
+    readonly Border adviceSheet, processSheet, ringSheet;
+    readonly TextBlock ringNote = Ui.Text("", 12, Theme.Muted);
+    readonly Grid rings = new Grid { ColumnSpacing = 8, RowSpacing = 8 }.Quiet();
+    readonly List<RingView> ringViews = [];
     readonly StackPanel processes = Ui.Column(0);
     readonly List<ProcessView> processViews = [];
     readonly Button openButton;
@@ -205,15 +208,16 @@ sealed class PanelView
     public PanelView(IHeronModel model, bool twelveHour, Action<Section> openPage)
     {
         this.model = model;
-        chart = new ChartView(52, grid: false, twelveHour);
+        chart = new ChartView(52, scale: false, twelveHour);
         var header = Ui.Columns("Auto,*", 10, tile, Ui.Column(0, title, subtitle)).Margin(2, 2, 2, 2);
         heroNote.VerticalAlignment = VerticalAlignment.Bottom;
         heroNote.Margin(0, 0, 0, 5);
         var main = Ui.Sheet(Ui.Column(8, Ui.Columns("Auto,*", 8, hero, heroNote), chart.Element, rows), 14, 14);
         adviceSheet = Ui.Sheet(advice, 14, 12);
+        ringSheet = Ui.Sheet(Ui.Column(10, Ui.Columns("*,Auto", 8, Ui.Label("Logical processors"), ringNote), rings), 14, 12);
         processSheet = Ui.Sheet(Ui.Column(2, Ui.Label("Top processes"), processes), 14, 12);
         openButton = Ui.Link("Open in Heron", () => { if (section is { } s) openPage(s); }).Left();
-        Element = Ui.Column(10, header, main, adviceSheet, processSheet, openButton);
+        Element = Ui.Column(10, header, main, ringSheet, adviceSheet, processSheet, openButton);
         Element.Width = Width;
         Element.Padding = new(12);
     }
@@ -241,10 +245,52 @@ sealed class PanelView
         var said = wanted == Section.Ai ? model.Ai.Strips.FirstOrDefault(s => s.Advice is not null)?.Advice : null;
         advice.Set(said);
         adviceSheet.Visible(said is not null);
+        var processors = detail.Processors;
+        ringSheet.Visible(processors.Count > 0);
+        ringNote.Set($"{processors.Count} total");
+        AutomationProperties.SetName(ringNote, string.Join(", ", processors.Select(p => $"{p.Name} {p.Value}")));
+        var perRow = ChartMath.RingsPerRow(processors.Count);
+        while (rings.ColumnDefinitions.Count > perRow) rings.ColumnDefinitions.RemoveAt(perRow);
+        while (rings.ColumnDefinitions.Count < perRow) rings.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        while (rings.RowDefinitions.Count * perRow < processors.Count) rings.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        rings.Sync(ringViews, processors, () => new RingView());
+        for (var i = 0; i < ringViews.Count; i++) ringViews[i].Element.At(column: i % perRow, row: i / perRow);
         processSheet.Visible(detail.Processes.Count > 0);
         processes.Sync(processViews, detail.Processes, () => new ProcessView());
         foreach (var view in processViews) view.Colour(colour);
         return true;
+    }
+
+    /// <summary>One logical processor: a ring that is filled to its load.</summary>
+    sealed class RingView : IView<ProcessorView>
+    {
+        // Eight of them and their gaps fit in the width of the panel.
+        const double Size = 26, Thickness = 4;
+        readonly Microsoft.UI.Xaml.Shapes.Path arc = new()
+        {
+            Stroke = Theme.Colour(Section.Cpu), StrokeThickness = Thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        };
+        double shown = -1;
+        public FrameworkElement Element { get; }
+
+        public RingView() => Element = new Grid
+        {
+            Width = Size, Height = Size, HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { new Microsoft.UI.Xaml.Shapes.Ellipse { Stroke = Theme.Track, StrokeThickness = Thickness }, arc },
+        };
+
+        public void Update(ProcessorView item, int index)
+        {
+            // Half a percent is less than a pixel of the ring.
+            var fraction = Math.Round(item.Fraction, 2);
+            if (fraction == shown) return;
+            shown = fraction;
+            arc.Visible(fraction > 0);
+            const double radius = (Size - Thickness) / 2;
+            var (x, y, large) = ChartMath.Arc(fraction, Size / 2, radius);
+            var segment = new ArcSegment { Point = new(x, y), Size = new(radius, radius), IsLargeArc = large, SweepDirection = SweepDirection.Clockwise };
+            arc.Data = new PathGeometry { Figures = { new PathFigure { StartPoint = new(Size / 2, Thickness / 2), IsFilled = false, Segments = { segment } } } };
+        }
     }
 
     sealed class ProcessView : IView<ProcessRow>

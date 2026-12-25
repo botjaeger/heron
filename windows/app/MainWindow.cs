@@ -17,7 +17,7 @@ interface IPage
 /// <summary>A page of the sidebar. A hardware page has its section.</summary>
 sealed record PageId(string Name, Section? Section = null)
 {
-    public static readonly PageId Home = new("Overview"), Ai = new("AI usage", Core.Section.Ai), Tray = new("Tray icon"),
+    public static readonly PageId Home = new("Overview"), Ai = new("AI usage", Core.Section.Ai), Taskbar = new("Taskbar"),
         Alerts = new("Alerts"), Settings = new("Settings"), About = new("About");
     public static readonly PageId[] Hardware =
     [
@@ -38,6 +38,8 @@ interface IShell
     /// <summary>Null when the shortcut works, else why it does not.</summary>
     string? ShortcutProblem { get; }
     void PauseShortcut(bool paused);
+    /// <summary>The items of the strip are on, but the taskbar has no room for them now.</summary>
+    bool StripHasNoRoom { get; }
 }
 
 sealed class MainWindow
@@ -47,13 +49,13 @@ sealed class MainWindow
     readonly IShell shell;
     readonly Window window;
     readonly Grid root;
-    readonly Dictionary<PageId, (Button Button, TextBlock Plain, TextBlock Strong)> links = [];
+    readonly Dictionary<PageId, (Button Button, Border Face, TextBlock Plain, TextBlock Strong)> links = [];
     readonly Dictionary<PageId, IPage> pages = [];
     readonly ContentControl host = new()
     {
         HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, IsTabStop = false,
     };
-    readonly TextBlock pcName = Ui.Bold("", 13, Theme.OnNavy), pcHardware = Ui.Text("", 12, Theme.OnNavy), pcUptime = Ui.Text("", 12, Theme.OnNavy);
+    readonly TextBlock pcName = Ui.Bold("", 13, Theme.OnNavy), pcFacts = Ui.Text("", 12, Theme.OnNavy).Wrapped();
     PageId page = PageId.Home;
     bool sized;
 
@@ -62,6 +64,8 @@ sealed class MainWindow
     public Section? Section => page.Section;
     /// <summary>False when it is hidden or minimized: then nothing is drawn.</summary>
     public bool IsOpen { get; private set; }
+    /// <summary>For windows/snap.</summary>
+    internal IPage Page => pages[page];
     public event Action? Changed;
 
     public MainWindow(IShell shell)
@@ -75,9 +79,9 @@ sealed class MainWindow
         var about = Ui.Link("About", () => Go(PageId.About), size: 12);
         var pc = new Border
         {
-            Background = Theme.Navy, CornerRadius = new(4), Padding = new(14, 12, 14, 12), Child = Ui.Column(2, pcName, pcHardware, pcUptime),
+            Background = Theme.Navy, CornerRadius = new(4), Padding = new(14, 12, 14, 12), Child = Ui.Column(2, pcName, pcFacts),
         };
-        var bottom = Ui.Column(2, Link(PageId.Tray, Icons.Tray, Theme.NavyText), Link(PageId.Alerts, Icons.Bell, Theme.Muted),
+        var bottom = Ui.Column(2, Link(PageId.Taskbar, Icons.Tray, Theme.NavyText), Link(PageId.Alerts, Icons.Bell, Theme.Muted),
             Link(PageId.Settings, Icons.Gear, Theme.Muted),
             Ui.Columns("*,Auto", 8, Ui.Text($"Heron {shell.Version}", 12, Theme.Muted), about).Margin(12, 6, 10, 6), pc);
         // A low window scrolls the pages; the rows at the bottom stay.
@@ -109,9 +113,11 @@ sealed class MainWindow
     {
         TextBlock plain = Ui.Text(id.Name, 14).Quiet(), strong = Ui.Semi(id.Name, 14).Quiet();
         var row = Ui.Columns("Auto,*", 12, Icons.Icon(icon, 18, brush).Quiet(), new Grid { Children = { plain, strong } });
-        var link = Ui.Surface(row, new(11, 6, 11, 7), () => Go(id), sheet: false).Named(id.Name);
+        var face = new Border { Padding = new(11, 6, 11, 7), CornerRadius = new(4), BorderThickness = new(1), Child = row };
+        var link = Ui.Surface(face, new(0), () => Go(id), sheet: false).Named(id.Name);
+        link.BorderThickness = new(0);
         link.MinHeight = 34;
-        links[id] = (link, plain, strong);
+        links[id] = (link, face, plain, strong);
         return link;
     }
 
@@ -166,13 +172,14 @@ sealed class MainWindow
 
     public void Go(PageId id)
     {
-        page = id;
+        // The page first: a page that cannot be made must not become the open one.
         if (!pages.TryGetValue(id, out var shown)) pages[id] = shown = Make(id);
+        page = id;
         shown.Update();
         if (!ReferenceEquals(host.Content, shown.Element)) host.Content = shown.Element;
         foreach (var (other, link) in links)
         {
-            link.Button.Choose(other == id);
+            link.Button.Choose(link.Face, other == id);
             link.Plain.Opacity = other == id ? 0 : 1;
             link.Strong.Opacity = other == id ? 1 : 0;
         }
@@ -183,7 +190,7 @@ sealed class MainWindow
     IPage Make(PageId id) =>
         id == PageId.Home ? new HomePage(shell)
         : id == PageId.Ai ? new AiUsagePage(shell)
-        : id == PageId.Tray ? new TrayPage(shell)
+        : id == PageId.Taskbar ? new TaskbarPage(shell)
         : id == PageId.Alerts ? new AlertsPage(shell)
         : id == PageId.Settings ? new SettingsPage(shell)
         : id == PageId.About ? new AboutPage(shell)
@@ -200,8 +207,7 @@ sealed class MainWindow
     {
         var pc = shell.Model.Pc;
         pcName.Set(pc.Name);
-        pcHardware.Show(pc.Hardware);
-        pcUptime.Show(pc.Uptime);
+        pcFacts.Show(string.Join(" · ", new[] { pc.Hardware, pc.Uptime }.OfType<string>()));
         if (!shell.Model.HasReadings) return;
         // A part that this PC does not have has no page.
         var known = shell.Model.Home.Tiles.Select(t => t.Section).ToHashSet();

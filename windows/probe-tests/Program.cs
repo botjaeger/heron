@@ -324,6 +324,13 @@ static class Cases
             Check.Equal(line, ProbeMath.Private(line, ["anna"]), "a normal line");
     }
 
+    /// "C::" reads as an IPv6 address, so a drive with no label must not print it.
+    public static void ADriveWithNoLabelKeepsItsLetter()
+    {
+        var lines = Report.Lines(Full() with { Volumes = [new("C:", null, 1UL << 40, 1UL << 30)] }).Select(l => ProbeMath.Private(l, []));
+        Check.Equal("Volume C: 1.00 GB free of 1.00 TB", lines.Single(l => l.StartsWith("Volume")));
+    }
+
     // MARK: Structure layouts. The numbers come from a C compiler with the Windows types.
 
     public static unsafe void StructuresMatchTheCLayout()

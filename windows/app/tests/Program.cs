@@ -61,7 +61,8 @@ static class Cases
             foreach (var (surface, ground) in surfaces) Reaches(4.5, $"{text} on {surface}", tone.In(dark), ground.In(dark), dark);
         foreach (var (surface, ground) in new[] { ("Track", Palette.Track), ("Segment", Palette.Segment), ("calm sheet", Palette.CalmGround), ("alarm sheet", Palette.AlarmGround), ("Taskbar", Palette.Taskbar) })
             Reaches(4.5, $"Ink on {surface}", Palette.Ink.In(dark), ground.In(dark), dark);
-        Reaches(4.5, "Warning on Taskbar", Palette.Warning.In(dark), Palette.Taskbar.In(dark), dark);
+        foreach (var (name, tone) in sections.Append(("Warning", Palette.Warning)).Append(("Caution", Palette.Caution)).Append(("ClaudeText", Palette.ClaudeText)))
+            Reaches(4.5, $"{name} on Taskbar", tone.In(dark), Palette.Taskbar.In(dark), dark);
         Reaches(4.5, "NavyText on Track", Palette.NavyText.In(dark), Palette.Track.In(dark), dark);
         Reaches(4.5, "calm label", Palette.CalmLabel.In(dark), Palette.CalmGround.In(dark), dark);
         Reaches(4.5, "alarm label", Palette.AlarmLabel.In(dark), Palette.AlarmGround.In(dark), dark);
@@ -124,6 +125,70 @@ static class Cases
     {
         foreach (var (file, text) in Sources().Where(s => s.File is not ("Palette.cs" or "Win32.cs")))
             Check(!Regex.IsMatch(text, @"0x[0-9A-Fa-f]{6}\b|""#[0-9A-Fa-f]{6}|\bColors\."), $"{file} has a colour of its own");
+    }
+
+    /// <summary>WinUI takes a colour in the resources of a control once and refuses a second one: only the makers set them.</summary>
+    public static void OnlyTheMakersSetResourcesOfAControl()
+    {
+        foreach (var (file, text) in Sources())
+            foreach (Match set in Regex.Matches(text, @"\w\.Resources\["))
+            {
+                var maker = Regex.Matches(text[..set.Index], @"^    (?:public )?static [^\n]*?(\w+)\(", RegexOptions.Multiline)[^1].Groups[1].Value;
+                Check(file == "Ui.cs" && maker is "Paint" or "Toggle", $"{file}, {maker}: sets a resource of a control");
+            }
+    }
+
+    /// <summary>The app asks the model. A call to the core from here has no test that runs it.</summary>
+    public static void OnlyTheModelCallsTheCore()
+    {
+        foreach (var (file, text) in Sources()) Check(!text.Contains("HeronCoreLibrary"), $"{file} calls the core");
+    }
+
+    /// <summary>An error in work that goes straight into the queue is not in crash.log.</summary>
+    public static void WorkForTheQueueGoesThroughLater()
+    {
+        foreach (var (file, text) in Sources())
+            Check(Regex.Count(text, @"\bTryEnqueue\(|new DispatcherQueueSynchronizationContext") == (file == "Program.cs" ? 1 : 0), $"{file} uses the queue itself");
+    }
+
+    /// <summary>A child of the taskbar stops the taskbar when Heron hangs.</summary>
+    public static void NoWindowIsPutIntoAnotherProgram()
+    {
+        foreach (var (file, text) in Sources()) Check(!Regex.IsMatch(text, @"\b(SetParent|AttachThreadInput)\(\w"), $"{file} joins a window to another program");
+    }
+
+    /// <summary>Heron has one version for the Mac and for Windows. A number written here would stay behind.</summary>
+    public static void TheVersionComesFromTheChangelog()
+    {
+        var folder = typeof(Cases).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "AppFolder").Value!;
+        var version = Regex.Match(File.ReadAllText(Path.Combine(folder, "Heron.csproj")), "<Version>(.*)</Version>").Groups[1].Value;
+        Check(version.Contains("Sources/HeronUI/Dialogs.swift"), $"the version is {version}");
+    }
+
+    // MARK: Path data
+
+    static string Steps(string data) => string.Join(' ', SvgPath.Parse(data).Select(s => FormattableString.Invariant($"{s.Kind}{s.X:0.##},{s.Y:0.##}")));
+
+    public static void PathDataReadsAsSvgSays()
+    {
+        Same("M1,2 L4,6 L4,0 L9,0 Z1,2", Steps("m1 2 3 4V0H9z"), "more places after a move are lines");
+        Same("M1.5,0.5 L1,0.25", Steps("M1.5.5l-.5-.25"), "numbers with no space");
+        Same("M0,0 C10,10 C20,20", Steps("M0 0A10 10 0 0110 10a10 10 0 0010 10"), "the flags of an arc with no space");
+        // A quarter of a circle: its middle is on the circle.
+        var c = SvgPath.Parse("M10 0A10 10 0 0 1 0 10")[1];
+        static double Middle(double a, double b, double d, double e) => Math.Round((a + 3 * b + 3 * d + e) / 8, 2);
+        Same((7.07, 7.07), (Middle(10, c.X1, c.X2, 0), Middle(0, c.Y1, c.Y2, 10)), "the middle of the arc");
+        Same(3, SvgPath.Parse("M10 0A10 10 0 1 1 0 -10").Count(s => s.Kind == 'C'), "three quarters");
+    }
+
+    public static void EachProviderMarkFillsItsSquare()
+    {
+        foreach (var provider in Enum.GetValues<Provider>())
+        {
+            var steps = SvgPath.Parse(ProviderMarks.Data(provider)).Where(s => s.Kind != 'Z').ToList();
+            Check(steps.All(s => s.X is >= -0.1 and <= 24.1 && s.Y is >= -0.1 and <= 24.1), $"{provider}: outside of 24 x 24");
+            Check(steps.Max(s => s.X) > 21 && steps.Min(s => s.X) < 3 && steps.Max(s => s.Y) > 22 && steps.Min(s => s.Y) < 2, $"{provider}: too small");
+        }
     }
 
     // MARK: The icon
@@ -299,6 +364,54 @@ static class Cases
         Check(peak[0].Any(p => p.Y == 0), "the peak is lost");
         Same(0, ChartMath.Lines([], 100, 50, 1, 0).Count, "no points");
         Same(45.0, ChartMath.Lines(Points(1, 1), 100, 50, 0, 5)[0][0].Y, "a top of zero");
+    }
+
+    public static void TheMarkStandsOnTheReading()
+    {
+        var points = Points(0, 1, null, 0.5);
+        var lines = ChartMath.Lines(points, 90, 50, 1, 5);
+        foreach (var (point, drawn) in new[] { (points[0], lines[0][0]), (points[1], lines[0][1]), (points[3], lines[1][0]) })
+            Same(drawn, (ChartMath.X(points, point.At, 90), ChartMath.Y(point.Value!.Value, 50, 1, 5)), "a dot and the line");
+    }
+
+    public static void TheReadoutCoversNoDotAndStaysInside()
+    {
+        Same((40.0, 40.0), ChartMath.Tip([(100, 90), (100, 120)], 400, 190, 120, 40), "above the highest");
+        Same((40.0, 130.0), ChartMath.Tip([(100, 20), (100, 120)], 400, 190, 120, 40), "below the lowest");
+        Same((40.0, 55.0), ChartMath.Tip([(100, 45)], 400, 190, 120, 40), "it fits above only when it touches the dot");
+        Same((0.0, 40.0), ChartMath.Tip([(5, 90)], 400, 190, 120, 40), "at the left edge");
+        Same((280.0, 40.0), ChartMath.Tip([(399, 90)], 400, 190, 120, 40), "at the right edge");
+        // The low chart of a panel has no room above or below.
+        Same((60.0, 6.0), ChartMath.Tip([(50, 26)], 300, 52, 120, 40), "beside it, right");
+        Same((120.0, 6.0), ChartMath.Tip([(250, 26)], 300, 52, 120, 40), "beside it, left");
+        Same((60.0, 0.0), ChartMath.Tip([(50, 26)], 300, 52, 120, 60), "higher than the chart");
+    }
+
+    public static void TheStampTellsTheTimeAndTheAge()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 20, 2, 28, TimeSpan.FromHours(1));
+        foreach (var (seconds, twelve, text) in new[]
+        {
+            (0.4, false, "20:02:27 · now"), (51, false, "20:01:37 · 51 s ago"), (51, true, "8:01:37 PM · 51 s ago"), (59.8, false, "20:01 · 1 min ago"),
+            (480, false, "19:54 · 8 min ago"), (3599, true, "7:02 PM · 1 h ago"), (3 * 3600, false, "17:02 · 3 h ago"), (-5, false, "20:02:33 · now"),
+        }) Same(text, ChartMath.Stamp(now.AddSeconds(-seconds), now, twelve), $"{seconds} s");
+    }
+
+    public static void ProcessorsStandInFullRows()
+    {
+        foreach (var (count, row) in new[] { (12, 6), (24, 6), (20, 5), (10, 5), (8, 4), (16, 4), (4, 4), (32, 4), (14, 5), (0, 6) })
+            Same(row, ChartMath.PerRow(count), $"{count}");
+    }
+
+    public static void RingsStandInFullRowsAndFillWithTheClock()
+    {
+        foreach (var (count, row) in new[] { (1, 1), (4, 4), (8, 8), (12, 6), (14, 7), (16, 8), (24, 8), (0, 1) })
+            Same(row, ChartMath.RingsPerRow(count), $"{count}");
+        static (double, double, bool) At(double fraction) { var (x, y, large) = ChartMath.Arc(fraction, 13, 10); return (Math.Round(x, 1), Math.Round(y, 1), large); }
+        Same((23.0, 13.0, false), At(0.25), "a quarter ends on the right");
+        Same((13.0, 23.0, false), At(0.5), "half ends at the foot");
+        Same((3.0, 13.0, true), At(0.75), "three quarters end on the left");
+        Check(ChartMath.Arc(1, 13, 10) is { Large: true, X: < 12.999 }, "a full ring is empty");
     }
 
     public static void ThePointerReadsTheNearestPoint()

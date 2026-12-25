@@ -103,7 +103,8 @@ public sealed partial class HeronModel : IHeronModel
     {
         var open = _open.Overview || _open.Window;
         var chosen = TimeSpan.FromSeconds(_settings.UpdateSeconds);
-        _sampler.Set(open || chosen > InTray ? chosen : InTray, open && _open.Detail is Section.Cpu or Section.Memory || _alerts.WantsProcesses);
+        // The strip on the taskbar is a surface that is always open.
+        _sampler.Set(open || _settings.Strip.Items.Any(i => i.On) || chosen > InTray ? chosen : InTray, open && _open.Detail is Section.Cpu or Section.Memory || _alerts.WantsProcesses);
     }
 
     /// <summary>A longer time between two readings is a gap: the PC slept, or Heron did not run.</summary>
@@ -122,6 +123,7 @@ public sealed partial class HeronModel : IHeronModel
         _history.Trim(s.At);
         void Keep(string name, double? value) { if (value is { } v) _history.Add(name, s.At, v, Gap); }
         Keep(Graph.Cpu, s.Cpu?.Percent);
+        for (var i = 0; i < s.Cpu?.Loads?.Count; i++) Keep(Graph.Processor(i), s.Cpu.Loads[i]);
         Keep(Graph.Gpu, s.Gpu?.Percent);
         Keep(Graph.Memory, s.Memory is { } m ? Share(m) : null);
         Keep(Graph.Download, s.Network?.DownPerSecond);
@@ -142,7 +144,12 @@ public sealed partial class HeronModel : IHeronModel
         static double? Percent(double? v) => Number(v) is { } x ? Math.Min(100, x) : null;
         return s with
         {
-            Cpu = s.Cpu is { } c && Percent(c.Percent) is { } load ? c with { Percent = load, Ghz = Number(c.Ghz) is > 0 and var g ? g : null } : null,
+            Cpu = s.Cpu is { } c && Percent(c.Percent) is { } load ? c with
+            {
+                Percent = load, Ghz = Number(c.Ghz) is > 0 and var g ? g : null,
+                // One that is missing would give the others a wrong name.
+                Loads = c.Loads is { Count: > 0 } loads && loads.All(double.IsFinite) ? [.. loads.Select(l => Math.Clamp(l, 0, 100))] : null,
+            } : null,
             Gpu = s.Gpu is { } gpu && Percent(gpu.Percent) is { } busy
                 ? gpu with { Percent = busy, MemoryTotal = gpu.MemoryTotal is > 0 ? gpu.MemoryTotal : null } : null,
             Memory = s.Memory is { Total: > 0 } m ? m with { Used = Math.Min(m.Used, m.Total) } : null,
@@ -206,7 +213,7 @@ public sealed partial class HeronModel : IHeronModel
         var lines = _ai.Accounts.SelectMany(a => (_ai.Readings.GetValueOrDefault(a.Id)?.Metrics ?? []).Select(metric => new { account = CoreAccount(a), metric }));
         var answer = HeronCoreLibrary.Call("ai.alerts", new
         {
-            lines, enabled, hideLabels = s.PrivacyMode, now = Now, zone = Style.Zone, state = _aiAlertState,
+            lines, thresholds = AiLevels, enabled, hideLabels = s.PrivacyMode, now = Now, zone = Style.Zone, state = _aiAlertState,
         })!;
         _aiAlertState = answer["state"]?.DeepClone();
         foreach (var alert in answer["fired"]!.AsArray())
@@ -224,7 +231,12 @@ public sealed partial class HeronModel : IHeronModel
         if (_ai.Find(id) is { } account && label.Trim() is { Length: > 0 } name) _ai.Update(account with { Label = name });
     }
 
-    public void RemoveAccount(string id) => _ai.Remove(id);
+    public void RemoveAccount(string id)
+    {
+        _ai.Remove(id);
+        if (_settings.Strip.Chosen.Any(c => c.StartsWith(id + "/", StringComparison.Ordinal)))
+            Settings = _settings with { Strip = _settings.Strip with { Chosen = [.. _settings.Strip.Chosen.Where(c => !c.StartsWith(id + "/", StringComparison.Ordinal))] } };
+    }
     public void RefreshAi() => _ = _ai.RefreshAll(force: true);
     public Task<string?> UseReset(string accountId, string grantId) => _ai.Claim(accountId, grantId);
 

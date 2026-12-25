@@ -2,7 +2,7 @@ namespace Heron.Core;
 
 /// <summary>One limit of one account, ready to show. Id is "account/key", as in the core.</summary>
 internal sealed record AiLine(
-    string Id, Account Account, Metric Metric, string Name, string Short, double Left, string Value, string? OutIn, string? Resets, Level Level);
+    string Id, Account Account, Metric Metric, string Name, string Short, double Left, string Value, string? OutIn, string? Resets, Level Level, string? Initials);
 
 // What the surfaces show of the AI accounts.
 public sealed partial class HeronModel
@@ -10,6 +10,10 @@ public sealed partial class HeronModel
     private const int CardRows = 4, DetailRows = 12;
 
     private (IReadOnlyList<AiLine> Lines, double At)? _aiLines;
+
+    /// <summary>In % left: where a limit is low, and where it is critical. The ranking, the alerts and the Alerts page all use these.</summary>
+    public sealed record Levels(int Warning, int Critical);
+    public static Levels AiLevels { get; } = HeronCoreLibrary.Call<Levels>("ai.thresholds", new { warning = 30, critical = 10 })!;
 
     private static object CoreAccount(Account a, IEnumerable<string>? pinned = null) =>
         new { id = a.Id, provider = a.Provider.Key(), label = a.Label, pinned = pinned ?? [] };
@@ -43,7 +47,8 @@ public sealed partial class HeronModel
         // Every limit is pinned for this question: then the core tells about each one, also a calm one.
         Board Ask(bool pinned) => HeronCoreLibrary.Call<Board>("ai.board", new
         {
-            lines = limits.Select(l => new { account = CoreAccount(l.Account, pinned ? [l.Metric.Key] : null), metric = l.Metric }), now, zone = style.Zone,
+            lines = limits.Select(l => new { account = CoreAccount(l.Account, pinned ? [l.Metric.Key] : null), metric = l.Metric }),
+            options = new { thresholds = AiLevels }, now, zone = style.Zone,
         })!;
         static IEnumerable<Entry> All(Board b) => [.. b.Pinned, .. b.RunningOut, .. b.UseItOrLoseIt, .. b.UsedUp];
         var entries = All(Ask(true)).ToDictionary(e => e.Id);
@@ -55,11 +60,12 @@ public sealed partial class HeronModel
             var entry = entries[id];
             var left = Math.Max(0, 1 - l.Metric.Value.Used!.Value / l.Metric.Value.Limit!.Value);
             var burning = entry.Reason is { Type: "burningFast" } or { Runway: not null };
-            var who = l.Account.Provider.Name() + (several.Contains(l.Account.Provider) ? $" {Initials(l.Account.Label)}" : "");
+            var initials = several.Contains(l.Account.Provider) ? Initials(l.Account.Label) : null;
+            var who = l.Account.Provider.Name() + (initials is null ? "" : $" {initials}");
             var brief = l.Metric.Key switch { "session" => "5 h", "weekly" => "week", _ => l.Metric.Title };
             return new AiLine(id, l.Account, l.Metric, $"{who} {l.Metric.Title}", $"{who} {brief}", left, $"{Text.Percent(left * 100)} left",
                 burning ? entry.Note : null, Text.Clock(l.Metric.Value.ResetsAt, now, style),
-                burning || entry.Severity == "critical" ? Level.Warning : entry.Severity == "warning" ? Level.Caution : Level.Normal);
+                burning || entry.Severity == "critical" ? Level.Warning : entry.Severity == "warning" ? Level.Caution : Level.Normal, initials);
         }).OrderBy(l => rank.GetValueOrDefault(l.Id, int.MaxValue))];
     }
 

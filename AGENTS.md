@@ -16,7 +16,7 @@ This file holds the rules for changing it.
 | `heron-probe` | Prints every reading once. Prove a new data source here before any UI uses it |
 | `heron-snap` | Renders every screen to PNG in light and dark (the Heron window's pages in `PageSnaps`; the website's frames in `SiteSnaps`) |
 | `core/` | Rust, for the Windows app: `heron-core` (pure logic behind one JSON `call`), `heron-core-ffi` (C interface), `fixtures/` (cases that the Swift and the Rust tests both run), `csharp-tests/`. The Mac app does not use it |
-| `windows/` | C#, .NET 10: `app/` (the Windows app: WinUI 3, C# only, no `.xaml`), `app/tests/`, `app-core/` (its logic with no UI and no Windows call; `Contracts.cs` holds the interfaces), `app-core-tests/`, `probe/` (prints every Windows reading once; the app compiles the same files), `probe-tests/`. Not yet run on a Windows PC |
+| `windows/` | C#, .NET 10: `app/` (the Windows app: WinUI 3, C# only, no `.xaml`), `app/tests/`, `app-core/` (its logic with no UI and no Windows call; `Contracts.cs` holds the interfaces), `app-core-tests/`, `probe/` (prints every Windows reading once; the app compiles the same files), `probe-tests/`, `snap/` (draws every screen to PNG, with no window on the screen). Not yet run on a Windows PC |
 | `site/` | The website: one static `index.html`; its overview, panels and AI card are real `heron-snap` renders in `site/img` (WebP frames that loop, from `scripts/site-images.sh`), the menu bar item above them is drawn in HTML with the same readings; published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ## Commands
@@ -26,6 +26,7 @@ scripts/check.sh                              # the one gate runner: format lint
 scripts/check.sh --fast                       # format lint, swiftlint, site links, the Rust core, debug build (pre-commit runs the same on staged Swift files, without site links and the Rust core)
 scripts/check.sh --fix                        # swift format in place, then swiftlint --fix, then swift format again
 scripts/check.ps1                             # on Windows: the Rust core and the C# code (-Fast: format, clippy, probe and app logic builds)
+dotnet run --project windows/snap [folder]     # on Windows: every screen, light + dark + under the pointer, off the screen
 scripts/install-hooks.sh                      # once per clone: pre-commit (staged files) and pre-push (check.sh) hooks
 ```
 

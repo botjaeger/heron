@@ -76,6 +76,7 @@ internal static class SettingsFile
         Order = [.. s.Order.Concat(Enum.GetValues<Section>()).Distinct()],
         Hidden = [.. s.Hidden.Distinct()],
         Tooltip = [.. s.Tooltip.Distinct()],
+        Strip = s.Strip.Clean(),
         // A list in a file can hold a null.
         Rules = [.. s.Rules.Where(r => r is not null).DistinctBy(r => r.Id)],
     };

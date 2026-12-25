@@ -627,6 +627,9 @@ static partial class Cases
 
     // MARK: 6i, AI alerts
 
+    /// <summary>The Alerts page shows these. The core refused the question for them when it had no numbers.</summary>
+    public static void R6i_TheLevelsOfTheAlertsAreKnown() => Check.Equal(new HeronModel.Levels(30, 10), HeronModel.AiLevels);
+
     public static async Task R6i_AnAiAlertComesOnceAndNoFileHasItsText()
     {
         using var w = new World();

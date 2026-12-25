@@ -46,6 +46,17 @@ public static class Placement
         return new(onLeft ? overview.X - gap - w : overview.Right + gap, Inside(cardTop, h, work.Y, work.Bottom, gap), w, h);
     }
 
+    /// <summary>The strip: right beside the tray, as high as the taskbar. Null when it has no room, and when the taskbar hides or stands upright.</summary>
+    /// <param name="used">The right end of the app buttons.</param>
+    /// <param name="tray">The left end of the tray.</param>
+    /// <param name="width">In pixels.</param>
+    public static Box? Strip(Box taskbar, Box screen, double used, double tray, double width, double scale)
+    {
+        if (width <= 0 || taskbar.Width <= taskbar.Height || taskbar.Y < screen.Y - 1 || taskbar.Bottom > screen.Bottom + 1) return null;
+        var x = tray - Gap / 2 * scale - width;
+        return x < used + Gap * scale ? null : new(x, taskbar.Y, width, taskbar.Height);
+    }
+
     private enum Taskbar { Bottom, Top, Left, Right }
 
     private static Taskbar Edge(Box icon, Box screen, Box work)

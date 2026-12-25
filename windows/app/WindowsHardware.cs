@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Heron.Core;
 using Heron.Probe;
+using Sampler = Heron.Probe.Sampler;
 
 namespace Heron.App;
 
@@ -23,8 +24,7 @@ public sealed class WindowsHardware : IHardwareSource
     // Each group has its own query, so a broken group does not spoil another.
     readonly CounterQuery gpu = new(EngineLoad, GpuMemory);
     readonly CounterQuery disks = new(DiskRead, DiskWrite);
-    /// <summary>Only on a PC with more than 64 processors: GetSystemTimes covers one group of 64.</summary>
-    readonly CounterQuery? cores;
+    readonly CounterQuery cores = new(CoreTime);
     /// <summary>Open only while a surface shows the processes: it is the costly one.</summary>
     CounterQuery? processes;
 
@@ -37,11 +37,6 @@ public sealed class WindowsHardware : IHardwareSource
     (IReadOnlyList<ProcessSample> Rows, long At)? processesBefore;
     (IReadOnlyList<GpuAdapter>? List, long At)? adapters;
     (double? Health, long At)? batteryHealth;
-
-    public WindowsHardware()
-    {
-        if (processors > 64) cores = new CounterQuery(CoreTime);
-    }
 
     public Snapshot Read(bool withProcesses) => new(
         DateTimeOffset.Now, Try(Cpu), Try(Gpu), Try(Memory), Try(Network), Try(Disk), Try(Battery),
@@ -61,9 +56,12 @@ public sealed class WindowsHardware : IHardwareSource
 
     CpuReading? Cpu()
     {
+        var loads = Try(() => cores.Collect() && cores.Values(CoreTime) is { } values ? ProbeMath.CoreLoads(values) : null);
+        // One that is missing would give the others a wrong number.
+        if (loads?.Count != processors) loads = null;
         double? load;
-        if (cores is not null)
-            load = cores.Collect() && cores.Values(CoreTime) is { } values && ProbeMath.CoreLoads(values) is { Count: > 0 } loads ? loads.Average() : null;
+        // GetSystemTimes covers one group of 64 processors.
+        if (processors > 64) load = loads?.Average();
         else
         {
             var now = Sampler.CpuTimes();
@@ -71,7 +69,7 @@ public sealed class WindowsHardware : IHardwareSource
             cpuBefore = now;
         }
         // The probe does not read the number of cores and the clock, so Heron does not show them.
-        return load is { } percent ? new(percent, cpuName, processors, null, null) : null;
+        return load is { } percent ? new(percent, cpuName, processors, null, null, loads) : null;
     }
 
     GpuReading? Gpu()
@@ -169,7 +167,7 @@ public sealed class WindowsHardware : IHardwareSource
     {
         gpu.Dispose();
         disks.Dispose();
-        cores?.Dispose();
+        cores.Dispose();
         processes?.Dispose();
     }
 }

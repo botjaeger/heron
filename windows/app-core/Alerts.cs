@@ -69,13 +69,13 @@ internal sealed class AlertEngine
         _ => Section.Battery,
     };
 
-    /// <summary>The value in the unit of the threshold: %, or GB of 1,000,000,000 bytes.</summary>
+    /// <summary>The value in the unit of the threshold: %, or GB as File Explorer counts them.</summary>
     private static double? Value(Rule rule, Snapshot s) => rule.Metric switch
     {
         RuleMetric.CpuLoad => s.Cpu?.Percent,
         RuleMetric.GpuLoad => s.Gpu?.Percent,
         RuleMetric.MemoryUsed => s.Memory is { } m ? 100.0 * m.Used / m.Total : null,
-        RuleMetric.DiskFree => Drive(rule, s) is { } v ? v.Free / 1e9 : null,
+        RuleMetric.DiskFree => Drive(rule, s) is { } v ? (double)v.Free / Text.DiskGigabyte : null,
         _ => s.Battery?.Percent,
     };
 
@@ -102,8 +102,7 @@ internal sealed class AlertEngine
     };
 
     private static string Number(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-    private static string Gigabytes(double value) =>
-        value.ToString(value >= 100 ? "0" : "0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+    private static string Gigabytes(double value) => Text.DiskBytes((ulong)(value * Text.DiskGigabyte));
 
     private static string Heading(Rule rule, double value) => rule.Metric switch
     {

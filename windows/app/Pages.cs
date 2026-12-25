@@ -2,6 +2,7 @@ using Heron.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Heron.App;
 
@@ -54,10 +55,15 @@ sealed class HomePage : IPage
     readonly TextBlock pc = Ui.Label(""), headline = Ui.Display("", 46), sentence = Ui.Text("", 15).Wrapped();
     readonly Segments<int> every;
     readonly HeroWave wave = new();
+    readonly ChartView strip;
+    readonly CompositeTransform stripWidth;
     readonly StackPanel chips = Ui.Row(8);
     readonly List<Chip> chipViews = [];
     readonly Grid tiles = new() { ColumnSpacing = 14, RowSpacing = 14 };
     readonly List<TileView> tileViews = [];
+
+    /// <summary>How much wider the strip is at rest: it grows in from the width of the wave.</summary>
+    const double Wide = 1.06;
 
     public FrameworkElement Element { get; }
 
@@ -70,10 +76,26 @@ sealed class HomePage : IPage
         words.VerticalAlignment = VerticalAlignment.Top;
         chips.VerticalAlignment = VerticalAlignment.Bottom;
         chips.Margin(28, 0, 28, 20);
+        chips.IsHitTestVisible = false;
+        // Under the pointer the wave becomes the chart it is drawn from.
+        strip = new ChartView(72, scale: false, shell.System.TwelveHour);
+        strip.Element.VerticalAlignment = VerticalAlignment.Bottom;
+        strip.Element.Margin(28, 0, 28, 14);
+        strip.Element.Opacity = 0;
+        stripWidth = strip.Element.Transform(0.5, 0.5);
+        stripWidth.ScaleX = Wide;
         var hero = new Grid { Height = 250, Background = Theme.HeroGround, CornerRadius = new(4), BorderBrush = Theme.Edge, BorderThickness = new(1) };
         hero.Children.Add(wave.Element);
         hero.Children.Add(words);
         hero.Children.Add(chips);
+        hero.Children.Add(strip.Element);
+        hero.OnHover(inside =>
+        {
+            Motion.Fade(wave.Element, !inside, 0.5);
+            Motion.Fade(chips, !inside, inside ? 0.2 : 0.35, inside ? 0 : 0.2);
+            Motion.Fade(strip.Element, inside, 0.5);
+            Motion.Widen(stripWidth, inside ? 1 : Wide);
+        });
         for (var i = 0; i < 3; i++) tiles.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         Element = PageParts.Page(
             PageParts.Head(pc, "Overview", Ui.Text("Update every", 13, Theme.Muted), every.Element),
@@ -91,6 +113,7 @@ sealed class HomePage : IPage
         sentence.Set(home.Sentence);
         Theme.SetHero(home.Level);
         wave.Update(home.Wave);
+        strip.Update(home.Wave, "CPU", Theme.HeroLabel);
         chips.Sync(chipViews, home.Chips, () => new Chip());
         tiles.Sync(tileViews, home.Tiles, () => new TileView(section => shell.Go(PageId.Of(section))));
         while (tiles.RowDefinitions.Count < (home.Tiles.Count + 2) / 3) tiles.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -114,15 +137,40 @@ sealed class HomePage : IPage
         readonly Border tile = new();
         readonly TextBlock title = Ui.Semi("", 14), value = Ui.Display("", 25), note = Ui.Text("", 13, Theme.Muted);
         readonly Bar bar = new(8);
+        readonly Curve spark = new(2, 4);
+        readonly TextBlock start = Ui.Semi("", 11, Theme.Muted), end = Ui.Semi("", 11, Theme.Muted), full = Ui.Semi("100%", 11, Theme.Muted);
+        readonly Grid foot;
         Section? section;
         public FrameworkElement Element => button;
 
         public TileView(Action<Section> open)
         {
-            button = Ui.Surface(Ui.Column(8, Ui.Columns("Auto,*", 9, tile, title), value, bar.Element, note), new(15, 13, 15, 14),
+            // Under the pointer the curve gets its scale.
+            var line = Ui.Dashes().Margin(0, 4, 0, 0);
+            var scale = new Grid { Opacity = 0, IsHitTestVisible = false, Children = { line, Word(full, right: true, low: false), Word(start, right: false, low: true), Word(end, right: true, low: true) } };
+            foot = new Grid { Height = 64, Children = { spark.Element, scale } };
+            bar.Element.Margin(15, 0, 15, 14).VerticalAlignment = VerticalAlignment.Bottom;
+            var words = Ui.Column(6, Ui.Columns("Auto,*", 9, tile, title), value, note).Margin(15, 13, 15, 0);
+            button = Ui.Surface(Ui.Rows("Auto,*", words, new Grid { MinHeight = 74, Children = { bar.Element, foot } }), new(0),
                 () => { if (section is { } s) open(s); }, sheet: true);
+            foot.VerticalAlignment = VerticalAlignment.Bottom;
             button.VerticalAlignment = VerticalAlignment.Stretch;
+            CompositeTransform number = value.Transform(0, 1), icon = tile.Transform(0.5, 0.5);
+            button.OnHover(inside =>
+            {
+                Motion.Scale(number, inside ? Motion.Rest : 1);
+                Motion.Scale(icon, inside ? Motion.Rest : 1);
+                Motion.Fade(scale, inside, delay: 0.12);
+            });
         }
+
+        /// <summary>A word of the scale on its own ground, so the curve does not run through it.</summary>
+        static Border Word(TextBlock text, bool right, bool low) => new()
+        {
+            Background = Theme.Sheet, CornerRadius = new(3), Padding = new(5, 0, 5, 1), Child = text, Margin = new(8, low ? 0 : -4, 8, low ? 5 : 0),
+            HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            VerticalAlignment = low ? VerticalAlignment.Bottom : VerticalAlignment.Top,
+        };
 
         public void Update(Card card, int index)
         {
@@ -138,8 +186,18 @@ sealed class HomePage : IPage
             var text = card.Figure is { } f ? f.Value + f.Unit : "";
             value.Set(text);
             value.Foreground = Theme.Value(card.Level, Theme.Ink);
-            bar.Element.Opacity = card.Fraction is null ? 0 : 1;
-            bar.Set(card.Fraction ?? 0, Theme.Value(card.Level, colour));
+            var brush = Theme.Value(card.Level, colour);
+            foot.Visible(card.Spark is not null);
+            // Two readings make a line; until then, and with no history at all, the tile has its bar.
+            bar.Element.Visible(card.Spark is null && card.Fraction is not null);
+            bar.Set(card.Fraction ?? 0, brush);
+            if (card.Spark is { } history)
+            {
+                spark.Update(history.Series[0].Points, history.Max, brush);
+                full.Set(history.Text(history.Max));
+                start.Set(history.StartLabel);
+                end.Set(history.EndLabel);
+            }
             note.Set(card.FootLeft);
             AutomationProperties.SetName(button, string.Join(", ", new[] { card.Title, text, card.FootLeft }.Where(s => !string.IsNullOrEmpty(s))));
         }
@@ -197,7 +255,10 @@ sealed class HardwarePage : IPage
     readonly ChartView chart;
     readonly StackPanel rows = Ui.Column(0), processes = Ui.Column(0);
     readonly List<KeyValueView> rowViews = [], processViews = [];
-    readonly Border processSheet;
+    readonly Border processSheet, processorSheet;
+    readonly TextBlock processorNote = Ui.Text("", 12, Theme.Muted);
+    readonly Grid processors = new() { ColumnSpacing = 12, RowSpacing = 12 };
+    readonly List<LoadView> processorViews = [];
     TimeSpan span = TimeSpan.FromMinutes(10);
 
     public FrameworkElement Element { get; }
@@ -205,14 +266,16 @@ sealed class HardwarePage : IPage
     public HardwarePage(IShell shell, PageId page)
     {
         (this.shell, section, name) = (shell, page.Section!.Value, page.Name);
-        chart = new ChartView(190, grid: true, shell.System.TwelveHour);
+        chart = new ChartView(190, scale: true, shell.System.TwelveHour);
         range = new("Time span", [(TimeSpan.FromMinutes(1), "1 min"), (TimeSpan.FromMinutes(10), "10 min"), (TimeSpan.FromHours(1), "1 h"), (TimeSpan.FromHours(24), "24 h")],
             chosen => { span = chosen; Update(); });
         range.Set(span);
+        processorSheet = Ui.Sheet(Ui.Column(12, Ui.Columns("*,Auto", 10, Ui.Heading("Logical processors", 17), processorNote), processors), 20, 16);
         processSheet = Ui.Sheet(Ui.Column(6, Ui.Heading("Top processes", 17), processes), 20, 16);
         Element = PageParts.Page(
             PageParts.Head(Ui.Label("Hardware"), page.Name, range.Element),
             Ui.Sheet(Ui.Column(8, Ui.Columns("*,Auto", 10, note, hero), chart.Element), 22, 20),
+            processorSheet,
             PageParts.Pair(Ui.Sheet(Ui.Column(6, Ui.Heading("Details", 17), rows), 20, 16), processSheet));
     }
 
@@ -225,9 +288,39 @@ sealed class HardwarePage : IPage
         hero.Set(detail.Hero is { } figure ? figure.Value + figure.Unit : null);
         hero.Foreground = Theme.Value(detail.Level, colour);
         chart.Update(detail.Chart, name, colour);
+        processorSheet.Visible(detail.Processors.Count > 0);
+        processorNote.Set($"{(span < TimeSpan.FromHours(1) ? $"Last {span.TotalMinutes:0} min" : $"Last {span.TotalHours:0} h")} · 100% at top");
+        var perRow = ChartMath.PerRow(detail.Processors.Count);
+        while (processors.ColumnDefinitions.Count > perRow) processors.ColumnDefinitions.RemoveAt(perRow);
+        while (processors.ColumnDefinitions.Count < perRow) processors.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        while (processors.RowDefinitions.Count * perRow < detail.Processors.Count) processors.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        processors.Sync(processorViews, detail.Processors, () => new LoadView());
+        for (var i = 0; i < processorViews.Count; i++) processorViews[i].Element.At(column: i % perRow, row: i / perRow);
         rows.Sync(rowViews, detail.Rows, () => new KeyValueView());
         processSheet.Visible(detail.Processes.Count > 0);
         processes.Sync(processViews, detail.Processes, () => new KeyValueView());
+    }
+
+    /// <summary>One logical processor: its name, its load now, and the load over the span of the page.</summary>
+    sealed class LoadView : IView<ProcessorView>
+    {
+        readonly TextBlock name = Ui.Bold("", 13, Theme.Colour(Core.Section.Cpu)), value = Ui.Semi("", 14).Quiet();
+        readonly Curve curve = new(1.5, 2);
+        public FrameworkElement Element { get; }
+
+        public LoadView()
+        {
+            var well = new Border { Height = 56, Background = Theme.Stock, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = new(4), Child = curve.Element };
+            Element = Ui.Column(6, Ui.Columns("*,Auto", 4, name, value), well);
+        }
+
+        public void Update(ProcessorView item, int index)
+        {
+            name.Set(item.Name);
+            value.Set(item.Value);
+            AutomationProperties.SetName(name, $"{item.Name}: {item.Value} now");
+            curve.Update(item.Chart?.Series[0].Points ?? [], 1, Theme.Colour(Core.Section.Cpu));
+        }
     }
 }
 

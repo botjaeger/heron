@@ -33,6 +33,9 @@ public static class Palette
     public static readonly Tone Disk = new(0x474D57, 0xC3C8D2);
     public static readonly Tone Ai = new(0xA8327A, 0xF08CC8);
 
+    /// <summary>Claude's mark and values on the taskbar, with metric colours.</summary>
+    public static readonly Tone ClaudeText = new(0x9E4A2A, 0xE59478);
+
     // Fills with their own text or knob
     public static readonly Tone Navy = new(0x262B66, 0x4950A6);
     public static readonly Tone OnNavy = new(0xFFFFFF, 0xFFFFFF);

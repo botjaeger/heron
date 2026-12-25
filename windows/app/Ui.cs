@@ -278,16 +278,12 @@ static class Ui
         return button;
     }
 
-    /// <summary>The sidebar row of the page that is open looks like a sheet.</summary>
-    public static void Choose(this Button button, bool chosen)
+    /// <summary>The sidebar row of the page that is open looks like a sheet. Its face covers the colours of the button:
+    /// WinUI refuses to replace a colour in the resources of a button (0x800F0902).</summary>
+    public static void Choose(this Button button, Border face, bool chosen)
     {
-        var (rest, edge) = chosen ? (Theme.Sheet, Theme.Edge) : (Theme.Clear, Theme.Clear);
-        if (ReferenceEquals(button.Background, rest)) return;
-        foreach (var state in (string[])["", "PointerOver", "Pressed"]) button.Resources["ButtonBorderBrush" + state] = edge;
-        button.Resources["ButtonBackground"] = rest;
-        button.Resources["ButtonBackgroundPointerOver"] = chosen ? Theme.Sheet : Theme.Selected;
-        button.Background = rest;
-        button.BorderBrush = edge;
+        face.Background = chosen ? Theme.Sheet : Theme.Clear;
+        face.BorderBrush = chosen ? Theme.Edge : Theme.Clear;
         AutomationProperties.SetItemStatus(button, chosen ? "Current page" : "");
     }
 
@@ -459,7 +455,16 @@ sealed class KeyValueView : IView<Row>, IView<ProcessRow>
         grid.Children.Add(line);
     }
 
-    public void Update(Row row, int index) => Update(row.Key, row.Value, row.Level, index);
+    public void Update(Row row, int index)
+    {
+        // The name of a reading is short and stays whole; a long value goes on in a second line. A program has it the other way round.
+        if (grid.ColumnDefinitions[0].Width.IsStar)
+        {
+            (grid.ColumnDefinitions[0].Width, grid.ColumnDefinitions[1].Width) = (GridLength.Auto, new(1, GridUnitType.Star));
+            value.Wrapped().Margin(0, 7, 0, 7).TextAlignment = TextAlignment.Right;
+        }
+        Update(row.Key, row.Value, row.Level, index);
+    }
     public void Update(ProcessRow row, int index) => Update(row.Name, row.Value, Level.Normal, index);
 
     void Update(string name, string text, Level level, int index)

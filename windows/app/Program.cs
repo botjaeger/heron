@@ -30,7 +30,7 @@ static class Program
         var background = args.Contains(WindowsSystem.Background) || args.Any(a => a.Contains("----AppNotificationActivated:", StringComparison.Ordinal));
         Application.Start(start =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            SynchronizationContext.SetSynchronizationContext(new UiContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App(openWindow: !background);
         });
     }
@@ -42,8 +42,23 @@ static class Program
     }
 }
 
+/// <summary>Work for the UI thread, through the queue below.</summary>
+sealed class UiContext(DispatcherQueue queue) : SynchronizationContext
+{
+    public override void Post(SendOrPostCallback d, object? state) => queue.Later(() => d(state));
+    public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+    public override SynchronizationContext CreateCopy() => new UiContext(queue);
+}
+
 static class CrashLog
 {
+    /// <summary>An error in the queue ends Heron, and no handler hears of it: it is written down here.</summary>
+    public static void Later(this DispatcherQueue queue, Action act) => queue.TryEnqueue(() =>
+    {
+        try { act(); }
+        catch (Exception e) { Write(e); throw; }
+    });
+
     /// <summary>The type and the place only. The text of an exception can hold a path or an account name.</summary>
     public static void Write(Exception? e)
     {

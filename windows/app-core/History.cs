@@ -72,6 +72,10 @@ internal sealed class History
         return points[0].At > start ? [new(start, null), .. points] : points;
     }
 
+    /// <summary>The newest readings, 0 to 1, the last one at the end.</summary>
+    public IReadOnlyList<double> Last(string name, int count) =>
+        _tracks.TryGetValue(name, out var t) ? [.. t.Fine.TakeLast(count).Select(p => double.IsNaN(p.Value) ? 0 : p.Value / 100)] : [];
+
     /// <summary>The lowest value of the whole last minute; null when Heron did not see all of it.</summary>
     public double? LowestLastMinute(string name)
     {

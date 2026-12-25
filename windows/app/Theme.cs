@@ -41,7 +41,6 @@ static class Theme
     public static readonly SolidColorBrush OffEdge = Make(Palette.OffEdge, Contrast.WindowText);
     public static readonly SolidColorBrush HeroGround = new(), HeroWave = new(), HeroLabel = new();
     public static readonly SolidColorBrush PillInk = new(), PillFill = new();
-    public static readonly SolidColorBrush Taskbar = new(), TaskbarInk = new(), TaskbarWarning = new();
 
     static Level heroLevel, pillLevel;
 
@@ -124,9 +123,6 @@ static class Theme
         };
         foreach (var one in paint) one();
         PaintLevels();
-        Taskbar.Color = Rgb(Palette.Taskbar.In(TaskbarDark));
-        TaskbarInk.Color = Rgb(Palette.Ink.In(TaskbarDark));
-        TaskbarWarning.Color = Rgb(Palette.Warning.In(TaskbarDark));
     }
 
     static bool ReadsLight(string name, bool missing) =>

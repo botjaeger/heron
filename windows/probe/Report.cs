@@ -60,7 +60,7 @@ public static class Report
 
         if (r.Volumes.Count == 0) missing.Add("volumes");
         foreach (var v in r.Volumes)
-            lines.Add($"Volume {v.Name}{(v.Label is { } label ? $" \"{label}\"" : "")}: {Bytes(v.Free)} free of {Bytes(v.Total)}");
+            lines.Add($"Volume {v.Name}{(v.Label is { } label ? $" \"{label}\":" : "")} {Bytes(v.Free)} free of {Bytes(v.Total)}");
 
         if (r.DiskRates.Count == 0) missing.Add("disk rate");
         foreach (var d in r.DiskRates)

@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="heron-app-core-tests" />
+    <InternalsVisibleTo Include="heron-snap" />
   </ItemGroup>
 
 </Project>

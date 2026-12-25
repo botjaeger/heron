@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Draws every screen of the Windows app to PNG files, light and dark, with no window on the screen. Windows only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <AssemblyName>heron-snap</AssemblyName>
+    <RootNamespace>Heron.Snap</RootNamespace>
+    <!-- The app's own Main is compiled too. -->
+    <StartupObject>Heron.Snap.Program</StartupObject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The tests set fields that no picture needs. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationManifest>../app/app.manifest</ApplicationManifest>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <RuntimeIdentifier Condition="$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().Equals('Arm64'))">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <ProjectReference Include="../app-core/Heron.Core.csproj" />
+    <Compile Include="../app/*.cs" LinkBase="App" />
+    <Compile Include="../probe/CounterQuery.cs;../probe/Native.cs;../probe/NativeStructs.cs;../probe/ProbeMath.cs;../probe/Sampler.cs" LinkBase="Probe" />
+    <!-- The PC, the accounts and the providers of the tests: nothing of this PC is in a picture, and nothing is sent. -->
+    <Compile Include="../app-core-tests/Fakes.cs" LinkBase="Tests" />
+    <Content Include="../app/Assets/**" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../core/target/release/heron_core.dll" Link="heron_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -5,6 +5,7 @@
 #   scripts/check.ps1 -Fast    Rust format and clippy, C# probe and app logic builds
 #
 # It never runs the probe or the app: that stays manual, beside Task Manager (windows/probe, docs.md).
+# windows/snap draws the screens with made-up readings; no window comes on the screen.
 [CmdletBinding()]
 param([switch]$Fast)
 
@@ -45,6 +46,7 @@ $probeTests = Join-Path $root 'windows/probe-tests'
 $coreTests = Join-Path $root 'core/csharp-tests'
 $app = Join-Path $root 'windows/app'
 $appTests = Join-Path $root 'windows/app/tests'
+$snap = Join-Path $root 'windows/snap'
 $appCore = Join-Path $root 'windows/app-core'
 $appCoreTests = Join-Path $root 'windows/app-core-tests'
 
@@ -62,6 +64,8 @@ if (-not $Fast) {
     Invoke-Step 'app build (0 warnings)' 'dotnet' @('build', $app, '-warnaserror', '--nologo')
     Invoke-Step 'app logic tests' 'dotnet' @('run', '--project', $appCoreTests)
     Invoke-Step 'app drawing and secrets tests' 'dotnet' @('run', '--project', $appTests)
+    # Draws outside the screen and never takes the focus. The pictures are in snapshots/windows.
+    Invoke-Step 'every screen draws' 'dotnet' @('run', '--project', $snap, '--', (Join-Path $root 'snapshots/windows'))
 }
 
 $kind = if ($Fast) { 'fast' } else { 'full' }

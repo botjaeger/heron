@@ -9,85 +9,6 @@ using Windows.UI.Core;
 
 namespace Heron.App;
 
-sealed class TrayPage : IPage
-{
-    readonly IShell shell;
-    readonly Segments<TrayIcon> shows;
-    readonly Switch red, start;
-    readonly List<(Section Section, Switch Switch, Grid Row)> tips = [];
-    readonly FrameworkElement glyph, redGlyph;
-    readonly TextBlock number = Ui.Bold("", 17), clock = Ui.Text("", 12, Theme.TaskbarInk);
-
-    public FrameworkElement Element { get; }
-
-    public TrayPage(IShell shell)
-    {
-        this.shell = shell;
-        glyph = Icons.Glyph(20, Theme.TaskbarInk);
-        redGlyph = Icons.Glyph(20, Theme.TaskbarWarning);
-        var icon = new Grid { Width = 26, Height = 24, Children = { glyph, redGlyph, number } };
-        number.HorizontalAlignment = HorizontalAlignment.Center;
-        number.CharacterSpacing = -40;
-        var bar = new Border
-        {
-            Height = 48,
-            CornerRadius = new(4),
-            Background = Theme.Taskbar,
-            Padding = new(16, 0, 16, 0),
-            Child = Ui.Row(16, Icons.Icon(Icons.ChevronUp, 12, Theme.TaskbarInk), icon, clock).Right(),
-        }.Quiet();
-        shows = new("Icon shows", [(TrayIcon.Heron, "Heron"), (TrayIcon.Cpu, "CPU %"), (TrayIcon.Memory, "Memory %"), (TrayIcon.Ai, "AI % left")],
-            choice => Change(s => s with { TrayIcon = choice }));
-        red = new("Red warnings", on => Change(s => s with { RedWarnings = on }));
-        start = new("Start with Windows", on => { shell.System.StartsWithWindows = on; Update(); });
-
-        var choice = Ui.Column(8, Ui.Bold("Icon shows", 14), PageParts.About("One icon. Windows has no room for text beside it.").Wrapped(), shows.Element).Margin(0, 12, 0, 14);
-        var left = Ui.Sheet(Ui.Column(0, choice,
-            PageParts.Setting("Red warnings", PageParts.About("Busy for a minute, nearly full, low battery, or an AI limit running low"), red.Element),
-            PageParts.Setting("Start with Windows", null, start.Element)), 20, 8);
-
-        var list = Ui.Column(0, Ui.Label("In the tooltip").Margin(0, 10, 0, 4));
-        foreach (var (section, name) in new[] { (Section.Cpu, "CPU"), (Section.Memory, "Memory"), (Section.Ai, "AI usage"), (Section.Network, "Network"), (Section.Battery, "Battery") })
-        {
-            var one = new Switch($"{name} in the tooltip", on => Change(s => s with
-            {
-                // In the order of the overview, whatever the order of the clicks.
-                Tooltip = [.. s.Order.Where(o => o == section ? on : s.Tooltip.Contains(o))],
-            }));
-            var row = PageParts.Setting(name, null, one.Element);
-            tips.Add((section, one, row));
-            list.Children.Add(row);
-        }
-        Element = PageParts.Page(
-            PageParts.Head(Ui.Label("Customize"), "Tray icon"),
-            Ui.Sheet(Ui.Column(14, Ui.Label("In your taskbar"), bar), 22, 18),
-            PageParts.Pair(left, Ui.Sheet(list, 20, 8)),
-            Ui.Text("Windows hides new icons. Open the hidden icons (the arrow beside the clock) and drag Heron to the taskbar to keep it in view.", 13, Theme.Muted).Wrapped());
-    }
-
-    void Change(Func<Settings, Settings> change) => shell.Model.Settings = change(shell.Model.Settings);
-
-    public void Update()
-    {
-        var (settings, tray) = (shell.Model.Settings, shell.Model.Tray);
-        shows.Set(settings.TrayIcon);
-        red.Set(settings.RedWarnings);
-        start.Set(shell.System.StartsWithWindows);
-        var alarm = tray.Level == Level.Warning;
-        glyph.Visible(tray.Text is null && !alarm);
-        redGlyph.Visible(tray.Text is null && alarm);
-        number.Show(tray.Text);
-        number.Foreground = alarm ? Theme.TaskbarWarning : Theme.TaskbarInk;
-        clock.Set(DateTime.Now.ToString(shell.System.TwelveHour ? "h:mm tt" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-        var known = shell.Model.Home.Tiles.Select(t => t.Section).ToHashSet();
-        foreach (var (section, one, row) in tips)
-        {
-            one.Set(settings.Tooltip.Contains(section));
-            row.Visible(section == Section.Ai || known.Contains(section));
-        }
-    }
-}
-
 sealed class SettingsPage : IPage
 {
     readonly IShell shell;
@@ -191,16 +112,15 @@ sealed class AlertsPage : IPage
     {
         this.shell = shell;
         // The levels are the ones the alerts use.
-        var levels = HeronCoreLibrary.Call("ai.thresholds", new { })!;
-        string Left(string key) => $"{levels[key]!.GetValue<double>():0}% left";
+        var levels = HeronModel.AiLevels;
         warning = new("Warning", on => Change(s => s with { AiWarning = on }));
         critical = new("Critical", on => Change(s => s with { AiCritical = on }));
         burning = new("Burning fast", on => Change(s => s with { AiBurningFast = on }));
         useOrLose = new("Use it or lose it", on => Change(s => s with { AiUseOrLose = on }));
         var left = Ui.Sheet(Ui.Column(0, Ui.Label("This PC").Margin(0, 10, 0, 4), rules, none), 20, 8);
         var right = Ui.Sheet(Ui.Column(0, Ui.Label("AI usage").Margin(0, 10, 0, 4),
-            PageParts.Setting($"Warning, {Left("warning")}", null, warning.Element, plain: true),
-            PageParts.Setting($"Critical, {Left("critical")}", null, critical.Element, plain: true),
+            PageParts.Setting($"Warning, {levels.Warning}% left", null, warning.Element, plain: true),
+            PageParts.Setting($"Critical, {levels.Critical}% left", null, critical.Element, plain: true),
             PageParts.Setting("Burning fast", PageParts.About("Would run out before it resets at this pace"), burning.Element, plain: true),
             PageParts.Setting("Use it or lose it", PageParts.About("Resets within 24 h with over half left"), useOrLose.Element, plain: true)), 20, 8);
         Element = PageParts.Page(PageParts.Head(Ui.Label("Notifications"), "Alerts", Ui.Button("Add rule…", AddRule)), PageParts.Pair(left, right));

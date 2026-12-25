@@ -24,6 +24,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     WindowsSystem system = null!;
     MessageWindow messages = null!;
     TaskbarIcon tray = null!;
+    StripWindow strip = null!;
     Flyouts flyouts = null!;
     MainWindow? main;
 
@@ -50,7 +51,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     {
         // Not in the constructor: the styles of the controls load only after the start.
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        SetResources();
+        SetResources(Resources);
 
         system = new WindowsSystem();
         model = new HeronModel(new WindowsHardware(), new CredentialStore(), system,
@@ -73,13 +74,16 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
             if (close) flyouts.Close(); else flyouts.Open();
         };
         messages.MenuWanted += ShowMenu;
-        messages.TaskbarRestarted += tray.PutBack;
-        messages.LookChanged += () => { ApplyTheme(); tray.Update(model.Tray); };
+        strip = new StripWindow();
+        strip.Pressed += flyouts.Toggle;
+        strip.MenuWanted += ShowMenu;
+        messages.TaskbarRestarted += () => { tray.PutBack(); strip.Restarted(); };
+        messages.LookChanged += () => { ApplyTheme(); tray.Update(model.Tray); strip.Update(model.Strip()); };
         messages.ShortcutPressed += flyouts.Toggle;
         messages.OpenWanted += () => Open(null);
         messages.BalloonClicked += () => OpenRoute(balloonRoute);
         messages.SessionEnds += SaveNow;
-        system.Opened += route => queue.TryEnqueue(() => OpenRoute(route));
+        system.Opened += route => queue.Later(() => OpenRoute(route));
         system.Fallback += (title, body, route) => { balloonRoute = route; tray.Say(title, body); };
         system.Register();
 
@@ -90,17 +94,17 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     }
 
     /// <summary>The font and the main button of the controls that WinUI draws. The brushes follow the theme by themselves.</summary>
-    void SetResources()
+    internal static void SetResources(ResourceDictionary resources)
     {
-        Resources["ContentControlThemeFontFamily"] = Ui.Regular;
-        Resources["ContentDialogBackground"] = Theme.Stock;
-        Resources["ContentDialogTopOverlay"] = Theme.Sheet;
-        Resources["ContentDialogBorderBrush"] = Theme.Edge;
+        resources["ContentControlThemeFontFamily"] = Ui.Regular;
+        resources["ContentDialogBackground"] = Theme.Stock;
+        resources["ContentDialogTopOverlay"] = Theme.Sheet;
+        resources["ContentDialogBorderBrush"] = Theme.Edge;
         foreach (var state in (string[])["", "PointerOver", "Pressed"])
         {
-            Resources["AccentButtonBackground" + state] = Theme.Navy;
-            Resources["AccentButtonForeground" + state] = Theme.OnNavy;
-            Resources["AccentButtonBorderBrush" + state] = Theme.Navy;
+            resources["AccentButtonBackground" + state] = Theme.Navy;
+            resources["AccentButtonForeground" + state] = Theme.OnNavy;
+            resources["AccentButtonBorderBrush" + state] = Theme.Navy;
         }
     }
 
@@ -115,6 +119,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
         Privacy.Set(settings.PrivacyMode);
         if (shortcut != settings.Shortcut) { shortcut = settings.Shortcut; TakeShortcut(); }
         tray.Update(model.Tray);
+        strip.Update(model.Strip());
         flyouts.Update();
         main?.Update();
     }
@@ -168,6 +173,8 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     string? IShell.ShortcutProblem => shortcut is null || shortcutTaken || shortcutPaused ? null
         : $"{Shortcut.Parse(shortcut)?.Label ?? shortcut} does not work: another app has it. Choose another shortcut.";
 
+    bool IShell.StripHasNoRoom => strip.NoRoom;
+
     void IShell.PauseShortcut(bool paused) { shortcutPaused = paused; TakeShortcut(); }
 
     void TakeShortcut()
@@ -183,6 +190,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
         if (quitting) return;
         quitting = true;
         flyouts.Close();
+        strip.Dispose();
         tray.Dispose();
         // Without this window, a new start does not take this Heron for a running one.
         messages.Dispose();
@@ -200,6 +208,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     {
         if (quitting) return;
         quitting = true;
+        strip.Dispose();
         tray.Dispose();
         SynchronizationContext.SetSynchronizationContext(null);
         model.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));

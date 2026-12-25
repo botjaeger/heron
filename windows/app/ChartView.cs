@@ -1,4 +1,3 @@
-using System.Globalization;
 using Heron.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -10,54 +9,133 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Heron.App;
 
-/// <summary>A line chart with its area, the two times below it, and the value under the pointer.</summary>
+/// <summary>A line with its area below it. It fills the room it gets.</summary>
+sealed class Curve
+{
+    readonly Path area = new() { Opacity = 0.16 };
+    readonly Path line;
+    readonly double inset;
+    IReadOnlyList<ChartPoint> points = [];
+    double max;
+
+    public Grid Element { get; }
+
+    /// <param name="inset">The space above the highest and below the lowest value.</param>
+    public Curve(double thickness, double inset, bool filled = true)
+    {
+        this.inset = inset;
+        area.Visible(filled);
+        line = new Path { StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round };
+        Element = new Grid { Children = { area, line } }.Quiet();
+        Element.SizeChanged += (_, _) => Draw();
+    }
+
+    public void Update(IReadOnlyList<ChartPoint> next, double top, Brush brush)
+    {
+        (points, max) = (next, top);
+        if (!ReferenceEquals(line.Stroke, brush)) (area.Fill, line.Stroke) = (brush, brush);
+        Draw();
+    }
+
+    void Draw()
+    {
+        double width = Element.ActualWidth, height = Element.ActualHeight;
+        if (width <= 0) return;
+        PathGeometry under = new(), over = new();
+        foreach (var part in ChartMath.Lines(points, width, height, max, inset))
+        {
+            PolyLineSegment Run() { var run = new PolyLineSegment(); foreach (var (x, y) in part.Skip(1)) run.Points.Add(new Point(x, y)); return run; }
+            var start = new Point(part[0].X, part[0].Y);
+            over.Figures.Add(new PathFigure { StartPoint = start, IsFilled = false, Segments = { Run() } });
+            var shape = Run();
+            shape.Points.Add(new Point(part[^1].X, height));
+            shape.Points.Add(new Point(part[0].X, height));
+            under.Figures.Add(new PathFigure { StartPoint = start, IsClosed = true, Segments = { shape } });
+        }
+        (area.Data, line.Data) = (under, over);
+    }
+}
+
+/// <summary>A line chart with its area, the two times below it, and the values under the pointer.</summary>
 sealed class ChartView
 {
-    /// <summary>The space above the highest and below the lowest value.</summary>
-    const double Inset = 4;
+    const double Inset = 4, Dot = 12;
+    /// <summary>The second of two rates has the same colour, but weaker.</summary>
+    const double Second = 0.55;
 
     readonly double height;
-    readonly Grid plot;
-    readonly StackPanel lines = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
-    readonly List<Path> paths = [];
-    readonly TextBlock start = Ui.Text("", 11, Theme.Muted), end = Ui.Text("", 11, Theme.Muted).Right();
-    readonly Rectangle cursor = new() { Width = 1, Fill = Theme.Muted, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
-    readonly TextBlock readout = Ui.Semi("", 12);
-    readonly Border bubble;
     readonly bool twelveHour;
+    readonly Grid plot;
+    readonly Grid curves = new();
+    readonly List<Curve> views = [];
+    readonly StackPanel names = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
+    readonly TextBlock start = Ui.Text("", 11, Theme.Muted), end = Ui.Text("", 11, Theme.Muted).Right();
+    readonly TextBlock top = Ui.Text("", 11, Theme.Muted), half = Ui.Text("", 11, Theme.Muted);
+    // The mark under the pointer. A canvas does not cut what is larger than a low chart.
+    readonly Canvas mark = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    readonly Line cursor = new() { Stroke = Theme.Muted, StrokeThickness = 1, StrokeDashArray = [3, 3] };
+    readonly List<Ellipse> dots = [];
+    readonly TextBlock stamp = Ui.Text("", 11, Theme.Muted);
+    readonly StackPanel values = Ui.Column(1);
+    readonly Border tip;
+    readonly CompositeTransform tipMove;
     Chart? chart;
+    Brush? colour;
     string name = "";
     double pointer = double.NaN;
 
     public FrameworkElement Element { get; }
 
-    public ChartView(double height, bool grid, bool twelveHour)
+    /// <param name="scale">Lines at the top, in the middle and at the foot, with their values.</param>
+    public ChartView(double height, bool scale, bool twelveHour)
     {
-        this.height = height;
-        this.twelveHour = twelveHour;
+        (this.height, this.twelveHour) = (height, twelveHour);
         // A transparent background makes the empty part of the plot react to the pointer.
-        plot = new Grid { Height = height, Background = Theme.Clear };
-        for (var i = 1; grid && i < 4; i++) plot.Children.Add(Ui.Dashes().Margin(0, height * i / 4, 0, 0));
-        bubble = new Border
+        plot = new Grid { Height = height, Background = Theme.Clear, Tag = this };
+        if (scale)
         {
-            Background = Theme.Stock,
+            plot.Children.Add(Ui.Dashes().Margin(0, Inset, 0, 0));
+            plot.Children.Add(Ui.Dashes().Margin(0, height / 2, 0, 0));
+            plot.Children.Add(new Rectangle { Height = 1, Fill = Theme.Rule, VerticalAlignment = VerticalAlignment.Bottom });
+        }
+        plot.Children.Add(curves);
+        if (scale)
+        {
+            top.VerticalAlignment = half.VerticalAlignment = VerticalAlignment.Top;
+            plot.Children.Add(top.Margin(0, Inset + 2, 0, 0));
+            plot.Children.Add(half.Margin(0, height / 2 + 2, 0, 0));
+        }
+        cursor.Y2 = height;
+        tip = new Border
+        {
+            Background = Theme.Sheet,
             BorderBrush = Theme.Edge,
             BorderThickness = new(1),
             CornerRadius = new(4),
-            Padding = new(8, 3, 8, 4),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false,
-            Visibility = Visibility.Collapsed,
-            Child = readout,
+            Padding = new(10, 5, 10, 6),
+            Shadow = new ThemeShadow(),
+            Translation = new(0, 0, 16),
+            Child = Ui.Column(1, stamp, values),
         };
-        plot.Children.Add(cursor);
-        plot.Children.Add(bubble);
-        plot.SizeChanged += (_, _) => Draw();
-        plot.PointerMoved += (_, e) => { pointer = e.GetCurrentPoint(plot).Position.X; ShowPointer(); };
-        plot.PointerExited += (_, _) => { pointer = double.NaN; ShowPointer(); };
-        Element = Ui.Column(2, plot.Quiet(), Ui.Columns("*,Auto,*", 10, start, lines, end.Quiet()));
+        tipMove = tip.Transform(0.5, 0.5);
+        Canvas.SetZIndex(tip, 1);
+        mark.Children.Add(cursor);
+        mark.Children.Add(tip);
+        plot.Children.Add(mark);
+        // The readout can reach over the texts below the plot.
+        Canvas.SetZIndex(plot, 1);
+        plot.SizeChanged += (_, _) => ShowPointer();
+        plot.PointerMoved += (_, e) => Point(e.GetCurrentPoint(plot).Position.X);
+        plot.PointerExited += (_, _) => Point(double.NaN);
+        plot.PointerCanceled += (_, _) => Point(double.NaN);
+        plot.Unloaded += (_, _) => Point(double.NaN);
+        Element = Ui.Column(2, plot.Quiet(), Ui.Columns("*,Auto,*", 10, start, names, end.Quiet()));
     }
+
+    /// <summary>Puts the pointer at a place on the chart, 0 left and 1 right: windows/snap has no pointer.</summary>
+    public void PointAt(double place) => Point(place * plot.ActualWidth);
+
+    void Point(double x) { pointer = x; ShowPointer(); }
 
     public void Update(Chart? next, string title, Brush brush)
     {
@@ -67,80 +145,77 @@ sealed class ChartView
         name = title;
         start.Set(next.StartLabel);
         end.Set(next.EndLabel);
-        // The second of two rates has the plain colour, and then each line needs its name.
-        Brush[] brushes = [brush, Theme.Colour(Section.Disk)];
-        while (paths.Count < next.Series.Count * 2)
+        top.Set(next.Text(next.Max));
+        half.Set(next.Text(next.Max / 2));
+        while (views.Count < next.Series.Count)
         {
-            var isFill = paths.Count % 2 == 0;
-            var colour = brushes[Math.Min(paths.Count / 2, 1)];
-            var path = isFill ? new Path { Fill = colour, Opacity = 0.16 }
-                : new Path { Stroke = colour, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
-            paths.Add(path);
-            plot.Children.Insert(plot.Children.Count - 2, path);
+            // Only the first one has an area: two on each other are hard to read.
+            var view = views.Count == 0 ? new Curve(2, Inset) : new Curve(1.5, Inset, filled: false);
+            view.Element.Opacity = views.Count == 0 ? 1 : Second;
+            views.Add(view);
+            curves.Children.Add(view.Element);
         }
-        var names = next.Series.Count > 1 ? next.Series.Select(s => s.Name).ToList() : [];
-        if (!names.SequenceEqual(lines.Children.OfType<FrameworkElement>().Select(e => (string)e.Tag)))
+        for (var i = 0; i < views.Count; i++) views[i].Update(i < next.Series.Count ? next.Series[i].Points : [], next.Max, brush);
+        // With two lines, each one needs its name.
+        var wanted = next.Series.Count > 1 ? next.Series.Select(s => s.Name).ToList() : [];
+        // The panel shows one section after the other in the same chart.
+        if (!wanted.SequenceEqual(names.Children.OfType<FrameworkElement>().Select(e => (string)e.Tag)) || !ReferenceEquals(colour, brush))
         {
-            lines.Children.Clear();
-            for (var i = 0; i < names.Count; i++)
+            names.Children.Clear();
+            for (var i = 0; i < wanted.Count; i++)
             {
-                var mark = new Rectangle { Width = 10, Height = 3, Fill = brushes[Math.Min(i, 1)], VerticalAlignment = VerticalAlignment.Center };
-                var entry = Ui.Row(5, mark, Ui.Text(names[i], 11, Theme.Muted));
-                entry.Tag = names[i];
-                lines.Children.Add(entry);
+                var sample = new Rectangle { Width = 10, Height = 3, Fill = brush, Opacity = i == 0 ? 1 : Second, VerticalAlignment = VerticalAlignment.Center };
+                var entry = Ui.Row(5, sample, Ui.Text(wanted[i], 11, Theme.Muted));
+                entry.Tag = wanted[i];
+                names.Children.Add(entry);
             }
         }
-        Draw();
-    }
-
-    void Draw()
-    {
-        if (chart is null || plot.ActualWidth <= 0) return;
-        for (var i = 0; i < paths.Count; i++)
-        {
-            var points = i / 2 < chart.Series.Count ? chart.Series[i / 2].Points : [];
-            var isFill = i % 2 == 0;
-            // Only the first series has an area: two on each other are hard to read.
-            var drawn = isFill && i > 0 ? [] : ChartMath.Lines(points, plot.ActualWidth, height, chart.Max, Inset);
-            var geometry = new PathGeometry();
-            foreach (var line in drawn)
-            {
-                var run = new PolyLineSegment();
-                foreach (var (x, y) in line.Skip(1)) run.Points.Add(new Point(x, y));
-                if (isFill)
-                {
-                    run.Points.Add(new Point(line[^1].X, height));
-                    run.Points.Add(new Point(line[0].X, height));
-                }
-                var figure = new PathFigure { StartPoint = new Point(line[0].X, line[0].Y), IsClosed = isFill, IsFilled = isFill };
-                figure.Segments.Add(run);
-                geometry.Figures.Add(figure);
-            }
-            paths[i].Data = geometry;
-        }
-        var highest = chart.Series.SelectMany(s => s.Points).Max(p => p.Value);
+        colour = brush;
+        var highest = next.Series.SelectMany(s => s.Points).Max(p => p.Value);
         // A panel is not in the tree of a screen reader, a text is: it tells the span and the highest value.
-        AutomationProperties.SetName(start, highest is { } top
-            ? $"{name}, {chart.StartLabel} to {chart.EndLabel}, highest {chart.Text(top)}" : name);
+        AutomationProperties.SetName(start, highest is { } most
+            ? $"{name}, {next.StartLabel} to {next.EndLabel}, highest {next.Text(most)}" : name);
         ShowPointer();
     }
 
     void ShowPointer()
     {
-        var place = plot.ActualWidth > 0 ? pointer / plot.ActualWidth : double.NaN;
-        var found = chart is null || double.IsNaN(place) ? [] : chart.Series.Select(s => (s.Name, Point: ChartMath.Nearest(s.Points, place)))
-            .Where(r => r.Point is not null).Select(r => (r.Name, Point: r.Point!.Value)).ToList();
-        cursor.Visible(found.Count > 0);
-        bubble.Visible(found.Count > 0);
+        var width = plot.ActualWidth;
+        var found = chart is null || width <= 0 || double.IsNaN(pointer) ? []
+            : chart.Series.Select((s, i) => (Series: s, Index: i, Point: ChartMath.Nearest(s.Points, pointer / width))).Where(r => r.Point is not null).ToList();
+        var appears = found.Count > 0 && mark.Visibility == Visibility.Collapsed;
+        mark.Visible(found.Count > 0);
         if (found.Count == 0) return;
-        var values = found.Select(r => found.Count > 1 ? $"{r.Name} {chart!.Text(r.Point.Value!.Value)}" : chart!.Text(r.Point.Value!.Value));
-        var time = found[0].Point.At.ToLocalTime().ToString(twelveHour ? "h:mm tt" : "HH:mm", CultureInfo.InvariantCulture);
-        readout.Set($"{string.Join(" · ", values)} · {time}");
-        cursor.Margin = new(pointer, 0, 0, 0);
-        bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var width = bubble.DesiredSize.Width - bubble.Margin.Left;
-        var left = pointer + 8 + width > plot.ActualWidth ? pointer - 8 - width : pointer + 8;
-        bubble.Margin = new(Math.Max(0, left), 0, 0, 0);
+
+        // The mark stands on the reading, not between two of them.
+        var places = found.Select(r => (X: ChartMath.X(r.Series.Points, r.Point!.Value.At, width), Y: ChartMath.Y(r.Point.Value.Value!.Value, height, chart!.Max, Inset))).ToList();
+        cursor.X1 = cursor.X2 = places[0].X;
+        while (dots.Count < found.Count)
+        {
+            var dot = new Ellipse { Width = Dot, Height = Dot, Stroke = Theme.Sheet, StrokeThickness = 2 };
+            dots.Add(dot);
+            mark.Children.Add(dot);
+            values.Children.Add(Ui.Semi());
+        }
+        for (var i = 0; i < dots.Count; i++)
+        {
+            var text = (TextBlock)values.Children[i];
+            dots[i].Visible(i < found.Count);
+            text.Visible(i < found.Count);
+            if (i >= found.Count) continue;
+            dots[i].Fill = colour;
+            Canvas.SetLeft(dots[i], places[i].X - Dot / 2);
+            Canvas.SetTop(dots[i], places[i].Y - Dot / 2);
+            var value = chart!.Text(found[i].Point!.Value.Value!.Value);
+            text.Set(chart.Series.Count > 1 ? $"{found[i].Series.Name} {value}" : value);
+        }
+        // The right edge is "Now": the age counts from there.
+        stamp.Set(ChartMath.Stamp(found[0].Point!.Value.At.ToLocalTime(), found[0].Series.Points[^1].At, twelveHour));
+        tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (left, above) = ChartMath.Tip(places, width, height, tip.DesiredSize.Width, tip.DesiredSize.Height);
+        Canvas.SetLeft(tip, left);
+        Canvas.SetTop(tip, above);
+        if (appears) Motion.TipIn(mark, tipMove);
     }
 }
 

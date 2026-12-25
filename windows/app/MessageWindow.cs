@@ -65,7 +65,7 @@ sealed unsafe class MessageWindow : IDisposable
 
     void Receive(uint message, nuint wParam, nint lParam)
     {
-        void Later(Action? act) { if (act is not null) queue.TryEnqueue(() => act()); }
+        void Later(Action? act) { if (act is not null) queue.Later(act); }
         switch (message)
         {
             case TrayMessage:

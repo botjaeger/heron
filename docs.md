@@ -264,9 +264,34 @@ its Swift code, and that code decides what is correct.
   refresh, and the placement of the overview. It calls the Rust core for all shared logic. It knows
   Windows only through the interfaces in `Contracts.cs`, so its tests run on a Mac.
 - **`windows/app`** is the UI (WinUI 3) and the Windows side of those interfaces: one taskbar icon, the
-  overview, the panels, the Heron window, Settings, Credential Manager and notifications. The UI is C#
+  strip of live items beside it, the overview, the panels, the Heron window, Settings, Credential Manager and notifications. The UI is C#
   only, with no `.xaml` file, because the XAML compiler runs only on Windows. This way a Mac can compile
   the app. A Mac cannot run it.
+
+Heron has one version for the Mac and for Windows: the newest entry of `Changelog.entries`
+(`HeronUI/Dialogs.swift`). `windows/app/Heron.csproj` reads it from there, as `packaging/make-app.sh` does.
+
+The load of each logical processor comes from the counter `Processor Information, % Processor Time`; the load of the
+CPU comes from `GetSystemTimes`. Every animation of the Windows app is in `windows/app/Motion.cs`, with the curves of
+the Mac's `Motion`; nothing moves when the animation effects of Windows are off.
+
+`dotnet run --project windows/snap [folder]` draws every screen of the Windows app to PNG, in light, in dark and under
+the pointer. Its windows stay outside the screen and never take the focus. The PC, the account and the provider in it
+are those of the tests, so it sends nothing. It shows no taskbar icon and no dialog.
+
+The strip is the menu bar item of Windows: the live items the user turned on, left of the tray icons. Windows has no place
+for them, so `StripWindow` is a window of Heron's own above the taskbar. It changes nothing in Explorer. It hides when no
+item is on, when the taskbar hides or has no room, and while an app fills the screen; the tray icon is always there.
+While Start or the taskbar has the focus after Start opens, Windows lifts the taskbar above every normal window, so the
+strip is behind it until another window gets the focus. `SetWindowPos` cannot change that.
+A child of the taskbar (`SetParent`) stays in view there. It was tried and taken back: with Heron suspended and a click on
+the strip, the taskbar stopped answering and Windows ended Explorer (AppHangXProcB1, with the name of Heron.exe).
+`Strip.cs` in `app-core` decides what it says, `StripPicture` draws it with GDI+, for the taskbar and for the preview on the
+Taskbar page. Its sizes are those of `MenuBarLabel`.
+
+Drive sizes are those of File Explorer: 1 GB is 1,073,741,824 bytes, cut to three digits (`Text.DiskBytes`). The
+"10 GB" of the warning and of the alert is that GB too. The Mac counts 1,000,000,000 bytes, as macOS does, so
+this is not in the shared core.
 
 The app keeps its settings and history in `%LocalAppData%\Heron`. Its AI sign-ins are in Windows
 Credential Manager, never in a file. It reads a borrowed Claude Code or Codex sign-in each time, and

@@ -36,7 +36,7 @@ sealed class Flyouts
         panelWindow = new FlyoutWindow("Heron details", panel.Element);
         foreach (var window in (FlyoutWindow[])[overviewWindow, panelWindow])
         {
-            window.Left += () => queue.TryEnqueue(CloseWhenLeft);
+            window.Left += () => queue.Later(CloseWhenLeft);
             window.Closed += Close;
         }
         overviewWindow.Root.PreviewKeyDown += (_, e) => e.Handled = OnOverviewKey(e.Key);

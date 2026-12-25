@@ -5,6 +5,7 @@ internal static class Graph
 {
     public const string Cpu = "cpu", Gpu = "gpu", Memory = "memory", Download = "download", Upload = "upload",
         DiskRead = "diskRead", DiskWrite = "diskWrite", Battery = "battery";
+    public static string Processor(int number) => $"cpu:{number}";
     public static string Ai(AiLine line) => $"ai:{line.Id}";
 }
 
@@ -32,6 +33,7 @@ public sealed partial class HeronModel
     private Level LevelOf(Section section) => section switch
     {
         Section.Cpu when _snapshot?.Cpu is not null && Text.IsBusy(_history.LowestLastMinute(Graph.Cpu)) => Level.Warning,
+        Section.Gpu when _snapshot?.Gpu is not null && Text.IsBusy(_history.LowestLastMinute(Graph.Gpu)) => Level.Warning,
         Section.Disk when _snapshot?.Disk?.System() is { } v && Text.IsNearlyFull(v) => Level.Warning,
         Section.Battery when _snapshot?.Battery is { } b && Text.IsLow(b) => Level.Warning,
         Section.Ai when AiLines.Count > 0 => AiLines.Max(l => l.Level),
@@ -49,6 +51,7 @@ public sealed partial class HeronModel
             else found.Add((section switch
             {
                 Section.Cpu => "CPU is busy",
+                Section.Gpu => "GPU is busy",
                 Section.Disk => $"{_snapshot!.Disk!.System()!.Name} is nearly full",
                 _ => "Battery is low",
             }, level));
@@ -114,7 +117,7 @@ public sealed partial class HeronModel
                 return new(Text.Figure(Text.Of(inUse, total, " / ")), Share(m) / 100, Committed(m) is { } committed ? $"Committed {committed}" : null, $"{share} used",
                     share, Text.Of(inUse, total), Text.Of(inUse, total), $"Memory {share}");
             case Section.Network when s?.Network is { } n:
-                var (down, up) = (Text.Rate(n.DownPerSecond), Text.Rate(n.UpPerSecond));
+                var (down, up) = (NetRate(n.DownPerSecond), NetRate(n.UpPerSecond));
                 var figure = Text.Figure(down);
                 return new(figure with { Value = $"↓ {figure.Value}" }, null, n.Name, $"↑ {up}", down, "download", $"↑ {up} · {n.Name}", $"↓ {down} ↑ {up}");
             case Section.Disk when s?.Disk is { } d && d.System() is { } v:
@@ -132,6 +135,8 @@ public sealed partial class HeronModel
             default: return null;
         }
     }
+
+    private string NetRate(double bytesPerSecond) => Text.Rate(bytesPerSecond, _settings.NetworkInBits);
 
     private static string Threads(CpuReading c) => c.Cores is { } cores ? $"{cores} cores · {c.Logical} threads" : $"{c.Logical} threads";
 
@@ -162,6 +167,7 @@ public sealed partial class HeronModel
         string? subtitle = null;
         Chart? chart = null;
         IReadOnlyList<ProcessRow> processes = [];
+        IReadOnlyList<ProcessorView> processors = [];
         switch (section)
         {
             case Section.Cpu:
@@ -169,6 +175,8 @@ public sealed partial class HeronModel
                 chart = ShareChart(span, "CPU", Graph.Cpu);
                 Row("Processor", s.Cpu!.Name);
                 Row("Speed", n.FootRight);
+                processors = [.. (s.Cpu.Loads ?? []).Select((load, i) =>
+                    new ProcessorView($"CPU {i}", Text.Percent(load), load / 100, ShareChart(span, $"CPU {i}", Graph.Processor(i))))];
                 processes = Top(p => p.CpuPercent is >= 0.5 and var c ? c : null, Text.Percent);
                 break;
             case Section.Gpu:
@@ -189,9 +197,9 @@ public sealed partial class HeronModel
             case Section.Network:
                 var net = s.Network!;
                 subtitle = net.Name;
-                chart = RateChart(span, ("Download", Graph.Download), ("Upload", Graph.Upload));
+                chart = RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload));
                 Row("Download", n.Hero);
-                Row("Upload", Text.Rate(net.UpPerSecond));
+                Row("Upload", NetRate(net.UpPerSecond));
                 Row("Since Heron started", $"↓ {Text.Bytes((ulong)_received)} · ↑ {Text.Bytes((ulong)_sent)}");
                 Row("Interface", net.Name);
                 Row("Adapter", net.Adapter);
@@ -199,7 +207,7 @@ public sealed partial class HeronModel
             case Section.Disk:
                 var d = s.Disk!;
                 subtitle = d.Volumes.Count == 1 ? "1 volume" : $"{d.Volumes.Count} volumes";
-                chart = RateChart(span, ("Read", Graph.DiskRead), ("Write", Graph.DiskWrite));
+                chart = RateChart(span, v => Text.Rate(v), ("Read", Graph.DiskRead), ("Write", Graph.DiskWrite));
                 foreach (var v in d.Volumes)
                     Row(v.Label is { } label ? $"{label} ({v.Name})" : v.Name, $"{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
                         Text.IsNearlyFull(v) ? Level.Warning : Level.Normal);
@@ -216,7 +224,7 @@ public sealed partial class HeronModel
                 Row("Charge cycles", b.Cycles?.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
         }
-        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, LevelOf(section));
+        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, LevelOf(section)) { Processors = processors };
     }
 
     /// <summary>The five programs that use the most; the first one fills the bar.</summary>
@@ -233,7 +241,7 @@ public sealed partial class HeronModel
     private Chart? ShareChart(TimeSpan span, string name, string graph) =>
         Chart(span, [(name, graph)], 0.01, _ => 1, v => Text.Percent(v * 100));
 
-    private Chart? RateChart(TimeSpan span, params (string, string)[] graphs) => Chart(span, graphs, 1, RoundTop, Text.Rate);
+    private Chart? RateChart(TimeSpan span, Func<double, string> text, params (string, string)[] graphs) => Chart(span, graphs, 1, RoundTop, text);
 
     private Chart? Chart(TimeSpan span, (string Name, string Graph)[] graphs, double scale, Func<double, double> top, Func<double, string> text)
     {
@@ -274,9 +282,21 @@ public sealed partial class HeronModel
         if (Numbers(section) is not { } n) return null;
         var title = section switch { Section.Cpu => "Processor", Section.Gpu => "Graphics", Section.Disk => "Storage", _ => Title(section) };
         // The network has no full scale: its bar is a part of the highest rate in the last 10 minutes.
-        var fraction = section == Section.Network && RateChart(History.Fine, ("Download", Graph.Download)) is { } chart
+        var fraction = section == Section.Network && RateChart(History.Fine, NetRate, ("Download", Graph.Download)) is { } chart
             ? _snapshot!.Network!.DownPerSecond / chart.Max : n.Fraction;
-        return new(section, title, Text.Figure(n.Hero), fraction, null, n.Tile, null, [], LevelOf(section));
+        return new(section, title, Text.Figure(n.Hero), fraction, null, n.Tile, null, [], LevelOf(section))
+        {
+            // The bar of a disk is its used space, and that has no history.
+            Spark = section switch
+            {
+                Section.Cpu => ShareChart(History.Fine, title, Graph.Cpu),
+                Section.Gpu => ShareChart(History.Fine, title, Graph.Gpu),
+                Section.Memory => ShareChart(History.Fine, title, Graph.Memory),
+                Section.Network => RateChart(History.Fine, NetRate, ("Download", Graph.Download)),
+                Section.Battery => ShareChart(History.Fine, title, Graph.Battery),
+                _ => null,
+            },
+        };
     }
 
     public Tray Tray

@@ -12,7 +12,7 @@
 
   <!-- The app's files with no WinUI and no Windows call. The tests compile them again, so they run on a Mac. -->
   <ItemGroup>
-    <Compile Include="../Palette.cs;../HeronShape.cs;../SecretParts.cs;../Shortcut.cs;../DateOrder.cs;../ChartMath.cs" LinkBase="App" />
+    <Compile Include="../Palette.cs;../HeronShape.cs;../SecretParts.cs;../Shortcut.cs;../DateOrder.cs;../ChartMath.cs;../SvgPath.cs;../ProviderMarks.cs" LinkBase="App" />
     <ProjectReference Include="../../app-core/Heron.Core.csproj" />
     <AssemblyMetadata Include="AppFolder" Value="$(MSBuildThisFileDirectory).." />
   </ItemGroup>

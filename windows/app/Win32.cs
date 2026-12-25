@@ -114,7 +114,53 @@ static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool UnhookWinEvent(nint hook);
-    public const uint EventObjectShow = 0x8002;
+    public const uint EventObjectShow = 0x8002, EventForeground = 3, EventLocationChange = 0x800B;
+
+    // MARK: The strip on the taskbar
+
+    // winuser/extended-window-styles
+    public const uint StyleLayered = 0x80000, StyleNoActivate = 0x8000000, StyleTopmost = 8;
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindowEx(nint parent, nint after, string className, string? title);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(nint window, out NativeRect rect);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindow(nint window);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowVisible(nint window);
+    [LibraryImport("user32.dll")]
+    public static partial nint GetWindow(nint window, uint which);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShowWindow(nint window, int how);
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowText(nint window, string text);
+    [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static partial nint LoadCursor(nint instance, nint name);
+    public const nint Arrow = 32512;
+
+    // winuser/nf-winuser-setwindowpos: not the place, not the size, not the focus.
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    public const uint OnlyOrder = 0x1 | 0x2 | 0x10;
+
+    // winuser/nf-winuser-updatelayeredwindow
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Blend { public byte Operation, Flags, Alpha, Format; }
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UpdateLayeredWindow(
+        nint window, nint screen, in NativePoint place, in NativePoint size, nint source, in NativePoint from, uint key, in Blend blend, uint flags);
+
+    // shellapi/nf-shellapi-shqueryusernotificationstate
+    [LibraryImport("shell32.dll", EntryPoint = "SHQueryUserNotificationState")]
+    public static partial int QueryUserNotificationState(out int state);
 
     // MARK: Screens
 

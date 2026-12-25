@@ -8,7 +8,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>Heron</AssemblyName>
     <RootNamespace>Heron.App</RootNamespace>
-    <Version>1.0.0</Version>
+    <!-- One version for the Mac and for Windows: the newest entry of Changelog.entries, as packaging/make-app.sh reads it. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText(`$(MSBuildThisFileDirectory)../../Sources/HeronUI/Dialogs.swift`)), `(?&lt;=version: ")[0-9][^"]*`).Value)</Version>
     <Company>Heron</Company>
     <Product>Heron</Product>
     <!-- Windows shows this name in Task Manager and in notifications. -->
@@ -73,6 +74,9 @@
   <ItemGroup Condition="Exists('$(CoreLibrary)')">
     <Content Include="$(CoreLibrary)" Link="heron_core.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="NeedVersion" BeforeTargets="PrepareForBuild" Condition="'$(Version)' == ''">
+    <Error Text="No version found in Changelog.entries (Sources/HeronUI/Dialogs.swift)." />
+  </Target>
   <Target Name="NeedCoreLibrary" BeforeTargets="PrepareForBuild" Condition="'$(OnWindows)' == 'True' and !Exists('$(CoreLibrary)')">
     <Error Text="heron_core.dll is missing for $(RuntimeIdentifier). Make it first: cargo build --release --manifest-path core/Cargo.toml --target $(RustTarget)" />
   </Target>

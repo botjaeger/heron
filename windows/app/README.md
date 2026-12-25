@@ -15,6 +15,8 @@ dotnet run --project windows/app
 scripts/check.ps1
 ```
 
+`dotnet run --project windows/snap` draws every screen to `snapshots/windows`, with no window on the screen.
+
 Compare the output of the probe with Task Manager first (`windows/probe/README.md`). The app compiles the same code.
 
 ## Check list for the first run
@@ -23,8 +25,8 @@ Compare the output of the probe with Task Manager first (`windows/probe/README.m
 2. The built folder starts on a PC with no .NET.
 3. A second start opens the first copy.
 4. The taskbar icon at 100, 150 and 200%, and after a restart of Explorer.
-5. Left click, right click and the keyboard on the icon.
-6. The overview: hover, ↑ ↓ → Return, Escape, a click outside.
+5. Left click, right click and the keyboard on the icon, and the same clicks on the strip. The strip beside the tray after each item is turned on, with many apps open, with an app that fills the screen, and with a taskbar that hides. On the Taskbar page: drag an item, and Alt+↑ and Alt+↓.
+6. The overview: hover, ↑ ↓ → Return, Escape, a click outside. The charts and tiles of the window under the pointer, also with the animation effects of Windows off.
 7. The overview is not in Alt+Tab.
 8. Two screens, and the taskbar at each edge where Windows permits it.
 9. A theme change and high contrast while Heron runs.

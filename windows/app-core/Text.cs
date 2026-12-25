@@ -39,8 +39,22 @@ internal static class Text
     /// <param name="percent">0 to 100.</param>
     public static string Percent(double percent) => Say("format.percent", new { fraction = percent / 100 });
     public static string Bytes(ulong value) => Say("format.bytes", new { value });
-    public static string DiskBytes(ulong value) => Say("format.diskBytes", new { value });
-    public static string Rate(double bytesPerSecond) => Say("format.rate", new { bytesPerSecond });
+
+    /// <summary>1 GB of a drive, as File Explorer counts it. The Mac counts 1,000,000,000, so the core does not do this.</summary>
+    public const ulong DiskGigabyte = 1UL << 30;
+
+    /// <summary>"597 GB", "7.63 GB", "1.81 TB": the text of File Explorer (StrFormatByteSize). It cuts to three digits and
+    /// never rounds up, and from 1000 on it takes the next unit.</summary>
+    public static string DiskBytes(ulong value)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+        var (size, unit) = ((double)value, 0);
+        while (unit == 0 ? size >= 1024 : size >= 1000) { size /= 1024; unit++; }
+        var digits = unit == 0 || size >= 100 ? 0 : size >= 10 ? 1 : 2;
+        var step = Math.Pow(10, digits);
+        return (Math.Floor(size * step) / step).ToString($"F{digits}", System.Globalization.CultureInfo.InvariantCulture) + " " + units[unit];
+    }
+    public static string Rate(double bytesPerSecond, bool bits = false) => Say("format.rate", new { bytesPerSecond, bits });
     public static string Minutes(TimeSpan time) => Say("format.minutes", new { value = (long)time.TotalMinutes });
     public static string Gigahertz(double ghz) => Say("format.gigahertz", new { mhz = ghz * 1000 });
     public static string Uptime(TimeSpan time) => Say("format.uptime", new { since = 0, now = time.TotalSeconds });
@@ -63,10 +77,18 @@ internal static class Text
     }
 
     public static bool IsBusy(double? lowestLastMinute) => Is("warnings.isBusy", new { lowestLastMinute = lowestLastMinute / 100 });
-    public static bool IsNearlyFull(VolumeReading v) => Is("warnings.isNearlyFull", new { total = v.Total, available = v.Free });
+    /// <summary>The rule of the core, with the GB of Windows: its "10 GB" is the one that the user reads.</summary>
+    public static bool IsNearlyFull(VolumeReading v)
+    {
+        static ulong Scaled(ulong bytes) => (ulong)((UInt128)bytes * 1_000_000_000 / DiskGigabyte);
+        return Is("warnings.isNearlyFull", new { total = Scaled(v.Total), available = Scaled(v.Free) });
+    }
     public static bool IsLow(BatteryReading b) => Is("warnings.isLow", new { present = true, onAC = b.PluggedIn, percent = b.Percent / 100 });
     public static bool IsResetExpiringSoon(double? date, double now) => Is("warnings.isResetExpiringSoon", new { date, now });
     public static double ResetSoon { get; } = HeronCoreLibrary.Call("warnings.thresholds", new { })!["resetSoon"]!.GetValue<double>();
+
+    /// <summary>From this share on, for a whole minute, a processor is busy.</summary>
+    public static double BusyLoad { get; } = HeronCoreLibrary.Call("warnings.thresholds", new { })!["busyLoad"]!.GetValue<double>();
 
     private static bool Is(string op, object input) => HeronCoreLibrary.Call<bool>(op, input);
 

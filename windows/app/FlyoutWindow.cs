@@ -44,7 +44,7 @@ sealed class FlyoutWindow
         var presenter = OverlappedPresenter.Create();
         presenter.IsResizable = presenter.IsMaximizable = presenter.IsMinimizable = false;
         presenter.IsAlwaysOnTop = true;
-        presenter.SetBorderAndTitleBar(false, false);
+        presenter.SetBorderAndTitleBar(true, false);
         window.AppWindow.SetPresenter(presenter);
         var style = Win32.GetWindowLongPtr(Handle, Win32.ExtendedStyle);
         Win32.SetWindowLongPtr(Handle, Win32.ExtendedStyle, style & ~Win32.StyleAppWindow | Win32.StyleToolWindow);
@@ -90,8 +90,15 @@ sealed class FlyoutWindow
         var height = content.ActualHeight > 0 ? content.ActualHeight : content.DesiredSize.Height;
         if (height <= 0) return;
         var box = place(height + Root.BorderThickness.Top + Root.BorderThickness.Bottom);
-        var rect = new RectInt32((int)Math.Round(box.X), (int)Math.Round(box.Y), (int)Math.Round(box.Width), (int)Math.Round(box.Height));
-        var (at, size) = (window.AppWindow.Position, window.AppWindow.Size);
-        if (at.X != rect.X || at.Y != rect.Y || size.Width != rect.Width || size.Height != rect.Height) window.AppWindow.MoveAndResize(rect);
+        // Two times: on a screen with another scale the edge has another width, and that is known only there.
+        for (var i = 0; i < 2; i++)
+        {
+            // Windows keeps an edge that nobody sees around the window: left, right and below.
+            var (at, size, inside) = (window.AppWindow.Position, window.AppWindow.Size, window.AppWindow.ClientSize);
+            int sides = size.Width - inside.Width, below = size.Height - inside.Height;
+            var rect = new RectInt32((int)Math.Round(box.X) - sides / 2, (int)Math.Round(box.Y), (int)Math.Round(box.Width) + sides, (int)Math.Round(box.Height) + below);
+            if (at.X == rect.X && at.Y == rect.Y && size.Width == rect.Width && size.Height == rect.Height) break;
+            window.AppWindow.MoveAndResize(rect);
+        }
     }
 }
