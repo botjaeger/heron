@@ -45,7 +45,7 @@ import Testing
     }
 }
 
-/// Settings › Overview › Sensors › "On the card".
+/// Sensors & fans › Settings › Dropdown card.
 @MainActor
 @Suite struct SensorCardTests {
     func snapshot() -> Snapshot {

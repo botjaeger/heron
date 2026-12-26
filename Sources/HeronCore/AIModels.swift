@@ -1,35 +1,46 @@
 import Foundation
 
-// AI plan usage: the accounts Heron reads (Claude, ChatGPT/Codex, OpenCode), the limits each one
+// AI plan usage: the accounts Heron reads (Claude, ChatGPT/Codex, OpenCode, Antigravity), the limits each one
 // reports, and the problems a read can hit. The behaviour follows OpenUsage
 // (github.com/robinebers/openusage, MIT): same endpoints, same rows, same priority rules.
 
 public enum AIProvider: String, Codable, CaseIterable, Sendable, Identifiable {
-    case claude, codex, opencode
+    case claude, codex, opencode, antigravity
     public var id: String { rawValue }
     public var name: String {
         switch self {
         case .claude: return "Claude"
         case .codex: return "ChatGPT"
         case .opencode: return "OpenCode"
+        case .antigravity: return "Antigravity"
         }
     }
     /// How a new account signs in.
-    public var signInKind: String { self == .opencode ? "Device code" : "Browser" }
+    public var signInKind: String {
+        switch self {
+        case .claude, .codex: return "Browser"
+        case .opencode: return "Device code"
+        case .antigravity: return "The CLI’s sign-in"
+        }
+    }
     /// The provider's status page (checked 2026-11-22: status.anthropic.com moved to status.claude.com).
-    public var statusURL: URL {
+    /// Nil: Antigravity has none (checked 2026-12-25).
+    public var statusURL: URL? {
         switch self {
         case .claude: return URL(string: "https://status.claude.com")!
         case .codex: return URL(string: "https://status.openai.com")!
         case .opencode: return URL(string: "https://status.opencode.ai")!
+        case .antigravity: return nil
         }
     }
-    /// Where the provider shows the same usage on its own site (opens signed in, in the browser).
-    public var dashboardURL: URL {
+    /// Where the provider shows the same usage on its own site (opens signed in, in the browser). Nil:
+    /// Antigravity shows it only in its app and its CLI.
+    public var dashboardURL: URL? {
         switch self {
         case .claude: return URL(string: "https://claude.ai/settings/usage")!
         case .codex: return URL(string: "https://chatgpt.com/codex/settings/usage")!
         case .opencode: return URL(string: "https://opencode.ai/console")!
+        case .antigravity: return nil
         }
     }
 }
@@ -38,7 +49,8 @@ public enum AIProvider: String, Codable, CaseIterable, Sendable, Identifiable {
 public enum AISignIn: String, Codable, Sendable {
     /// Heron's own OAuth sign-in; tokens in Heron's Keychain item, renewed by Heron.
     case oauth
-    /// Borrowed from Claude Code or the Codex CLI: read each time, never renewed or written back.
+    /// Borrowed from Claude Code, the Codex CLI or the Antigravity CLI: read each time, never renewed
+    /// or written back.
     case borrowed
 }
 
@@ -125,6 +137,8 @@ public enum AIProblem: Codable, Equatable, Sendable {
     case http(Int)
     case offline
     case unreadable
+    /// The provider's own CLI could not answer: what to say about it.
+    case tool(String)
     public var message: String {
         switch self {
         case .signInExpired: return "Sign-in expired"
@@ -133,6 +147,7 @@ public enum AIProblem: Codable, Equatable, Sendable {
         case .http(let code): return "The server answered \(code)"
         case .offline: return "Not reachable"
         case .unreadable: return "An answer Heron does not understand"
+        case .tool(let s): return s
         }
     }
 }

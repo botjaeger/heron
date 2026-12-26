@@ -8,7 +8,7 @@ import Testing
 @Suite struct SweepARowFitTests {
     @MainActor @Test func aWideControlMovesUnderTheWordsInsteadOfSqueezingThem() {
         let row = OptionRow(title: "Card shows", hint: "Your chosen limits, or the pinned ones first") {
-            HStack(spacing: 0) { ForEach(["Most urgent", "Pinned", "Chosen"], id: \.self) { Text($0).padding(.horizontal, 10) } }.fixedSize()
+            HStack(spacing: 0) { ForEach(["Every limit", "Pinned", "Chosen"], id: \.self) { Text($0).padding(.horizontal, 10) } }.fixedSize()
         }
         .frame(width: 250)
         let height = NSHostingView(rootView: row).fittingSize.height

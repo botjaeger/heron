@@ -41,7 +41,7 @@ public final class AppSettings {
 
     // Modules
     public var graphRange: GraphRange { didSet { save(graphRange.rawValue, "graphRange") } }
-    /// The CPU panel's (and the Battery panel's) top processes by CPU.
+    /// The CPU panel's top processes by CPU.
     public var showCPUProcesses: Bool { didSet { save(showCPUProcesses, "showCPUProcesses") } }
     /// The Memory panel's top processes by memory.
     public var showMemoryProcesses: Bool { didSet { save(showMemoryProcesses, "showMemoryProcesses") } }
@@ -177,15 +177,18 @@ public final class AppSettings {
     /// Alerts › Recent's Clear.
     public func clearRecentAlerts() { recentAlerts = [] }
 
-    /// Settings › Overview › Restore defaults: every setting that pane holds (`SettingsPane.overview.keys`)
-    /// back as Heron ships it; the rest stays.
+    /// Edit overview › Restore defaults: the tiles, their order and every card and panel option (the
+    /// hardware pages' Settings sides, the AI card's) back as Heron ships them; the rest stays, also the
+    /// limits chosen for the AI card.
     public func restoreOverviewDefaults() {
-        for key in SettingsPane.overview.keys { defaults.removeObject(forKey: key) }
+        for key in HeronPage.pageKeys where key != "interval" { defaults.removeObject(forKey: key) }
         let fresh = AppSettings(defaults: defaults)
         overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections
         showCores = fresh.showCores; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; networkInBits = fresh.networkInBits
         showPublicIP = fresh.showPublicIP; hideDiskImages = fresh.hideDiskImages; sensorCard = fresh.sensorCard
         sensorCardFans = fresh.sensorCardFans; nameHottest = fresh.nameHottest; hideUnknownSensors = fresh.hideUnknownSensors
+        let card = AIUsageSettings()
+        aiUsage.cardShows = card.cardShows; aiUsage.cardRows = card.cardRows; aiUsage.cardPill = card.cardPill
     }
 
     /// Sampling intervals offered by the Overview page's Update every (D4).
@@ -246,6 +249,15 @@ public final class AppSettings {
     /// Sets the overview order; duplicates are dropped and missing sections added at the end.
     public func setOverviewOrder(_ order: [OverviewPart]) { overviewOrder = OverviewPart.ordered(order.map(\.rawValue)) }
 
+    /// Puts a section among the shown or the hidden ones, before `target` (nil: first of all). The
+    /// last visible section stays shown.
+    public func placeSection(_ part: OverviewPart, before target: OverviewPart?, shown: Bool) {
+        guard part != target, setHidden(part, !shown) else { return }
+        var order = overviewOrder.filter { $0 != part }
+        order.insert(part, at: target.flatMap { order.firstIndex(of: $0) } ?? 0)
+        setOverviewOrder(order)
+    }
+
     public func setShown(_ kind: MenuItemKind, _ shown: Bool) {
         guard let i = menuItems.firstIndex(where: { $0.kind == kind }) else { return }
         menuItems[i].enabled = shown
@@ -269,10 +281,20 @@ public final class AppSettings {
         let order = OverviewArrange.move(menuItems.map(\.kind), kind, onto: target)
         menuItems = order.compactMap { k in menuItems.first { $0.kind == k } }
     }
+
+    /// Puts an item in the shown or the hidden group, before `target` (nil: first of all).
+    public func placeItem(_ kind: MenuItemKind, before target: MenuItemKind?, shown: Bool) {
+        var items = menuItems
+        guard kind != target, let i = items.firstIndex(where: { $0.kind == kind }) else { return }
+        var item = items.remove(at: i)
+        item.enabled = shown
+        items.insert(item, at: target.flatMap { t in items.firstIndex { $0.kind == t } } ?? 0)
+        menuItems = items
+    }
 }
 
 public enum MenuItemKind: String, Codable, CaseIterable, Identifiable, Sendable {
-    /// `ai`: AI plan usage (Claude, ChatGPT, OpenCode limits), drawn from `AIUsageService`.
+    /// `ai`: AI plan usage (Claude, ChatGPT, OpenCode, Antigravity limits), drawn from `AIUsageService`.
     case cpu, temperature, network, memory, gpu, disk, fans, battery, ai
     public var id: String { rawValue }
     public var title: String {
@@ -445,7 +467,7 @@ public struct MenuItemConfig: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// A temperature the overview's Sensors card can show (Settings › Overview › Sensors › On the card).
+/// A temperature the overview's Sensors card can show (Sensors & fans › Settings › Dropdown card).
 /// "Hottest" is the hottest named sensor, the menu bar's ▲; the others are component averages.
 public enum SensorCardItem: String, CaseIterable, Codable, Sendable {
     case hottest, cpu, gpu, ssd, battery, wireless, enclosure
@@ -477,7 +499,7 @@ public enum SensorCardItem: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// A section of the overview popover, in Settings › Overview order. `ai`: AI plan usage, shown
+/// A section of the overview popover, in the order Edit overview gives. `ai`: AI plan usage, shown
 /// only once an AI account exists (a stored order without it gets it appended, like any new part).
 public enum OverviewPart: String, CaseIterable, Codable, Sendable, Identifiable {
     case cpu, gpu, memory, network, disk, ai, sensors, battery

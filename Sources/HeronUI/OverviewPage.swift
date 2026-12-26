@@ -3,13 +3,13 @@ import HeronCore
 import SwiftUI
 
 // The Heron window's Overview page (Main mockup, B8): the Right now hero, the quick column
-// (memory pressure, the most urgent AI limit), and At a glance, one tile per section in the
+// (memory pressure, the first AI limit on the card), and At a glance, one tile per section in the
 // overview's order with its last minutes drawn under it, with Update every beside the title.
 
 // MARK: - What Right now says
 
 /// The hero's state, a pure function of the readings, the settings and the AI limits (tests
-/// check it): the most serious issue `StatusPill.issues` lists, then the most urgent AI limit
+/// check it): the most serious issue `StatusPill.issues` lists, then an AI limit the user picked
 /// (`AIPriorityBoard`), else All cool. Every threshold and its words come from `Warnings`.
 struct RightNow: Equatable {
     enum Kind: String, CaseIterable {
@@ -168,7 +168,7 @@ struct RightNow: Equatable {
             nowLabel: s.cpu.map { "CPU \(Format.percent($0.total))" } ?? "", span: "Last 10 min")
     }
 
-    /// The most urgent AI limit: running out (critical or used up, low, burning fast), else one to
+    /// The picked AI limit that needs a look: running out (critical or used up, low, burning fast), else one to
     /// use before it resets.
     @MainActor static func aiState(_ lines: [AILimitLine], settings: AppSettings, now: Date) -> RightNow? {
         let o = settings.aiUsage
@@ -229,19 +229,24 @@ struct DeckCard: ViewModifier {
 
 // MARK: - The page
 
-/// Overview: Right now and the quick column, then At a glance.
+/// Overview: Right now and the quick column, then At a glance; or, with Edit, the tiles to arrange.
 public struct HeronOverviewPage: View {
     /// Opens another page of the window (a click on the hero, a card or a tile).
     var open: (HeronPage) -> Void = { _ in }
+    /// Opens a section's page with its options (Edit).
+    var options: (OverviewPart) -> Void = { _ in }
+    /// The page is being edited: its tiles are put in order and hidden here (`OverviewEditor`).
+    @Binding var editing: Bool
     /// Readings to draw instead of the monitor's latest (heron-snap), and what starts hovered.
     var snapshot: Snapshot?
     var heroHovered = false
     var hoveredTile: String?
     public init(
-        open: @escaping (HeronPage) -> Void = { _ in }, snapshot: Snapshot? = nil, heroHovered: Bool = false, hoveredTile: String? = nil,
+        open: @escaping (HeronPage) -> Void = { _ in }, options: @escaping (OverviewPart) -> Void = { _ in }, editing: Binding<Bool> = .constant(false),
+        snapshot: Snapshot? = nil, heroHovered: Bool = false, hoveredTile: String? = nil,
         heroPage: Int = 0
     ) {
-        self.open = open; self.snapshot = snapshot; self.heroHovered = heroHovered; self.hoveredTile = hoveredTile
+        self.open = open; self.options = options; _editing = editing; self.snapshot = snapshot; self.heroHovered = heroHovered; self.hoveredTile = hoveredTile
         _shownIndex = State(initialValue: heroPage)
     }
     @Environment(Monitor.self) private var monitor
@@ -273,55 +278,22 @@ public struct HeronOverviewPage: View {
 
     public var body: some View {
         let s = snapshot ?? monitor.snapshot
-        let showsAI = !settings.hiddenSections.contains(.ai) && (ai.map(AIMenuBarItem.hasSource) ?? false)
-        let states = RightNow.states(s, settings: settings, lines: ai?.lines ?? [], showsAI: showsAI)
-        let index = shown.flatMap { kind in states.firstIndex { $0.kind == kind } } ?? min(shownIndex, states.count - 1)
-        let state = states[index]
-        let wide = width >= Self.sideBySide
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                PageHeading(label: SystemInfo.friendlyName, title: "Overview") { EmptyView() }
-                let pager = states.count > 1 ? RightNowHero.Pager(index: index, count: states.count, titles: states.map(\.title)) { show($0) } : nil
-                // The hero lays out at one height for every state (two lines kept for its words,
-                // one row for the others), so it never jumps when it pages or a state comes or goes.
-                // Several states make a deck: the next ones lie behind the front card, each in its
-                // own tone (the next one in its wave colour, so the deck reads as cards), and paging shuffles the front card to the back.
-                let behind = (1..<min(states.count, 3)).map { states[(index + $0) % states.count] }
-                let hero = ZStack {
-                    RightNowHero(state: state, hovered: heroHovered || overHero, pager: pager) { open(state.page) }
-                        .id(state.kind)
-                        .zIndex(1)
-                        .transition(Motion.heroPageTransition(forward: forward, reduce: reduceMotion))
-                }
-                .background {
-                    ZStack {
-                        ForEach(Array(behind.enumerated().reversed()), id: \.element.kind) { depth, card in
-                            RoundedRectangle(cornerRadius: Paper.radius).fill(depth == 0 ? card.tone.wave : card.tone.back).paperShadow()
-                                .rotationEffect(.degrees(depth == 0 ? 1.6 : -1.4))
-                                .offset(x: depth == 0 ? -7 : 6, y: depth == 0 ? 9 : 14)
+                PageHeading(label: SystemInfo.friendlyName, title: editing ? "Edit overview" : "Overview") {
+                    HStack(spacing: 10) {
+                        if editing {
+                            Button("Restore defaults") { settings.restoreOverviewDefaults() }
+                                .help("Puts the tiles, their order and options back as Heron ships them")
+                            Button("Done") { editing = false }.buttonStyle(PaperButtonStyle(primary: true))
+                        } else {
+                            Button("Edit") { editing = true }.help("Choose the tiles and their order, here and in the menu bar")
                         }
                     }
-                    .animation(Motion.on(Motion.heroPage, reduce: reduceMotion), value: behind.map(\.kind))
+                    .buttonStyle(PaperButtonStyle())
+                    .fixedSize()
                 }
-                .onHover { inside in
-                    overHero = inside
-                    // A sideways swipe pages only while the pointer is over the hero.
-                    if inside { swipe.start { show(currentIndex + $0) } } else { swipe.stop() }
-                }
-                .onDisappear { swipe.stop() }
-                .onChange(of: states.map(\.kind), initial: true) { _, now in kinds = now }
-                .opacity(s.awaitingReadings ? 0 : 1)
-                .frame(maxWidth: .infinity)
-                if wide {
-                    HStack(alignment: .top, spacing: 18) {
-                        hero.layoutPriority(3)
-                        VStack(spacing: 18) { quickCards(s, showsAI: showsAI) }.frame(width: Self.sideWidth)
-                    }
-                } else {
-                    hero
-                    HStack(alignment: .top, spacing: 18) { quickCards(s, showsAI: showsAI) }.fixedSize(horizontal: false, vertical: true)
-                }
-                AtAGlance(snapshot: s, open: open, hovered: hoveredTile, width: width)
+                if editing { OverviewEditor(snapshot: s, width: width, options: options) } else { page(s) }
             }
             .padding(.horizontal, 30).padding(.vertical, 26)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -330,6 +302,58 @@ public struct HeronOverviewPage: View {
             } action: {
                 width = $0
             }
+        }
+    }
+
+    /// Right now and the quick cards, then the tiles.
+    private func page(_ s: Snapshot) -> some View {
+        let showsAI = !settings.hiddenSections.contains(.ai) && (ai.map(AIMenuBarItem.hasSource) ?? false)
+        let states = RightNow.states(s, settings: settings, lines: AICardModel.picked(ai?.lines ?? [], settings.aiUsage), showsAI: showsAI)
+        let index = shown.flatMap { kind in states.firstIndex { $0.kind == kind } } ?? min(shownIndex, states.count - 1)
+        let state = states[index]
+        let wide = width >= Self.sideBySide
+        return VStack(alignment: .leading, spacing: 24) {
+            let pager = states.count > 1 ? RightNowHero.Pager(index: index, count: states.count, titles: states.map(\.title)) { show($0) } : nil
+            // The hero lays out at one height for every state (two lines kept for its words,
+            // one row for the others), so it never jumps when it pages or a state comes or goes.
+            // Several states make a deck: the next ones lie behind the front card, each in its
+            // own tone (the next one in its wave colour, so the deck reads as cards), and paging shuffles the front card to the back.
+            let behind = (1..<min(states.count, 3)).map { states[(index + $0) % states.count] }
+            let hero = ZStack {
+                RightNowHero(state: state, hovered: heroHovered || overHero, pager: pager) { open(state.page) }
+                    .id(state.kind)
+                    .zIndex(1)
+                    .transition(Motion.heroPageTransition(forward: forward, reduce: reduceMotion))
+            }
+            .background {
+                ZStack {
+                    ForEach(Array(behind.enumerated().reversed()), id: \.element.kind) { depth, card in
+                        RoundedRectangle(cornerRadius: Paper.radius).fill(depth == 0 ? card.tone.wave : card.tone.back).paperShadow()
+                            .rotationEffect(.degrees(depth == 0 ? 1.6 : -1.4))
+                            .offset(x: depth == 0 ? -7 : 6, y: depth == 0 ? 9 : 14)
+                    }
+                }
+                .animation(Motion.on(Motion.heroPage, reduce: reduceMotion), value: behind.map(\.kind))
+            }
+            .onHover { inside in
+                overHero = inside
+                // A sideways swipe pages only while the pointer is over the hero.
+                if inside { swipe.start { show(currentIndex + $0) } } else { swipe.stop() }
+            }
+            .onDisappear { swipe.stop() }
+            .onChange(of: states.map(\.kind), initial: true) { _, now in kinds = now }
+            .opacity(s.awaitingReadings ? 0 : 1)
+            .frame(maxWidth: .infinity)
+            if wide {
+                HStack(alignment: .top, spacing: 18) {
+                    hero.layoutPriority(3)
+                    VStack(spacing: 18) { quickCards(s, showsAI: showsAI) }.frame(width: Self.sideWidth)
+                }
+            } else {
+                hero
+                HStack(alignment: .top, spacing: 18) { quickCards(s, showsAI: showsAI) }.fixedSize(horizontal: false, vertical: true)
+            }
+            AtAGlance(snapshot: s, open: open, hovered: hoveredTile, width: width)
         }
     }
 
@@ -792,7 +816,7 @@ struct MemoryQuickCard: View {
     }
 }
 
-/// The most urgent AI limit (`AICardModel`'s first), with the next ones on hover.
+/// The first AI limit on the card (`AICardModel`'s first), with the next ones on hover.
 struct AIQuickCard: View {
     var ai: AIUsageService
     var action: () -> Void
@@ -850,76 +874,74 @@ struct AtAGlance: View {
 
     /// The tiles this Mac has readings for, in the overview's order, Fans last.
     @MainActor static func tiles(_ s: Snapshot, _ settings: AppSettings) -> [Tile] {
+        settings.overviewOrder.filter { !settings.hiddenSections.contains($0) }.compactMap { tile($0, s, settings) } + [fansTile(s)].compactMap { $0 }
+    }
+
+    /// One section's tile, shown or hidden; nil without a reading, and for AI usage (it is in the
+    /// quick column).
+    @MainActor static func tile(_ part: OverviewPart, _ s: Snapshot, _ settings: AppSettings) -> Tile? {
         let unit = settings.temperatureUnit
         func t(_ c: Double) -> String { Format.temperature(c, unit: unit) }
-        var tiles: [Tile] = []
-        for part in settings.overviewOrder where !settings.hiddenSections.contains(part) {
-            switch part {
-            case .cpu:
-                guard let cpu = s.cpu else { continue }
-                let parts = [cpu.cores.isEmpty ? nil : "\(cpu.cores.count) cores", SensorSummary.value(.cpu, in: s).map(t)].compactMap { $0 }
-                tiles.append(
-                    Tile(
-                        id: "cpu", title: "Processor", value: Format.percent(cpu.total), sub: parts.joined(separator: " · "), icon: .cpu, fill: Theme.Palette.cpu.light,
-                        spark: .metric(.cpu), fixedMax: 1, page: .section(.cpu)))
-            case .gpu:
-                guard let gpu = s.gpu else { continue }
-                let parts = [gpu.tiler.map { "Tiler \(Format.percent($0))" }, SensorSummary.value(.gpu, in: s).map(t)].compactMap { $0 }
-                tiles.append(
-                    Tile(
-                        id: "gpu", title: "Graphics", value: Format.percent(gpu.device), sub: parts.joined(separator: " · "), icon: .gpu, fill: Theme.Palette.gpu.light,
-                        spark: .metric(.gpu), fixedMax: 1, page: .section(.gpu)))
-            case .memory:
-                guard let m = s.memory else { continue }
-                tiles.append(
-                    Tile(
-                        id: "memory", title: "Memory", value: Format.bytes(m.used),
-                        sub: m.pressurePercent.map { "Pressure \(Format.percent($0))" } ?? "Pressure \(m.pressure.rawValue)", icon: .memory,
-                        fill: Theme.Palette.memory.light, spark: .metric(.memory), fixedMax: 1, page: .section(.memory)))
-            case .disk:
-                guard let root = s.rootVolume else { continue }
-                let count = s.disk?.volumes.count ?? 1
-                tiles.append(
-                    Tile(
-                        id: "disk", title: "Storage", value: Format.diskBytes(root.available), valueColor: Warnings.color(volume: root),
-                        sub: "Free of \(Format.diskBytes(root.total))" + (count > 1 ? " · \(count) volumes" : ""), icon: .disk, fill: Theme.Palette.upload.light,
-                        spark: .metric(.diskRead), page: .section(.disk)))
-            case .network:
-                guard let n = s.network else { continue }
-                tiles.append(
-                    Tile(
-                        id: "network", title: "Network", value: Format.rate(n.downBytesPerSecond, bits: settings.networkInBits),
-                        sub: "↑ \(Format.rate(n.upBytesPerSecond, bits: settings.networkInBits))", icon: .network, fill: Theme.Palette.network.light,
-                        spark: .metric(.networkDown), page: .section(.network)))
-            case .battery:
-                guard let b = s.battery, b.present else { continue }
-                let parts = [b.chargeLimit.map { "Limit \(Format.percent($0))" }, b.maxCapacityFraction.map { "health \(Format.percent($0))" }].compactMap { $0 }
-                tiles.append(
-                    Tile(
-                        id: "battery", title: "Battery", value: Format.percent(b.percent), valueColor: Warnings.isLow(b) ? Theme.warning : .primary,
-                        sub: parts.isEmpty ? (b.isCharging ? "Charging" : nil) : parts.joined(separator: " · "), icon: .battery, fill: Theme.Palette.success,
-                        spark: .metric(.battery), fixedMax: 1, page: .section(.battery)))
-            case .sensors:
-                guard let hottest = s.hottest else { continue }
-                let parts = [
-                    SensorSummary.value(.gpu, in: s).map { "GPU \(t($0))" }, SensorSummary.value(.ssd, in: s).map { "SSD \(t($0))" },
-                ].compactMap { $0 }
-                tiles.append(
-                    Tile(
-                        id: "sensors", title: "Sensors", value: t(hottest.celsius), valueColor: Warnings.color(celsius: hottest.celsius),
-                        sub: parts.isEmpty ? hottest.name : parts.joined(separator: " · "), icon: .sensors, fill: Theme.Palette.fan.light,
-                        spark: .metric(.temperature), page: .section(.sensors)))
-            case .ai:
-                continue
-            }
+        switch part {
+        case .cpu:
+            guard let cpu = s.cpu else { return nil }
+            let parts = [cpu.cores.isEmpty ? nil : "\(cpu.cores.count) cores", SensorSummary.value(.cpu, in: s).map(t)].compactMap { $0 }
+            return Tile(
+                id: "cpu", title: "Processor", value: Format.percent(cpu.total), sub: parts.joined(separator: " · "), icon: .cpu, fill: Theme.Palette.cpu.light,
+                spark: .metric(.cpu), fixedMax: 1, page: .section(.cpu))
+        case .gpu:
+            guard let gpu = s.gpu else { return nil }
+            let parts = [gpu.tiler.map { "Tiler \(Format.percent($0))" }, SensorSummary.value(.gpu, in: s).map(t)].compactMap { $0 }
+            return Tile(
+                id: "gpu", title: "Graphics", value: Format.percent(gpu.device), sub: parts.joined(separator: " · "), icon: .gpu, fill: Theme.Palette.gpu.light,
+                spark: .metric(.gpu), fixedMax: 1, page: .section(.gpu))
+        case .memory:
+            guard let m = s.memory else { return nil }
+            return Tile(
+                id: "memory", title: "Memory", value: Format.bytes(m.used),
+                sub: m.pressurePercent.map { "Pressure \(Format.percent($0))" } ?? "Pressure \(m.pressure.rawValue)", icon: .memory,
+                fill: Theme.Palette.memory.light, spark: .metric(.memory), fixedMax: 1, page: .section(.memory))
+        case .disk:
+            guard let root = s.rootVolume else { return nil }
+            let count = s.disk?.volumes.count ?? 1
+            return Tile(
+                id: "disk", title: "Storage", value: Format.diskBytes(root.available), valueColor: Warnings.color(volume: root),
+                sub: "Free of \(Format.diskBytes(root.total))" + (count > 1 ? " · \(count) volumes" : ""), icon: .disk, fill: Theme.Palette.upload.light,
+                spark: .metric(.diskRead), page: .section(.disk))
+        case .network:
+            guard let n = s.network else { return nil }
+            return Tile(
+                id: "network", title: "Network", value: Format.rate(n.downBytesPerSecond, bits: settings.networkInBits),
+                sub: "↑ \(Format.rate(n.upBytesPerSecond, bits: settings.networkInBits))", icon: .network, fill: Theme.Palette.network.light,
+                spark: .metric(.networkDown), page: .section(.network))
+        case .battery:
+            guard let b = s.battery, b.present else { return nil }
+            let parts = [b.chargeLimit.map { "Limit \(Format.percent($0))" }, b.maxCapacityFraction.map { "health \(Format.percent($0))" }].compactMap { $0 }
+            return Tile(
+                id: "battery", title: "Battery", value: Format.percent(b.percent), valueColor: Warnings.isLow(b) ? Theme.warning : .primary,
+                sub: parts.isEmpty ? (b.isCharging ? "Charging" : nil) : parts.joined(separator: " · "), icon: .battery, fill: Theme.Palette.success,
+                spark: .metric(.battery), fixedMax: 1, page: .section(.battery))
+        case .sensors:
+            guard let hottest = s.hottest else { return nil }
+            let parts = [
+                SensorSummary.value(.gpu, in: s).map { "GPU \(t($0))" }, SensorSummary.value(.ssd, in: s).map { "SSD \(t($0))" },
+            ].compactMap { $0 }
+            return Tile(
+                id: "sensors", title: "Sensors", value: t(hottest.celsius), valueColor: Warnings.color(celsius: hottest.celsius),
+                sub: parts.isEmpty ? hottest.name : parts.joined(separator: " · "), icon: .sensors, fill: Theme.Palette.fan.light,
+                spark: .metric(.temperature), page: .section(.sensors))
+        case .ai:
+            return nil
         }
-        if let state = FanSummary.state(s.fans) {
-            tiles.append(
-                Tile(
-                    id: "fans", title: "Fans", value: state.rawValue, valueColor: state == .nearMax ? Theme.warning : .primary,
-                    sub: FanSummary.rpm(s.fans).map(Format.rpm), icon: .fan, fill: Theme.Palette.fan.light, spark: nil, page: .section(.sensors)))
+    }
+
+    /// Fans: this page only, after the sections.
+    static func fansTile(_ s: Snapshot) -> Tile? {
+        FanSummary.state(s.fans).map { state in
+            Tile(
+                id: "fans", title: "Fans", value: state.rawValue, valueColor: state == .nearMax ? Theme.warning : .primary,
+                sub: FanSummary.rpm(s.fans).map(Format.rpm), icon: .fan, fill: Theme.Palette.fan.light, spark: nil, page: .section(.sensors))
         }
-        return tiles
     }
 
     var body: some View {

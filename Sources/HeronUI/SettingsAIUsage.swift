@@ -12,12 +12,18 @@ private struct SettingsAIAccountKey: EnvironmentKey { static let defaultValue: S
 private struct SettingsAISignInKey: EnvironmentKey { static let defaultValue = false }
 private struct AICLIPresenceKey: EnvironmentKey { static let defaultValue: AICLIPresence = .live }
 
-/// Whether Claude Code and the Codex CLI have a sign-in on this Mac (the "Use … sign-in" buttons).
+/// Whether Claude Code and the Codex CLI have a sign-in on this Mac, and the Antigravity CLI is
+/// installed (the "Use … sign-in" buttons).
 public struct AICLIPresence: Equatable, Sendable {
     public var claudeCode: Bool
     public var codex: Bool
-    public init(claudeCode: Bool, codex: Bool) { self.claudeCode = claudeCode; self.codex = codex }
-    public static var live: AICLIPresence { AICLIPresence(claudeCode: BorrowedSignIn.hasClaudeCode, codex: BorrowedSignIn.hasCodex) }
+    public var antigravity: Bool
+    public init(claudeCode: Bool, codex: Bool, antigravity: Bool = false) {
+        self.claudeCode = claudeCode; self.codex = codex; self.antigravity = antigravity
+    }
+    public static var live: AICLIPresence {
+        AICLIPresence(claudeCode: BorrowedSignIn.hasClaudeCode, codex: BorrowedSignIn.hasCodex, antigravity: AntigravityCLI.isInstalled)
+    }
 }
 
 extension EnvironmentValues {
@@ -100,6 +106,35 @@ public struct AIShortcut: Equatable, Sendable {
 }
 
 // MARK: - Pane
+
+/// Two columns from the top, the width shared `first` to `second`.
+struct SplitColumns: Layout {
+    var first: CGFloat
+    var second: CGFloat
+    /// `second` while the two share less than 700 pt: the first column needs the room more there.
+    var narrow: CGFloat
+    var spacing: CGFloat
+
+    private func widths(_ width: CGFloat) -> [CGFloat] {
+        let second = width < 700 ? narrow : second
+        let room = max(0, width - spacing), left = (room * first / (first + second)).rounded()
+        return [left, room - left]
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 640, height: 0)).width
+        let heights = zip(subviews, widths(width)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths(bounds.width)) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
+            x += width + spacing
+        }
+    }
+}
 
 /// Settings › AI Usage.
 struct AIUsagePane: View {
@@ -212,18 +247,18 @@ struct AIUsagePane: View {
     /// The page's Usage | Settings choice; an account routed here opens Settings.
     enum Tab: Hashable { case usage, settings }
 
-    /// Settings: the accounts in order and the shortcut on the left; how usage shows, the
-    /// thresholds and the alerts on the right.
+    /// Settings: the accounts in order and the shortcut on the left; the menu bar card, how usage
+    /// shows, the thresholds and the alerts on the right, in the wider column.
     private var settingsTab: some View {
         @Bindable var settings = settings
-        return HStack(alignment: .top, spacing: 18) {
+        return SplitColumns(first: 1, second: 1.3, narrow: 1.1, spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 accounts
-                tools
+                AIToolsGroup()
             }
-            .frame(maxWidth: .infinity, alignment: .top)
             VStack(alignment: .leading, spacing: 0) {
-                SettingsGroup("Display", top: 0) {
+                AICardOptions()
+                SettingsGroup("Display") {
                     SettingsRow(title: "Show usage as", subtitle: "Click any amount to flip it", first: true) {
                         CompactSegments(title: "Show usage as", selection: $settings.aiUsage.display, options: [(.left, "48% left"), (.used, "52% used")])
                     }
@@ -242,7 +277,6 @@ struct AIUsagePane: View {
                 thresholds
                 alerts
             }
-            .frame(maxWidth: .infinity, alignment: .top)
         }
     }
 
@@ -253,6 +287,7 @@ struct AIUsagePane: View {
         var out: [AIProvider] = []
         if cli.claudeCode, !accounts.contains(where: { $0.extras["identity"] == "borrowed:claude" }) { out.append(.claude) }
         if cli.codex, !accounts.contains(where: { $0.extras["identity"] == "borrowed:codex" }) { out.append(.codex) }
+        if cli.antigravity, !accounts.contains(where: { $0.extras["identity"] == "borrowed:antigravity" }) { out.append(.antigravity) }
         return out
     }
 
@@ -276,21 +311,37 @@ struct AIUsagePane: View {
             }
             let borrowable = Self.borrowable(cli, accounts: ai.accounts)
             if !borrowable.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(borrowable, id: \.self) { provider in
-                        Button(provider == .claude ? "Use Claude Code’s sign-in" : "Use Codex’s sign-in") {
-                            borrowing = provider; flow.borrow(provider); adding = true
-                        }
-                    }
+                // One under the other when they do not fit side by side.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { borrowButtons(borrowable) }
+                    VStack(alignment: .leading, spacing: 8) { borrowButtons(borrowable) }
                 }
                 .padding(.top, 10)
             }
         }
-        .padding(.horizontal, 22).padding(.vertical, 14)
+        .padding(14)
         .paperSheet(Theme.sheet)
         .dragReorderList(dragging: $dragging, over: $over)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Accounts")
+    }
+
+    private func borrowButtons(_ providers: [AIProvider]) -> some View {
+        ForEach(providers, id: \.self) { provider in
+            Button("Use \(Self.cliName(provider))’s sign-in") {
+                borrowing = provider; flow.borrow(provider); adding = true
+            }
+            .fixedSize()
+        }
+    }
+
+    /// The tool whose sign-in is borrowed.
+    static func cliName(_ p: AIProvider) -> String {
+        switch p {
+        case .claude: return "Claude Code"
+        case .codex: return "Codex"
+        case .opencode, .antigravity: return p.name
+        }
     }
 
     /// The new place of `from` when dropped on `to`'s row, as `AIUsageService.move` takes it.
@@ -361,6 +412,7 @@ struct AIUsagePane: View {
         let how: String
         switch (a.signIn, a.provider) {
         case (.borrowed, .claude): how = "Claude Code’s sign-in (borrowed, read-only)"
+        case (.borrowed, .antigravity): how = "Antigravity CLI’s sign-in (borrowed, read-only)"
         case (.borrowed, _): how = "Codex CLI’s sign-in (borrowed, read-only)"
         case (.oauth, .opencode): how = "Device code sign-in"
         case (.oauth, _): how = "Browser sign-in"
@@ -443,12 +495,18 @@ struct AIUsagePane: View {
             ? (Bundle.main.executablePath ?? "/Applications/Heron.app/Contents/MacOS/Heron")
             : "/Applications/Heron.app/Contents/MacOS/Heron"
     }
+}
 
-    private var tools: some View {
+/// "Tools": the shortcut that opens the AI panel, and the command line. The shortcut's button sits
+/// under its text: beside it, the two are wider than the column in a small window.
+struct AIToolsGroup: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
         @Bindable var settings = settings
-        let command = Self.command(executable: Self.executable)
+        let command = AIUsagePane.command(executable: AIUsagePane.executable)
         return SettingsGroup("Tools") {
-            SettingsRow(title: "Global shortcut", subtitle: "Opens the AI usage panel from any app", first: true) {
+            SettingsRow(title: "Global shortcut", subtitle: "Opens the AI usage panel from any app", first: true, stacked: true) {
                 AIShortcutRecorder(shortcut: $settings.aiUsage.shortcut)
             }
             SettingsRow(title: "Command line", subtitle: "Prints the last readings as JSON; never signs in or refreshes", stacked: true) {
@@ -739,8 +797,7 @@ extension AIUsagePane {
     /// "browser sign-in", "device code", "Claude Code’s sign-in".
     static func signInWord(_ a: AIAccount) -> String {
         switch (a.signIn, a.provider) {
-        case (.borrowed, .claude): return "Claude Code’s sign-in"
-        case (.borrowed, _): return "Codex’s sign-in"
+        case (.borrowed, _): return "\(cliName(a.provider))’s sign-in"
         case (.oauth, .opencode): return "device code"
         case (.oauth, _): return "browser sign-in"
         }
@@ -814,7 +871,8 @@ struct AIProviderPicker: View {
     }
 }
 
-/// One sign-in step: the browser with a paste field, OpenCode's device code, a failure, done.
+/// One sign-in step: the browser with a paste field, OpenCode's device code, the Antigravity CLI's
+/// check, a failure, done.
 /// Takes the step as a value so heron-snap can draw each one.
 public struct AISignInStepView: View {
     var step: AISignInFlow.Step
@@ -869,6 +927,16 @@ public struct AISignInStepView: View {
                     note("Waiting for OpenCode… then pick a workspace")
                 }
                 .padding(.top, 10)
+            case .checking(let p):
+                Text("\(p.name) · the CLI’s sign-in").font(.system(size: 13, weight: .bold)).padding(.bottom, 8)
+                note("Heron runs “agy usage”, which only reads. It never sees your Google sign-in.")
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    note("Asking the Antigravity CLI…")
+                    Spacer()
+                    Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                }
+                .padding(.top, 14)
             case .failed(let message):
                 Text("Couldn’t sign in").font(.system(size: 13, weight: .bold)).padding(.bottom, 8)
                 Text(message).font(.system(size: 12)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/heron-logo.png" width="160" alt="Heron logo: a gauge on a paper tile; its hub is a heron's head and its needle the coral beak">
+  <img src="docs/images/heron-logo.png" width="160" alt="Heron logo: a gauge on a midnight tile; its hub is a heron's head and its needle the coral beak">
 </p>
 
 <h1 align="center">Heron</h1>
@@ -42,14 +42,14 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
 - **Readings most monitors don't show.** Memory pressure as a percentage, the battery charge
   limit, the power adapter's watts, display power, CPU cluster clock speeds, bytes read and written
   since boot.
-- **AI plan usage.** Claude, ChatGPT (Codex) and OpenCode, the way
+- **AI plan usage.** Claude, ChatGPT (Codex), OpenCode and Google Antigravity, the way
   [OpenUsage](https://github.com/robinebers/openusage) shows them: every account's limits, money
-  and tokens; the most urgent (or your chosen) limits on the overview card and in the menu bar;
+  and tokens; the limits you choose on the overview card and in the menu bar;
   pace marks; limit resets on a 30-day strip beside the panel, with when the week
   resets, when each free reset expires, what it would refill now and advice to use the week up before
   either date, spendable after a confirmation; warning and
   critical notifications. Sign in in the browser, with a device code, or borrow the sign-in Claude
-  Code or Codex already saved, read-only. `Heron usage --json` prints the last readings.
+  Code, Codex or the Antigravity CLI already has, read-only. `Heron usage --json` prints the last readings.
 - **Alerts.** Notifications for heat, full disks, low battery and more, with a repeat limit; the
   Alerts page lists the last ones sent, in your local time.
 - **Updates.** Checks once a day and marks its menu bar icon when a new version is out; installs

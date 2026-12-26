@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import HeronCore
@@ -6,8 +7,8 @@ import Testing
 
 /// Settings › AI Usage: its pane, thresholds, the borrow buttons, the shortcut, the command line.
 @Suite struct SettingsAIUsageTests {
-    @Test func thePaneIsListedAfterOverviewAndOwnsTheSetting() {
-        #expect(SettingsPane.sidebar.firstIndex(of: .aiUsage) == SettingsPane.sidebar.firstIndex(of: .overview).map { $0 + 1 })
+    @Test func thePaneIsListedAfterMenuBarAndOwnsTheSetting() {
+        #expect(SettingsPane.sidebar.firstIndex(of: .aiUsage) == SettingsPane.sidebar.firstIndex(of: .menuBar).map { $0 + 1 })
         #expect(SettingsPane.aiUsage.keys.contains("aiUsage"))
         #expect(SettingsPane.aiUsage.title == "AI Usage")
         #expect(SettingsPane.matching("privacy mode") == [.general])  // covers every window, not only AI
@@ -28,8 +29,12 @@ import Testing
         #expect(s.display == .used && s.resetFormat == .clock && s.paceMarks && s.providersAs == .name)
         #expect(s.thresholds == AIThresholds(warning: 50, critical: 20) && s.notify == [.burningFast])
         #expect(s.privacyMode && s.shortcut == "⌥⌘U")
-        #expect(s.menuMode == .chosen && s.menuCount == 2 && s.menuChosen == ["a/weekly"])
+        #expect(s.menuChosen == ["a/weekly"])
         #expect(s.cardShows == .pinned && s.cardRows == 4 && !s.cardPill && s.cardChosen == ["a/session"])
+        // "Most urgent" is gone (2026-12-26): a card saved with it shows the chosen limits.
+        let urgent = Data(#"{"menuMode":"mostUrgent","alwaysShow":true,"cardShows":"mostUrgent","cardChosen":["a/weekly"]}"#.utf8)
+        let moved = try JSONDecoder().decode(AIUsageSettings.self, from: urgent)
+        #expect(moved.cardShows == .chosen && moved.cardChosen == ["a/weekly"] && moved.menuChosen.isEmpty)
         // The ranking keeps burning fast and use it or lose it, whatever the old switches said.
         #expect(s.boardOptions == AIPriorityBoard.Options(thresholds: AIThresholds(warning: 50, critical: 20), burningFast: true, useItOrLoseIt: true))
         let encoded = try #require(String(data: JSONEncoder().encode(s), encoding: .utf8))
@@ -65,6 +70,10 @@ import Testing
         #expect(AIUsagePane.borrowable(both, accounts: [borrowed]) == [.codex])
         let codex = AIAccount(provider: .codex, label: "Codex", signIn: .borrowed, extras: ["identity": "borrowed:codex"])
         #expect(AIUsagePane.borrowable(both, accounts: [codex]) == [.claude])
+        let all = AICLIPresence(claudeCode: true, codex: true, antigravity: true)
+        #expect(AIUsagePane.borrowable(all, accounts: []) == [.claude, .codex, .antigravity])
+        let antigravity = AIAccount(provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed, extras: ["identity": "borrowed:antigravity"])
+        #expect(AIUsagePane.borrowable(all, accounts: [antigravity]) == [.claude, .codex])
         // Heron's own Claude sign-in does not hide the borrow button.
         let own = AIAccount(provider: .claude, label: "me@example.com", signIn: .oauth, extras: ["identity": "u/o"])
         #expect(AIUsagePane.borrowable(both, accounts: [own]) == [.claude, .codex])
@@ -75,6 +84,9 @@ import Testing
         #expect(AIUsagePane.subtitle(claude, plan: "Max") == "Browser sign-in · Max")
         #expect(AIUsagePane.subtitle(AIAccount(provider: .opencode, label: "Acme", signIn: .oauth), plan: nil) == "Device code sign-in")
         #expect(AIUsagePane.subtitle(AIAccount(provider: .codex, label: "Codex", signIn: .borrowed), plan: "Plus") == "Codex CLI’s sign-in (borrowed, read-only) · Plus")
+        let antigravity = AIAccount(provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed)
+        #expect(AIUsagePane.subtitle(antigravity, plan: nil) == "Antigravity CLI’s sign-in (borrowed, read-only)")
+        #expect(AIUsagePane.signInWord(antigravity) == "Antigravity’s sign-in")
         #expect(AIUsagePane.status(AIReading(problem: .signInExpired), refreshing: false) == ("Sign-in expired", true))
         #expect(AIUsagePane.status(nil, refreshing: true) == ("Checking…", false))
         #expect(AIUsagePane.status(AIReading(), refreshing: false) == ("OK", false))
@@ -198,5 +210,16 @@ import Testing
             }
         }
         #expect(removals > 0)
+    }
+
+    /// Class: a card wider than its column. In the smallest window the left column is 280 pt; "Tools"
+    /// drew over the right one, with its shortcut button beside the text and "Clear" after it.
+    @Test @MainActor func theToolsFitTheSmallWindowsColumn() {
+        let settings = AppSettings(defaults: scratchDefaults("ai-tools"))
+        for shortcut in [nil, "⌃⌥⇧⌘U"] {
+            settings.aiUsage.shortcut = shortcut
+            let host = NSHostingController(rootView: AIToolsGroup().environment(settings))
+            #expect(host.sizeThatFits(in: CGSize(width: 280, height: 2000)).width <= 280, "\(shortcut ?? "no shortcut")")
+        }
     }
 }

@@ -27,8 +27,7 @@ public struct MenuBarLabel: View {
     }
 
     /// The shown items this Mac has a reading source for: no battery or no fans draws nothing
-    /// (never a "—" or "0 rpm" placeholder). AI usage with no limit to show right now (nothing
-    /// running out, "Icon only") draws nothing either.
+    /// (never a "—" or "0 rpm" placeholder). AI usage with no limit ticked draws nothing either.
     /// Built once in `init` (and again when an input above is replaced): the body, the warning
     /// and colour checks, the spoken value and the render key all read it.
     private(set) var segments: [MenuBarSegment]
@@ -526,9 +525,8 @@ public struct MenuBarSegment: View {
 
 // MARK: - AI usage
 
-/// What the AI usage item shows: the limits "most urgent" ranks first (up to Settings › Menu Bar ›
-/// How many, the rest as "+N"), or exactly the chosen limits in their order. Only limits with a
-/// percentage (a bounded limit) show; a chosen limit whose account or metric is gone is skipped.
+/// What the AI usage item shows: exactly the limits ticked in Settings › Menu bar, in their order.
+/// Only limits with a percentage (a bounded limit) show; one whose account or metric is gone is skipped.
 @MainActor
 struct AIMenuBarItem {
     /// Orange at the warning threshold, red at critical or burning fast; only with Red warnings on.
@@ -543,31 +541,13 @@ struct AIMenuBarItem {
     }
 
     var entries: [Entry]
-    /// Limits "most urgent" would show beyond How many: the "+N" chip.
-    var overflow: Int
     var options: AIUsageSettings
 
     init(service: AIUsageService, settings: AppSettings, now: Date = Date()) {
-        self.init(service: service, options: settings.aiUsage, warnRed: settings.warnRed, now: now)
-    }
-
-    /// `options` on their own: Settings › Menu Bar previews the mode that is not chosen.
-    init(service: AIUsageService, options o: AIUsageSettings, warnRed: Bool, now: Date = Date()) {
+        let o = settings.aiUsage, warnRed = settings.warnRed
         options = o
         let lines = service.lines.filter { $0.percentLeft != nil }
-        var shown: [AILimitLine]
-        switch o.menuMode {
-        case .mostUrgent:
-            let ids = Set(lines.map(\.id))
-            let ranked = AIPriorityBoard(lines: service.lines, options: o.boardOptions, now: now)
-                .menuBar(alwaysShow: o.alwaysShow).map(\.line).filter { ids.contains($0.id) }
-            let count = min(5, max(0, o.menuCount))
-            shown = Array(ranked.prefix(count))
-            overflow = count == 0 ? 0 : ranked.count - shown.count
-        case .chosen:
-            shown = o.menuChosen.compactMap { id in lines.first { $0.id == id } }
-            overflow = 0
-        }
+        let shown = o.menuChosen.compactMap { id in lines.first { $0.id == id } }
         entries = shown.map { line in
             Entry(
                 line: line, initials: service.initials(line.account),
@@ -610,18 +590,27 @@ struct AIMenuBarItem {
         return Format.percent(display == .left ? left : 1 - left)
     }
 
-    /// "Claude Weekly 49% left, ChatGPT 5 hours 8% left, 2 more".
+    /// The limit's name as the menu bar draws it, its window short: "5 hours" is "5H", "Gemini weekly"
+    /// is "GEMINI 1W". The spoken value, the panel and Settings keep the full words.
+    nonisolated static func menuTag(_ line: AILimitLine) -> String {
+        let title = line.metric.title.uppercased()
+        for (long, short) in [("5 HOURS", "5H"), ("WEEKLY", "1W"), ("MONTHLY", "1M")] where title == long || title.hasSuffix(" " + long) {
+            return title.dropLast(long.count) + short
+        }
+        return title
+    }
+
+    /// "Claude Weekly 49% left, ChatGPT 5 hours 8% left".
     var spokenValue: String {
-        var parts = entries.map { e in
+        let parts = entries.map { e in
             [e.line.account.provider.name, e.initials, e.line.metric.title, Self.valueText(e.line, options.display)].compactMap { $0 }.joined(separator: " ")
         }
-        if overflow > 0 { parts.append("\(overflow) more") }
         return parts.isEmpty ? "AI usage" : parts.joined(separator: ", ")
     }
 }
 
 /// The AI usage item: per limit the provider's mark (initials beside it for one of several accounts)
-/// or its name, then the limit's name in small capitals over its value; "+N" for limits waiting.
+/// or its name, then the limit's name in small capitals over its value.
 struct AIMenuBarView: View {
     var item: AIMenuBarItem
     var ink: Color
@@ -629,7 +618,7 @@ struct AIMenuBarView: View {
     /// Colour set to Metric: a provider with its own colour (Claude) draws its mark, tag and value
     /// in it; a running-out tone still wins, like the other metrics' warning red.
     var metric = false
-    /// Settings › Menu bar › Labels: the limit's name ("WEEKLY") stacked over its value, or beside it.
+    /// Settings › Menu bar › Labels: the limit's name ("1W") stacked over its value, or beside it.
     var labelsAbove = false
 
     /// Space between two limits.
@@ -639,7 +628,6 @@ struct AIMenuBarView: View {
     var body: some View {
         HStack(spacing: Self.spacing) {
             ForEach(item.entries) { entry($0) }
-            if item.overflow > 0 { overflowChip }
         }
     }
 
@@ -672,14 +660,14 @@ struct AIMenuBarView: View {
             provider(e)
             if stacked {
                 VStack(alignment: .leading, spacing: -2) {
-                    Text(e.line.metric.title.uppercased()).font(.system(size: MenuBarSegment.stackedTagSize, weight: .bold)).tracking(0.3)
+                    Text(AIMenuBarItem.menuTag(e.line)).font(.system(size: MenuBarSegment.stackedTagSize, weight: .bold)).tracking(0.3)
                         .foregroundStyle(valueInk.opacity(0.75)).fixedSize()
                     value
                 }
             } else {
                 HStack(spacing: MenuBarSegment.gap) {
                     if named {
-                        Text(e.line.metric.title.uppercased()).font(Font(MenuBarSegment.tagFont)).tracking(MenuBarSegment.tagTracking)
+                        Text(AIMenuBarItem.menuTag(e.line)).font(Font(MenuBarSegment.tagFont)).tracking(MenuBarSegment.tagTracking)
                             .foregroundStyle(valueInk.opacity(0.7)).fixedSize()
                     }
                     value
@@ -703,19 +691,6 @@ struct AIMenuBarView: View {
                 }
             }
         }
-    }
-
-    /// "+2": more limits are running out than How many shows. Room for one digit is kept.
-    private var overflowChip: some View {
-        ZStack {
-            Text("+9").hidden()
-            Text("+\(item.overflow)")
-        }
-        .font(.system(size: 9, weight: .bold))
-        .foregroundStyle(ink)
-        .padding(.horizontal, 5).padding(.vertical, 1)
-        .background(ink.opacity(0.2), in: Capsule())
-        .fixedSize()
     }
 }
 

@@ -331,13 +331,14 @@ public enum HeronShape {
     }
 }
 
-/// The Heron app icon: the gauge heron printed in navy and coral on a warm paper tile.
+/// The Heron app icon: the gauge heron printed in paper and coral on a midnight navy tile, the same in
+/// light and dark.
 public struct HeronMark: View {
     var size: CGFloat
     public init(size: CGFloat) { self.size = size }
 
     /// Brand colours, used only by the mark (metric colours stay in `Palette`).
-    static let paper: UInt32 = 0xFFFDF8, paperEdge: UInt32 = 0xE4DCCB, navy: UInt32 = 0x262B66
+    static let paper: UInt32 = 0xFFFDF8, navy: UInt32 = 0x262B66
     static let coral: UInt32 = 0xFF7A59, coralFold: UInt32 = 0xD9573A
 
     public var body: some View {
@@ -346,15 +347,14 @@ public struct HeronMark: View {
             context.scaleBy(x: s, y: s)
             func ink(_ hex: UInt32) -> Color { Color(nsColor: NSColor(hex: hex)) }
             let tile = Path(roundedRect: CGRect(x: 2.5, y: 2.5, width: 95, height: 95), cornerRadius: 22)
-            context.fill(tile, with: .color(ink(Self.paper)))
-            context.stroke(tile, with: .color(ink(Self.paperEdge)), lineWidth: 1)
+            context.fill(tile, with: .color(ink(Self.navy)))
             let parts = HeronShape.parts(glyph: false)
-            context.fill(Path(parts.track), with: .color(ink(Self.navy).opacity(0.12)))
+            context.fill(Path(parts.track), with: .color(ink(Self.paper).opacity(0.18)))
             context.fill(Path(parts.value), with: .color(ink(Self.coral)))
             context.fill(Path(parts.beak), with: .color(ink(Self.coralFold)))
             context.fill(Path(parts.upperBeak), with: .color(ink(Self.coral)))
-            context.fill(Path(parts.head), with: .color(ink(Self.navy)))
-            context.fill(Path(parts.eye), with: .color(ink(Self.paper)))
+            context.fill(Path(parts.head), with: .color(ink(Self.paper)))
+            context.fill(Path(parts.eye), with: .color(ink(Self.navy)))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

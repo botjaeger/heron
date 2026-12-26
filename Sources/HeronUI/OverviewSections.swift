@@ -486,12 +486,6 @@ struct BatterySection: View {
                     }
                 }
                 Card(spacing: 0) { PanelRowList(rows: PanelRows.battery(snapshot, unit: settings.temperatureUnit)) }
-                if settings.showCPUProcesses {
-                    ProcessList(
-                        title: "Using the most CPU", caption: "100% = one core",
-                        rows: snapshot.topCPU.prefix(3).map { ProcessList.Row(name: $0.title, value: String(format: "%.0f%%", $0.cpu * 100), amount: $0.cpu, pid: $0.pid) },
-                        color: Theme.memory, waiting: snapshot.awaitingReadings, reserved: 3)
-                }
             } else {
                 Card { Text("This Mac has no battery.").font(.system(size: 12)).foregroundStyle(Theme.muted) }
             }

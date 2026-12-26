@@ -24,11 +24,11 @@ import Testing
         }
     }
 
-    /// No setting may disappear from Settings: every stored key is on some pane's list, or on the
+    /// No setting may disappear from the window: every stored key is on some pane's or page's list, or on the
     /// short list of keys Heron keeps for itself; and no pane lists a key that does not exist.
     @Test func everySettingBelongsToAPane() {
-        // The Overview page is not a pane, but it holds "Update every".
-        let registered = Set(SettingsPane.allCases.flatMap(\.keys) + HeronPage.overviewKeys)
+        // The Overview page ("Update every", Edit) and the hardware pages' Settings sides are not panes.
+        let registered = Set(SettingsPane.allCases.flatMap(\.keys) + HeronPage.pageKeys)
         let all = Set(AppSettings.keys)
         let internalKeys = Set(SettingsPane.internalKeys)
         #expect(
@@ -43,10 +43,12 @@ import Testing
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/HeronUI")
         // Every Settings source: SettingsView, SettingsParts and the panes in files of their own (SettingsAIUsage…).
-        // And the Overview page, which holds "Update every".
+        // And the pages that hold settings: Overview, its Edit, the hardware pages' Settings sides, the AI card's.
+        let pages = ["OverviewPage.swift", "OverviewEdit.swift", "PageOptions.swift", "AICardOptions.swift"]
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter {
-            ($0.hasPrefix("Settings") && $0.hasSuffix(".swift")) || $0 == "OverviewPage.swift"
+            ($0.hasPrefix("Settings") && $0.hasSuffix(".swift")) || pages.contains($0)
         }.sorted()
+        #expect(Set(pages).isSubset(of: files))
         #expect(files.contains("SettingsView.swift") && files.contains("SettingsParts.swift") && files.contains("SettingsAIUsage.swift"))
         let source =
             try files
@@ -54,10 +56,10 @@ import Testing
         let writer = [
             "menuItems": "settings.setShown(",
             "overviewOrder": "settings.setOverviewOrder(", "hiddenSections": "settings.setHidden(",
-            "showIcon": "settings.showIcon = ", "alertRules": "settings.alertRules[", "sensorCard": "settings.sensorCard = ",
+            "showIcon": "settings.showIcon = ", "appearance": "settings.appearance = ", "alertRules": "settings.alertRules[", "sensorCard": "settings.sensorCard = ",
             "recentAlerts": "settings.clearRecentAlerts(",
         ]
-        for keys in SettingsPane.allCases.map(\.keys) + [HeronPage.overviewKeys] {
+        for keys in SettingsPane.allCases.map(\.keys) + [HeronPage.pageKeys] {
             for key in keys {
                 let token = writer[key] ?? "$settings.\(key)"
                 #expect(source.contains(token), "no control writes \(key) (looked for \(token))")
@@ -65,24 +67,44 @@ import Testing
         }
     }
 
-    /// The sidebar lists every pane, six; the metric panes and About are gone (their settings live in
-    /// Overview and Alerts; About is the window the footer opens), so a search for them finds where
-    /// their settings went.
+    /// Every pane is found by its name and its options; the metric panes and About are gone (About is
+    /// opened by the footer), and what a page holds is found on that page (`aSearchOpensThePageWithItsOptions`).
     @Test func searchFiltersTheSidebarByTitleAndOption() {
-        #expect(SettingsPane.sidebar == [.general, .menuBar, .overview, .aiUsage, .alerts, .updates])
+        #expect(SettingsPane.sidebar == [.general, .menuBar, .aiUsage, .alerts, .updates])
         #expect(SettingsPane.allCases == SettingsPane.sidebar)
         #expect(SettingsPane.matching("") == SettingsPane.sidebar)
         #expect(SettingsPane.matching("   ") == SettingsPane.sidebar)
-        #expect(SettingsPane.matching("about").isEmpty)
+        #expect(SettingsPane.matching("about") == [.general])  // its button there
         #expect(SettingsPane.matching("Licence").isEmpty)
-        #expect(SettingsPane.matching("fans") == [.overview])  // the fans list in Overview › Sensors
         #expect(SettingsPane.matching("Spacing") == [.menuBar])  // an option, not a title
         #expect(SettingsPane.matching("FAHRENHEIT") == [.general])  // case does not matter
-        #expect(SettingsPane.matching(" public ip ") == [.overview])  // trimmed
+        #expect(SettingsPane.matching(" device code ") == [.aiUsage])  // trimmed
         #expect(SettingsPane.matching("battery health") == [.alerts])  // the rule that replaced Battery's switch
         #expect(SettingsPane.matching("spac") == [.menuBar])  // "Spacing"
         #expect(SettingsPane.matching("zzz").isEmpty)
         for pane in SettingsPane.allCases { #expect(SettingsPane.matching(pane.title).contains(pane), "\(pane)") }
+    }
+
+    /// The settings of the removed Settings › Overview tab are on the pages: a search lists the page
+    /// that has them now and opens it with its options, and never a page this Mac does not have.
+    @Test func aSearchOpensThePageWithItsOptions() {
+        func found(_ query: String, _ hardware: [OverviewPart] = HeronPage.hardware) -> [HeronPage.Match] { HeronPage.matching(query, hardware: hardware) }
+        #expect(found("logical cores") == [.init(page: .section(.cpu), options: true)])
+        #expect(found(" public ip ") == [.init(page: .section(.network), options: true)])
+        #expect(found("fan speed") == [.init(page: .section(.sensors), options: true)])
+        #expect(found("each core") == [.init(page: .section(.cpu), options: true)] && found("largest apps") == [.init(page: .section(.memory), options: true)])
+        #expect(found("top processes").map(\.page) == [.section(.cpu), .section(.memory)])
+        #expect(found("restore defaults") == [.init(page: .overview, options: true)])
+        #expect(found("update every") == [.init(page: .overview)])  // on the page itself
+        #expect(found("summary pill") == [.init(page: .pane(.aiUsage), options: true)])
+        #expect(found("add account") == [.init(page: .pane(.aiUsage))])
+        #expect(found("processor") == [.init(page: .section(.cpu))])  // a name opens the page as it is
+        #expect(found("graphics") == [.init(page: .section(.gpu))])
+        #expect(found("charge limit") == [.init(page: .section(.battery))])
+        #expect(found("charge limit", HeronPage.hardware.filter { $0 != .battery }).isEmpty)
+        #expect(found("zzz").isEmpty && found("  ").isEmpty)
+        // Each option name in the source is one of the page's search terms.
+        for part in HeronPage.hardware { #expect(HeronPage.optionTerms(part).isEmpty == HeronPage.optionKeys(part).isEmpty, "\(part)") }
     }
 
     @Test func draggingASectionPutsItInTheTargetsPlace() {

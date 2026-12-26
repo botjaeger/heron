@@ -164,13 +164,33 @@ import Testing
                 != MenuBarSegment(kind: .cpu, style: .text, snapshot: calm(), history: MetricHistory(), settings: AppSettings(defaults: scratchDefaults("stack2"))).renderKey)
     }
 
-    /// Menu bar page: an option the selected item can't use says why.
-    @Test func greyedOptionsSayWhy() {
-        #expect(MenuBarPane.Greyed.labels(.cpu, .text) == nil)
-        #expect(MenuBarPane.Greyed.labels(.ai, .text) == nil)
-        #expect(MenuBarPane.Greyed.labels(.battery, .both) == "Battery shows its icon, not a label")
-        #expect(MenuBarPane.Greyed.labels(.cpu, .graph) != nil)
-        #expect(MenuBarPane.Greyed.warnings(.network) != nil && MenuBarPane.Greyed.warnings(.cpu) == nil)
-        #expect(MenuBarPane.Greyed.colour(.temperature) != nil && MenuBarPane.Greyed.colour(.cpu) == nil)
+    /// Menu bar page: what an option for all items leaves out is said under the item it leaves out.
+    @Test func exemptItemsSayWhy() {
+        #expect(MenuBarPane.Exempt.note(.cpu) == nil && MenuBarPane.Exempt.note(.ai) == nil)
+        #expect(MenuBarPane.Exempt.note(.network) == "Red warnings: a fast transfer is never a problem, so Network never turns red.")
+        #expect(MenuBarPane.Exempt.note(.temperature) == "Colour: Temperature always uses the menu bar’s own ink.")
+    }
+
+    /// Menu bar page: an item dropped in the other group is shown or hidden there, at that place.
+    @Test func anItemMovesBetweenShownAndHidden() {
+        let s = AppSettings(defaults: scratchDefaults("groups"))
+        for kind in MenuItemKind.allCases { s.setShown(kind, [.cpu, .memory].contains(kind)) }
+        func group(_ shown: Bool) -> [MenuItemKind] { s.menuItems.filter { $0.enabled == shown }.map(\.kind) }
+        s.placeItem(.disk, before: .memory, shown: true)
+        #expect(group(true) == [.cpu, .disk, .memory])
+        s.placeItem(.battery, before: nil, shown: true)
+        #expect(group(true) == [.battery, .cpu, .disk, .memory])
+        s.placeItem(.cpu, before: nil, shown: false)
+        #expect(group(true) == [.battery, .disk, .memory] && group(false).first == .cpu)
+        #expect(Set(s.menuItems.map(\.kind)) == Set(MenuItemKind.allCases) && s.menuItems.count == MenuItemKind.allCases.count)
+    }
+
+    /// Right now names only a limit the user picked for the card.
+    @Test func rightNowNamesOnlyPickedLimits() {
+        var o = AIUsageSettings()
+        let lines = [line(left: 5)]
+        #expect(AICardModel.picked(lines, o).isEmpty)
+        o.cardChosen = [lines[0].id]
+        #expect(AICardModel.picked(lines, o).map(\.id) == [lines[0].id])
     }
 }

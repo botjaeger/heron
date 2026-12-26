@@ -78,17 +78,14 @@ func renderAIMenuBar() {
     func row(_ name: String, ai: AIUsageService = service, _ configure: (AppSettings) -> Void) {
         let s = AppSettings(defaults: scratch("row"))
         s.setShown(.ai, true)
+        s.aiUsage.menuChosen = ["claude-p/weekly", "claude-a/session", "codex/session", "opencode/monthly"]
         configure(s)
         rows.append((name, AIMenuBarRow(settings: s, ai: ai)))
     }
-    row("most urgent, 3, +1") { _ in }
-    row("most urgent, 1, +3") { $0.aiUsage.menuCount = 1 }
-    row("always show, 4, +1") {
-        $0.aiUsage.alwaysShow = true; $0.aiUsage.menuCount = 4
-    }
+    row("three limits") { _ in }
     row("two Claude accounts: initials", ai: twoClaude) { _ in }
     row("providers as names") {
-        $0.aiUsage.providersAs = .name; $0.aiUsage.menuCount = 2
+        $0.aiUsage.providersAs = .name
     }
     row("names, two accounts", ai: twoClaude) { $0.aiUsage.providersAs = .name }
     row("used") { $0.aiUsage.display = .used }
@@ -99,16 +96,16 @@ func renderAIMenuBar() {
         s.menuLabelPlacement = .above; s.aiUsage.providersAs = .name
     }
     row("chosen: Claude weekly, ChatGPT 5 hours") { s in
-        s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
+        s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
     }
     row("chosen, stale id skipped") { s in
-        s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["gone/weekly", "codex/weekly", "opencode/weekly"]
+        s.aiUsage.menuChosen = ["gone/weekly", "codex/weekly", "opencode/weekly"]
     }
     row("red warnings off") { $0.warnRed = false }
     row("with CPU, metric colours") { s in
         s.setShown(.cpu, true); s.setStyle(.cpu, .text); s.colourMode = .metric
     }
-    row("icon only (How many: Icon only)") { $0.aiUsage.menuCount = 0 }
+    row("none ticked: the icon only") { $0.aiUsage.menuChosen = [] }
     let strip = VStack(alignment: .leading, spacing: 8) {
         ForEach(rows, id: \.0) { row in
             HStack(spacing: 12) {
@@ -119,7 +116,7 @@ func renderAIMenuBar() {
     }.padding(8)
     render(strip, "menubar-ai")
 
-    // Settings › Menu Bar with AI usage selected: most urgent, chosen, names, and no accounts yet.
+    // Settings › Menu Bar with AI usage selected: chosen, names, none ticked, and no accounts yet.
     let size = CGSize(width: SettingsView.size.width, height: 960)
     func settingsRender(_ name: String, ai: AIUsageService, _ configure: (AppSettings) -> Void) {
         let s = AppSettings(defaults: scratch("settings"))
@@ -127,14 +124,11 @@ func renderAIMenuBar() {
         configure(s)
         render(SettingsView(pane: .menuBar, menuBarItem: .ai).environment(s).environment(ai), "settings-menubar-ai-\(name)", width: size.width, height: size.height)
     }
-    settingsRender("most-urgent", ai: service) { _ in }
     settingsRender("chosen", ai: twoClaude) { s in
-        s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
+        s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
         s.aiUsage.providersAs = .name
     }
-    settingsRender("hidden-icon-only", ai: service) { s in
-        s.setShown(.ai, false); s.aiUsage.menuCount = 0
-    }
+    settingsRender("hidden-icon-only", ai: service) { $0.setShown(.ai, false) }
     let none = AIUsageService(defaults: scratch("none"), tokens: MemoryTokenStore())
     settingsRender("no-accounts", ai: none) { _ in }
 

@@ -54,16 +54,18 @@ if CommandLine.arguments.contains("--ai") {
     // Codex CLI already saved (borrowed, read-only; Claude asks for the Keychain once), in a
     // scratch defaults suite and an in-memory token store. No email, id or token is printed.
     // OpenCode has no sign-in to borrow (its CLI's Zen key gets 401 from Go usage).
+    // `--ai antigravity` reads that provider alone (its CLI is asked; no credential is read).
+    let only = CommandLine.arguments.last.flatMap(AIProvider.init)
     let suite = "app.heron.probe.ai"
     let done = DispatchSemaphore(value: 0)
     Task { @MainActor in
         let service = AIUsageService(defaults: UserDefaults(suiteName: suite)!, tokens: MemoryTokenStore())
         // Today and Yesterday in local days (\(TimeZone.current.identifier)), from the Codex CLI's session logs only.
-        let days = await BorrowedSignIn.codexDayRows(for: AIAccount(provider: .codex, label: "probe", signIn: .borrowed))
-        print("== Codex session logs, local days (\(TimeZone.current.identifier)):", days.isEmpty ? "no sessions folder" : "")
+        let days = only != nil && only != .codex ? [] : await BorrowedSignIn.codexDayRows(for: AIAccount(provider: .codex, label: "probe", signIn: .borrowed))
+        if only == nil || only == .codex { print("== Codex session logs, local days (\(TimeZone.current.identifier)):", days.isEmpty ? "no sessions folder" : "") }
         for m in days { if case .tokens(let n) = m.value { print("   \(m.title): \(n) tokens") } }
         fflush(stdout)  // before Claude's Keychain read, which can wait on a prompt
-        let probes = [AIProvider.claude, .codex].map { AIAccount(provider: $0, label: "probe", signIn: .borrowed) }
+        let probes = (only.map { [$0] } ?? [.claude, .codex, .antigravity]).map { AIAccount(provider: $0, label: "probe", signIn: .borrowed) }
         // Listed first: the service keeps the hourly reads (plan, resets) only for accounts it has.
         service.setPreview(accounts: probes, readings: [:])
         for account in probes {

@@ -30,7 +30,7 @@ public final class SensorSampler {
     public var unnamedCount: Int { scanned.filter { !$0.isKnown }.count }
 
     /// Names of the named sensors, whether or not each reported this read: the scan's keys (fixed
-    /// for the run), or every HID name seen so far. Settings › Overview › Sensors offers a card temperature for
+    /// for the run), or every HID name seen so far. Sensors & fans › Settings offers a card temperature for
     /// every group named here, also one that skipped this read.
     public var knownNames: [String] { scanned.isEmpty ? hidNames.sorted() : scanned.filter(\.isKnown).map(\.name) }
     private var hidNames = Set<String>()

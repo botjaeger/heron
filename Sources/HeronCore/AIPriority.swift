@@ -182,12 +182,6 @@ public struct AIPriorityBoard: Equatable, Sendable {
             }
         }
     }
-
-    /// What the menu bar shows in "most urgent": running out only, or (always show) every
-    /// section in order: pinned, running out, use it or lose it, used up.
-    public func menuBar(alwaysShow: Bool) -> [Entry] {
-        alwaysShow ? pinned + runningOut + useItOrLoseIt + usedUp : runningOut
-    }
 }
 
 /// OpenUsage's countdown: the two largest units, rounded up to the minute ("4h 12m", "2d 5h", "3mo 17d").

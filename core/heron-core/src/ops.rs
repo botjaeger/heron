@@ -10,7 +10,7 @@ use crate::json::Object;
 use crate::models::{Account, Reading, ResetKind};
 use crate::pace::{self, Line, Options, Pace, Thresholds};
 use crate::parse;
-use crate::providers::{claude, codex, opencode};
+use crate::providers::{antigravity, claude, codex, opencode};
 use crate::reset_plan;
 use crate::time::{self, Style, Zone};
 use crate::warnings;
@@ -98,6 +98,9 @@ const OPS: &[(&str, Op)] = &[
             opencode::is_no_subscription(i.status, &i.body)
         })
     }),
+    ("antigravity.usage", |v| {
+        run(v, |i: Timed| antigravity::usage(&i.body, i.now))
+    }),
     ("parse.retryAfter", |v| {
         run(v, |i: Header| parse::retry_after(i.value.as_deref(), i.now))
     }),
@@ -118,7 +121,7 @@ const OPS: &[(&str, Op)] = &[
     }),
     ("ai.board", |v| {
         run(v, |i: BoardInput| {
-            pace::board(&i.lines, &i.options, i.always_show, i.now, &i.zone)
+            pace::board(&i.lines, &i.options, i.now, &i.zone)
         })
     }),
     ("ai.duration", |v| {
@@ -248,7 +251,6 @@ inputs! {
     BoardInput {
         lines: Vec<Line>,
         #[serde(default)] options: Options,
-        #[serde(default)] always_show: bool,
         now: f64,
         zone: Zone,
     }

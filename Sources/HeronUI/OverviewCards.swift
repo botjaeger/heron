@@ -11,12 +11,14 @@ struct OverviewSection: View {
     var only: OverviewPart?
     /// heron-snap: the card drawn hovered with its "…" menu open.
     var debugMenu: OverviewPart?
+    /// Edit overview's preview: a click on a card opens its options instead of its panel.
+    var pick: ((OverviewPart) -> Void)?
     @Environment(Monitor.self) private var monitor
     @Environment(AppSettings.self) private var settings
     @Environment(DetailPanels.self) private var panels: DetailPanels?
     @Environment(AIUsageService.self) private var ai: AIUsageService?
 
-    /// The sections drawn, top to bottom: Settings › Overview order without the hidden ones,
+    /// The sections drawn, top to bottom: the order Edit overview gives, without the hidden ones,
     /// Battery only on a Mac that has one, AI usage only once an AI account exists (`ai`).
     static func parts(order: [OverviewPart], hidden: Set<OverviewPart>, snapshot: Snapshot, ai: Bool = false) -> [OverviewPart] {
         order.filter { !hidden.contains($0) && ($0 != .battery || snapshot.battery?.present == true) && ($0 != .ai || ai) }
@@ -74,7 +76,7 @@ struct OverviewSection: View {
                     OverviewCardFrame(
                         part: part, open: panels?.open == part, focused: panels?.focused == part,
                         hot: Self.isHot(part, in: s), canHide: CardMenu.canHide(part, shown: shown),
-                        spokenValue: spokenValue(part, ai: aiModel), panels: panels, debugMenu: debugMenu == part
+                        spokenValue: spokenValue(part, ai: aiModel), panels: panels, debugMenu: debugMenu == part, pick: pick
                     ) {
                         card(part, ai: aiModel)
                     }
@@ -297,7 +299,7 @@ struct OverviewSection: View {
         HStack {
             title(.sensors)
             Spacer(minLength: 8)
-            // Settings › Overview › Sensors › "Fan speed": each fan in the title row, or not at all.
+            // Sensors & fans › Settings › "Fan speed": each fan in the title row, or not at all.
             if settings.sensorCardFans, let rpm = FanSummary.rpm(fans) {
                 HStack(spacing: 4) {
                     SpinningFan(rpm: rpm).foregroundStyle(Theme.fan)
@@ -310,7 +312,7 @@ struct OverviewSection: View {
                 }
             }
         }
-        // Settings › Overview › Sensors › "On the card": up to five, in the order picked.
+        // Sensors & fans › Settings › Dropdown card: up to five, in the order picked.
         let temps = SensorSummary.cardTemperatures(settings.sensorCard, nameHottest: settings.nameHottest, in: s)
         if temps.isEmpty {
             Text("This Mac does not report any temperature sensors to Heron.").font(.system(size: 12)).foregroundStyle(Theme.muted)
@@ -356,8 +358,8 @@ struct OverviewSection: View {
 
 /// What the overview card's "…" menu does, as pure rules.
 enum CardMenu {
-    /// "Customize this card…": Settings › Overview with the card's section selected.
-    static func route(_ part: OverviewPart) -> SettingsRoute { .overview(part) }
+    /// "Customize this card…": the section's page in the Heron window, with its options.
+    static func route(_ part: OverviewPart) -> SettingsRoute { .options(part) }
     /// "Hide from overview": never the last card the popover shows.
     static func canHide(_ part: OverviewPart, shown: [OverviewPart]) -> Bool { shown.contains(part) && shown.count > 1 }
 }
@@ -462,6 +464,8 @@ struct OverviewCardFrame<Content: View>: View {
     var panels: DetailPanels?
     /// heron-snap: drawn as under the pointer, with its "…" menu open.
     var debugMenu = false
+    /// In a preview: takes the click, and the card has no menu and no live controls.
+    var pick: ((OverviewPart) -> Void)?
     @ViewBuilder var content: Content
     @State private var pointerOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -473,6 +477,7 @@ struct OverviewCardFrame<Content: View>: View {
 
     var body: some View {
         Card(trailingInset: 15, spacing: 10) { content }
+            .allowsHitTesting(pick == nil)
             .overlay(alignment: .trailing) { Chevron(hovered: hovered, open: open, color: part.color, hot: hot).padding(.trailing, 7) }
             .overlay {
                 // The card under the pointer, the keyboard's or the one whose panel is open: a 2 pt
@@ -491,11 +496,11 @@ struct OverviewCardFrame<Content: View>: View {
             .overlay(alignment: .topLeading) {
                 if debugMenu { DrawnCardMenu(part: part, canHide: canHide).padding(.leading, 60).padding(.top, 46) }
             }
-            .environment(\.cardMenu, CardMenuState(shown: hovered || focused, canHide: canHide))
+            .environment(\.cardMenu, CardMenuState(shown: pick == nil && (hovered || focused), canHide: canHide))
             .contentShape(Rectangle())
             .onHover { pointerOn = $0 }
-            .onTapGesture { panels?.openNow(part) }
-            .contextMenu { CardMenuItems(part: part, canHide: canHide) }
+            .onTapGesture { act() }
+            .contextMenu { if pick == nil { CardMenuItems(part: part, canHide: canHide) } }
             .background {
                 GeometryReader { geo in
                     // In the popover root's space, not `.global`: global is the popover WINDOW's
@@ -507,10 +512,12 @@ struct OverviewCardFrame<Content: View>: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(part.title), \(spokenValue), shows details")
+            .accessibilityLabel("\(part.title), \(spokenValue), \(pick == nil ? "shows details" : "shows its options")")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { panels?.openNow(part) }
+            .accessibilityAction { act() }
     }
+
+    private func act() { if let pick { pick(part) } else { panels?.openNow(part) } }
 }
 
 /// Where a card's title row sits, so a card still waiting for its readings draws the title alone

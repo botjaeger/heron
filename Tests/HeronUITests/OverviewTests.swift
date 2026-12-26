@@ -40,7 +40,7 @@ import Testing
     }
 }
 
-/// The popover is the overview: Settings › Overview order, hidden sections left out.
+/// The popover is the overview: Edit overview order, hidden sections left out.
 @Suite struct OverviewOrderTests {
     func settings() -> AppSettings { AppSettings(defaults: scratchDefaults("overview")) }
     func snapshot(battery: Bool) -> Snapshot {

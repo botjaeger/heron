@@ -18,6 +18,7 @@ pub enum Provider {
     Claude,
     Codex,
     Opencode,
+    Antigravity,
 }
 
 impl Provider {
@@ -26,6 +27,7 @@ impl Provider {
             Self::Claude => "Claude",
             Self::Codex => "ChatGPT",
             Self::Opencode => "OpenCode",
+            Self::Antigravity => "Antigravity",
         }
     }
 }

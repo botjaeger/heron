@@ -28,15 +28,18 @@ enum Paper {
     static let labelTracking: CGFloat = 0.08
 }
 
-/// A dashed divider inside a sheet (tokens: rule): between rows, under a key and its value.
+/// A dashed divider inside a sheet (tokens: rule): between rows, under a key and its value;
+/// `vertical`: between columns.
 struct DashedRule: View {
+    var vertical = false
     var body: some View {
         Canvas { ctx, size in
             var p = Path()
-            p.move(to: CGPoint(x: 0, y: 0.5)); p.addLine(to: CGPoint(x: size.width, y: 0.5))
+            p.move(to: CGPoint(x: vertical ? 0.5 : 0, y: vertical ? 0 : 0.5))
+            p.addLine(to: vertical ? CGPoint(x: 0.5, y: size.height) : CGPoint(x: size.width, y: 0.5))
             ctx.stroke(p, with: .color(Theme.rule), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
-        .frame(height: 1)
+        .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
         .accessibilityHidden(true)
     }
 }
@@ -606,7 +609,8 @@ struct GripDots: View {
 /// Heron's one way to reorder a list by dragging (Menu bar items, the overview's tiles, AI
 /// accounts, the AI card's limits): the whole row drags, the row it
 /// would land on draws a navy insert line along its top, the dragged row fades, and the order
-/// changes once, when you let go. Every reorderable list uses this and `GripDots`; guard:
+/// changes once, when you let go. In a grid (`line: false`) the tile it would land on has a ring, not
+/// a line. Every reorderable list uses this and `GripDots`; guard:
 /// `OneDragPatternTests`.
 struct DragReorder<ID: Hashable>: ViewModifier {
     var id: ID
@@ -614,6 +618,8 @@ struct DragReorder<ID: Hashable>: ViewModifier {
     @Binding var over: ID?
     /// What the drag carries: the row's id as text.
     var payload: String
+    /// The insert line along the target's top; off for a grid, whose tiles draw their own ring.
+    var line = true
     /// Moves `from` onto `to`'s place.
     var move: (ID, ID) -> Void
 
@@ -621,7 +627,7 @@ struct DragReorder<ID: Hashable>: ViewModifier {
         let isDragged = dragging == id
         let isTarget = dragging != nil && over == id && !isDragged
         content
-            .overlay(alignment: .top) { if isTarget { Rectangle().fill(Theme.navy).frame(height: 2).offset(y: -1) } }
+            .overlay(alignment: .top) { if isTarget && line { Rectangle().fill(Theme.navy).frame(height: 2).offset(y: -1) } }
             .opacity(isDragged ? 0.45 : 1)
             .contentShape(Rectangle())
             .onDrag {
@@ -655,10 +661,44 @@ private struct ReorderDropDelegate<ID: Hashable>: DropDelegate {
     }
 }
 
+/// A group's caption takes a dragged row: the insert line shows under it, and the row goes first in
+/// the group (also an empty one).
+private struct GroupDropDelegate<ID: Hashable, Group: Equatable>: DropDelegate {
+    var group: Group
+    @Binding var dragging: ID?
+    @Binding var over: Group?
+    var place: (ID) -> Void
+
+    func dropEntered(info: DropInfo) { over = group }
+
+    func dropExited(info: DropInfo) { if over == group { over = nil } }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        if let from = dragging { withAnimation(.easeOut(duration: 0.15)) { place(from) } }
+        dragging = nil; over = nil
+        return true
+    }
+}
+
 extension View {
+    /// The caption of a group of `dragReorder` rows, as a place to drop one.
+    func dragReorderGroup<ID: Hashable, Group: Equatable>(
+        _ group: Group, dragging: Binding<ID?>, over: Binding<Group?>, place: @escaping (ID) -> Void
+    ) -> some View {
+        overlay(alignment: .bottom) {
+            if dragging.wrappedValue != nil, over.wrappedValue == group { Rectangle().fill(Theme.navy).frame(height: 2) }
+        }
+        .contentShape(Rectangle())
+        .onDrop(of: [.text], delegate: GroupDropDelegate(group: group, dragging: dragging, over: over, place: place))
+    }
+
     /// A row of a list reordered by dragging (`DragReorder`).
-    func dragReorder<ID: Hashable>(_ id: ID, payload: String, dragging: Binding<ID?>, over: Binding<ID?>, move: @escaping (ID, ID) -> Void) -> some View {
-        modifier(DragReorder(id: id, dragging: dragging, over: over, payload: payload, move: move))
+    func dragReorder<ID: Hashable>(
+        _ id: ID, payload: String, dragging: Binding<ID?>, over: Binding<ID?>, line: Bool = true, move: @escaping (ID, ID) -> Void
+    ) -> some View {
+        modifier(DragReorder(id: id, dragging: dragging, over: over, payload: payload, line: line, move: move))
     }
 
     /// On the list holding `dragReorder` rows: a drag let go outside the list never drops, so the

@@ -5,37 +5,36 @@ import UserNotifications
 @testable import HeronCore
 @testable import HeronUI
 
-/// Settings › Overview, Alerts and Updates: the pure rules behind what the panes show.
+/// Edit overview, Alerts and Updates: the pure rules behind what the panes show.
 @Suite struct SettingsPanesTests {
-    /// The position line follows the order and the eye; a hidden section, and Battery on a Mac
-    /// without one, say why the popover leaves them out.
-    @Test func reorderingAndHidingMoveTheSectionsPosition() {
-        let s = AppSettings(defaults: scratchDefaults("overview-position"))
-        var snapshot = Snapshot()
-        snapshot.battery = BatteryReading(present: true, percent: 0.5, isCharging: false, onAC: false)
-        func line(_ part: OverviewPart) -> String {
-            OverviewPane.position(of: part, order: s.overviewOrder, hidden: s.hiddenSections, snapshot: snapshot)
-        }
-        #expect(line(.cpu) == "1st of 7 in the popover")
-        s.setOverviewOrder(OverviewArrange.step(s.overviewOrder, .cpu, by: 1))  // ⌥⌘↓
-        #expect(line(.cpu) == "2nd of 7 in the popover")
-        #expect(line(.gpu) == "1st of 7 in the popover")
-        s.setOverviewOrder(OverviewArrange.move(s.overviewOrder, .battery, onto: .gpu))  // dragged to the top
-        #expect(line(.battery) == "1st of 7 in the popover" && line(.cpu) == "3rd of 7 in the popover")
-        s.setHidden(.gpu, true)
-        #expect(line(.gpu) == "Hidden. The menu bar and alerts still read it.")
-        #expect(line(.cpu) == "2nd of 6 in the popover")
-        #expect(line(.disk) == "5th of 6 in the popover")
-        #expect(OverviewPane.hint(.gpu, settings: s) == "Hidden. The menu bar and alerts still read it.")
-        #expect(OverviewPane.hint(.cpu, settings: s) == "Load, user and system")
-        #expect(OverviewPane.hint(.sensors, settings: s) == "3 temperatures")
-        snapshot.battery = nil
-        #expect(line(.battery) == "This Mac has no battery, so the popover leaves it out.")
-        #expect(line(.cpu) == "1st of 5 in the popover")
+    /// Edit overview moves a tile among the tiles listed with it: a hidden tile, or Battery on a Mac
+    /// without one, between two shown ones is stepped over, and the ends stop.
+    @MainActor @Test func aTileMovesAmongTheOnesListedWithIt() {
+        let order: [OverviewPart] = [.cpu, .battery, .gpu, .memory, .disk]
+        let shown: [OverviewPart] = [.cpu, .gpu, .disk]
+        #expect(OverviewEdit.step(order, .cpu, by: 1, among: shown) == [.battery, .gpu, .cpu, .memory, .disk])
+        #expect(OverviewEdit.step(order, .disk, by: -1, among: shown) == [.cpu, .battery, .disk, .gpu, .memory])
+        #expect(OverviewEdit.step(order, .cpu, by: -1, among: shown) == order)
+        #expect(OverviewEdit.step(order, .disk, by: 1, among: shown) == order)
+        #expect(OverviewEdit.step(order, .battery, by: 1, among: shown) == order)  // not listed
     }
 
-    /// Restore defaults puts back every setting the Overview pane holds, and only those.
-    @Test func restoreDefaultsResetsTheOverviewPaneOnly() {
+    /// Dropped in the other group, a tile is shown or hidden and takes its place there; the last one stays shown.
+    @Test func aTileDroppedInTheOtherGroupIsShownOrHiddenThere() {
+        let s = AppSettings(defaults: scratchDefaults("overview-place"))
+        s.placeSection(.gpu, before: nil, shown: false)
+        #expect(s.isHidden(.gpu) && s.overviewOrder.first == .gpu)
+        s.placeSection(.gpu, before: .disk, shown: true)
+        #expect(!s.isHidden(.gpu) && s.overviewOrder == [.cpu, .memory, .network, .gpu, .disk, .ai, .sensors, .battery])
+        for part in OverviewPart.allCases where part != .cpu { s.setHidden(part, true) }
+        let order = s.overviewOrder
+        s.placeSection(.cpu, before: nil, shown: false)
+        #expect(!s.isHidden(.cpu) && s.overviewOrder == order)
+    }
+
+    /// Restore defaults puts back the tiles and every card and panel option, and only those: the
+    /// limits chosen for the AI card stay.
+    @Test func restoreDefaultsResetsTheOverviewOnly() {
         let d = scratchDefaults("overview-restore")
         let s = AppSettings(defaults: d)
         let fresh = AppSettings(defaults: scratchDefaults("overview-restore-fresh"))
@@ -44,7 +43,12 @@ import UserNotifications
         s.showCores = false; s.showCPUProcesses = false; s.showMemoryProcesses = false; s.networkInBits = true; s.showPublicIP = true
         s.hideDiskImages = false; s.sensorCard = [.ssd]; s.sensorCardFans = false; s.nameHottest = true; s.hideUnknownSensors = false
         s.interval = 5; s.alertCooldown = false; s.setShown(.cpu, true)
+        s.aiUsage.cardShows = .pinned; s.aiUsage.cardRows = 5; s.aiUsage.cardPill.toggle()
+        s.aiUsage.cardChosen = ["a/weekly"]; s.aiUsage.display = .used
         s.restoreOverviewDefaults()
+        let card = AIUsageSettings()
+        #expect(s.aiUsage.cardShows == card.cardShows && s.aiUsage.cardRows == card.cardRows && s.aiUsage.cardPill == card.cardPill)
+        #expect(s.aiUsage.cardChosen == ["a/weekly"] && s.aiUsage.display == .used)
         #expect(s.overviewOrder == fresh.overviewOrder && s.hiddenSections == fresh.hiddenSections)
         #expect(
             s.showCores == fresh.showCores && s.showCPUProcesses == fresh.showCPUProcesses && s.showMemoryProcesses == fresh.showMemoryProcesses

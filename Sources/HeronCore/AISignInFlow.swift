@@ -3,6 +3,7 @@ import Observation
 
 /// Signs a new AI account in, or an account Heron has in again. Claude and ChatGPT: browser OAuth with PKCE, the redirect caught on
 /// localhost or a pasted code. OpenCode: a device code shown in Heron, approved in the browser.
+/// Antigravity: its CLI's sign-in, checked by asking the CLI.
 @MainActor @Observable
 public final class AISignInFlow {
     public enum Step: Equatable {
@@ -10,6 +11,8 @@ public final class AISignInFlow {
         /// The browser is open on `url`; a pasted code also finishes it.
         case browser(AIProvider, URL)
         case device(AIDeviceCode)
+        /// The Antigravity CLI is being asked (about 3 s).
+        case checking(AIProvider)
         case failed(String)
         case done(String)
         /// An account Heron already had is signed in again.
@@ -30,7 +33,7 @@ public final class AISignInFlow {
 
     /// "Sign in again…": the account's own kind of sign-in from the start.
     public func renew(_ account: AIAccount) {
-        if account.signIn == .borrowed { renewBorrowed(account) } else { start(account.provider, renewing: account) }
+        if account.signIn == .borrowed, account.provider != .antigravity { renewBorrowed(account) } else { start(account.provider, renewing: account) }
     }
 
     /// Heron never renews a borrowed sign-in: it reads the CLI's again, and says so when that one
@@ -60,6 +63,7 @@ public final class AISignInFlow {
 
     public func start(_ provider: AIProvider, renewing: AIAccount? = nil) {
         cancel()
+        if provider == .antigravity { step = .checking(provider) }
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -83,7 +87,7 @@ public final class AISignInFlow {
         }
     }
 
-    /// Adds Claude Code's or Codex's saved sign-in as a read-only account.
+    /// Adds Claude Code's, Codex's or the Antigravity CLI's sign-in as a read-only account.
     public func borrow(_ provider: AIProvider) {
         switch provider {
         case .claude:
@@ -98,6 +102,7 @@ public final class AISignInFlow {
             // The OpenCode CLI's saved key is a Zen key; the Go usage endpoint refuses it (401,
             // heron-probe 2026-11-22), so OpenCode only signs in with a device code.
             step = .failed("OpenCode signs in with a device code.")
+        case .antigravity: start(.antigravity)
         }
     }
 
@@ -114,6 +119,7 @@ public final class AISignInFlow {
     }
 
     static func describe(_ e: Error) -> String {
+        if let e = e as? ToolError { return e.message }
         switch e as? AIAuthError {
         case .portInUse?: return "Port 1455 is busy (Codex may be signing in). Close it and try again."
         case .denied(let s)?: return "Sign-in was refused (\(s))."
@@ -131,13 +137,28 @@ public final class AISignInFlow {
 
     // MARK: Flows
 
-    private func signIn(_ p: AIProvider) async throws -> (AIAccount, AITokens) {
+    /// The account and its tokens; no tokens for a borrowed sign-in.
+    private func signIn(_ p: AIProvider) async throws -> (AIAccount, AITokens?) {
         switch p {
         case .claude: return try await claude()
         case .codex: return try await codex()
         case .opencode: return try await opencode()
+        case .antigravity: return (try await antigravity(), nil)
         }
     }
+
+    /// Asks the CLI once: an account is only added when it is there, signed in and answers.
+    private func antigravity() async throws -> AIAccount {
+        switch await service.antigravityUsage() {
+        case .usage: return AIAccount(provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed, extras: ["identity": "borrowed:antigravity"])
+        case .missing: throw ToolError(message: AntigravityCLI.notInstalled)
+        case .signedOut: throw ToolError(message: "The Antigravity CLI is not signed in. Run “agy login” in Terminal, then try again.")
+        case .failed: throw ToolError(message: "\(AntigravityCLI.noAnswer). Run “agy usage” in Terminal to see why, or “agy update” if it is an old version.")
+        }
+    }
+
+    /// What to tell the person when a CLI cannot be borrowed from.
+    private struct ToolError: Error { var message: String }
 
     /// Waits for the redirect or a pasted code, whichever comes first.
     private func browserCode(_ server: AILoopbackServer, url: URL, provider: AIProvider) async throws -> String {

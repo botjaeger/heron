@@ -41,17 +41,13 @@ import Testing
         #expect(MenuBarWidthHint.text(points: 16, items: 0) == "Only the Heron icon will show · about 20 pt of your menu bar")
     }
 
-    @Test func whatsNewOffersTheLastThreeReleasesOnlyWhenThereAreSeveral() {
-        let e = { (v: String) in ChangelogEntry(version: v, date: "2026", groups: []) }
-        let one = e("1.0.0")
-        #expect(!WhatsNewSection.showsPicker([one]))
-        #expect(WhatsNewSection.showsPicker([e("1.1.0"), one]))
-        #expect(WhatsNewSection.shown([e("1.3.0"), e("1.2.0"), e("1.1.0"), one]).map(\.version) == ["1.3.0", "1.2.0", "1.1.0"])
-        // Every release stays reachable: the rest under "Older", the one picked there a fourth segment.
-        let many = (0..<20).map { e("1.\(20 - $0).0") }
-        #expect(WhatsNewSection.older(many).count == 17)
-        #expect(WhatsNewSection.segments(many, selected: "1.20.0") == ["1.20.0", "1.19.0", "1.18.0"])
-        #expect(WhatsNewSection.segments(many, selected: "1.5.0") == ["1.20.0", "1.19.0", "1.18.0", "1.5.0"])
+    /// Every release is in the rail; it shows only when there is one to pick, and names the one that runs.
+    @Test func whatsNewListsEveryReleaseOnlyWhenThereAreSeveral() {
+        let e = { (v: String) in ChangelogEntry(version: v, date: "May 2026", groups: []) }
+        #expect(!WhatsNewSection.showsPicker([e("1.0.0")]))
+        #expect(WhatsNewSection.showsPicker([e("1.1.0"), e("1.0.0")]))
+        #expect(WhatsNewSection.note(e("1.1.0"), running: "1.1.0") == "This version")
+        #expect(WhatsNewSection.note(e("1.0.0"), running: "1.1.0") == "May 2026")
         // No release-notes page is known for any release yet: no link to a page that may not exist.
         #expect(Changelog.entries.allSatisfy { $0.notesURL == nil })
     }

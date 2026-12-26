@@ -1,8 +1,8 @@
 import HeronCore
 import SwiftUI
 
-/// What clicking the Heron menu bar item opens: the overview, every section in Settings › Overview
-/// order. Each metric's detail page (`PopoverView(kind:)`) becomes its hover panel.
+/// What clicking the Heron menu bar item opens: the overview, every section in the order
+/// Edit overview gives. Each metric's detail page (`PopoverView(kind:)`) becomes its hover panel.
 public struct PopoverRoot: View {
     public init() {}
 
@@ -23,6 +23,10 @@ public struct PopoverView: View {
     /// heron-snap: this card drawn as under the pointer, its "…" menu drawn open (a real menu
     /// cannot be rendered off screen).
     var debugMenu: OverviewPart?
+    /// Drawn in the Heron window, beside what it is made of (Edit overview, a page's Settings side): no
+    /// footer, no panels; `pick` takes a click on a card.
+    var preview = false
+    var pick: ((OverviewPart) -> Void)?
     @Environment(Monitor.self) private var monitor
     @Environment(AppSettings.self) private var settings
     @Environment(AppServices.self) private var services
@@ -32,6 +36,11 @@ public struct PopoverView: View {
 
     public init(kind: PopoverKind, snapshot: Snapshot? = nil, debugMenu: OverviewPart? = nil) {
         self.kind = kind; self.snapshot = snapshot; self.debugMenu = debugMenu
+    }
+
+    init(kind: PopoverKind, snapshot: Snapshot?, preview: Bool, pick: ((OverviewPart) -> Void)? = nil) {
+        self.init(kind: kind, snapshot: snapshot)
+        self.preview = preview; self.pick = pick
     }
 
     private var s: Snapshot { snapshot ?? monitor.snapshot }
@@ -85,7 +94,7 @@ public struct PopoverView: View {
             VStack(alignment: .leading, spacing: kind == .overview ? 8 : 10) {
                 header
                 sections
-                if kind == .overview { footer } else if kind != .ai { panelFooter }
+                if preview { EmptyView() } else if kind == .overview { footer } else if kind != .ai { panelFooter }
             }
             .padding(kind == .overview ? Self.overviewPadding : 14)
         }
@@ -100,7 +109,7 @@ public struct PopoverView: View {
 
     @ViewBuilder private var sectionContent: some View {
         switch kind {
-        case .overview: OverviewSection(snapshot: s, debugMenu: debugMenu)
+        case .overview: OverviewSection(snapshot: s, debugMenu: debugMenu, pick: pick)
         case .cpu: CPUSection(snapshot: s)
         case .gpu: GPUSection(snapshot: s)
         case .memory: MemorySection(snapshot: s)

@@ -27,6 +27,10 @@ func renderSite() {
 
     let suite = "app.heron.snap.site"
     let example = aiPanelService(UserDefaults(suiteName: suite)!)
+    // The AI card shows the limits the user picks: pick some of the example accounts' for the page.
+    let before = settings.aiUsage
+    settings.aiUsage.cardChosen = ["claude-p/weekly", "codex/session", "opencode/monthly"]
+    defer { settings.aiUsage = before }
 
     // Ten minutes of sample readings, one a second: a seeded random walk around the calm reading,
     // so every run draws the same frames. The page's loop: `frames` of them, `gap` seconds apart.

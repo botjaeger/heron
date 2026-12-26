@@ -82,6 +82,7 @@ func renderPages() {
     // AI usage set up: the quick column's AI card, and its limits in Right now.
     let ai = aiPreviewService(suite: "app.heron.snap.pages.ai")
     suites.append("app.heron.snap.pages.ai")
+    plain.aiUsage.cardChosen = ["codex/session", "claude-p/weekly", "opencode/monthly"]
     render(page(HeronOverviewPage(snapshot: base)).environment(plain).environment(ai), "page-overview-ai")
     render(page(HeronOverviewPage(snapshot: base, heroHovered: true)).environment(plain).environment(ai), "page-overview-ai-hovered")
     render(page(HeronOverviewPage(snapshot: several)).environment(plain).environment(ai), "page-overview-several")
@@ -108,16 +109,16 @@ func renderPages() {
     }
     render((pane(MenuBarPane(selected: .cpu, dragging: .gpu, over: .memory))).environment(menu), "settings-menuBar-drag-above")
     render((pane(MenuBarPane(selected: .temperature, hot: true))).environment(menu), "settings-menuBar-hot-above")
-    render((pane(MenuBarPane(selected: .battery))).environment(menu), "settings-menuBar-greyed-labels")
+    render((pane(MenuBarPane(selected: .battery))).environment(menu), "settings-menuBar-battery")
     let besideMenu = scratch("menubar-beside")
     for k in [MenuItemKind.cpu, .gpu, .memory, .temperature, .disk, .ai] { besideMenu.setShown(k, true) }
+    besideMenu.aiUsage.menuChosen = ["codex/session", "opencode/monthly"]
     besideMenu.setStyle(.cpu, .text)
     render((pane(MenuBarPane(selected: .ai))).environment(besideMenu).environment(ai), "settings-menuBar-ai-beside")
     let aboveAI = scratch("menubar-ai-above")
     for k in [MenuItemKind.cpu, .ai] { aboveAI.setShown(k, true) }
     aboveAI.setStyle(.cpu, .text)
     aboveAI.menuLabelPlacement = .above
-    aboveAI.aiUsage.menuMode = .chosen
     aboveAI.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]
     render((pane(MenuBarPane(selected: .ai))).environment(aboveAI).environment(ai), "settings-menuBar-ai-above")
 

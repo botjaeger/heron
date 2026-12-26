@@ -318,13 +318,10 @@ pub struct Board {
     running_out: Vec<Entry>,
     use_it_or_lose_it: Vec<Entry>,
     used_up: Vec<Entry>,
-    /// The ids the menu bar shows in "most urgent": running out only, or (always show) every
-    /// section in order: pinned, running out, use it or lose it, used up.
-    menu_bar: Vec<String>,
 }
 
 /// Ranks every line (lines come in the user's account and metric order, which breaks ties).
-pub fn board(lines: &[Line], o: &Options, always_show: bool, now: f64, zone: &Zone) -> Board {
+pub fn board(lines: &[Line], o: &Options, now: f64, zone: &Zone) -> Board {
     let mut b = Board::default();
     let mut ranked: Vec<(Reason, Entry)> = Vec::new();
     for l in lines {
@@ -358,12 +355,5 @@ pub fn board(lines: &[Line], o: &Options, always_show: bool, now: f64, zone: &Zo
             Reason::UseItOrLoseIt { .. } => b.use_it_or_lose_it.push(entry),
         }
     }
-    let sections: &[&Vec<Entry>] = if always_show {
-        &[&b.pinned, &b.running_out, &b.use_it_or_lose_it, &b.used_up]
-    } else {
-        &[&b.running_out]
-    };
-    let ids = sections.iter().flat_map(|s| s.iter().map(|e| e.id.clone()));
-    b.menu_bar = ids.collect();
     b
 }

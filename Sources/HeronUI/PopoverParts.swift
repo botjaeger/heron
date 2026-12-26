@@ -90,7 +90,7 @@ struct ProcessList: View {
     /// No readings yet (`Snapshot.awaitingReadings`): the list keeps the room of `reserved` rows
     /// and draws none (no placeholder text).
     var waiting = false
-    var reserved = 5
+    private let reserved = 5
 
     var body: some View {
         // No apps and no readings on their way: no card (no placeholder).

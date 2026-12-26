@@ -362,6 +362,18 @@ extension NoOrphanedTypesTests {
     }
 }
 
+/// The apps by CPU are on the Processor's surfaces only: the Battery panel repeated them.
+@Suite struct AppsByCPUHaveOnePlaceTests {
+    @Test func theBatteryPanelHasNoProcessList() throws {
+        let file = try #require(sourceFiles("HeronUI").first { $0.name.hasSuffix("OverviewSections.swift") })
+        let start = try #require(file.text.range(of: "struct BatterySection: View")).upperBound
+        let rest = file.text[start...]
+        let body = rest[..<(rest.range(of: "\n}")?.lowerBound ?? rest.endIndex)]
+        #expect(body.contains("PanelRows.battery"))
+        #expect(!body.contains("ProcessList(") && !body.contains("topCPU"))
+    }
+}
+
 /// Class: a time axis that lies. A graph labelled "24 hours ago … now" holding two minutes of
 /// data drew those two minutes across the whole day. Graphs under an axis cover only their part.
 @Suite struct HonestTimeAxisTests {

@@ -1,7 +1,8 @@
 import Foundation
 
-// The three providers: sign-in constants, requests and response mapping. Endpoints, headers and
-// field names follow OpenUsage's Claude, Codex and OpenCode providers.
+// The four providers: sign-in constants, requests and response mapping. Endpoints, headers and
+// field names follow OpenUsage's Claude, Codex and OpenCode providers; Antigravity's limits come
+// from its own CLI (`AntigravityCLI`).
 
 public enum AIParse {
     /// The largest magnitude a server number may have; anything bigger (or NaN, or infinite) is
@@ -431,5 +432,52 @@ public enum OpenCodeAPI {
         guard let url else { return nil }
         return AIDeviceCode(
             userCode: user, verificationURL: url, deviceCode: device, interval: AIParse.number(body["interval"]) ?? 5, expiresIn: AIParse.number(body["expires_in"]) ?? 900)
+    }
+}
+
+// MARK: - Antigravity
+
+/// The report `agy usage --json` prints (agy 1.6.1, 2026-12-25).
+public enum AntigravityAPI {
+    /// Each model group's weekly and 5-hour limits: "Gemini weekly", "Claude and GPT 5 hours". A limit
+    /// without a remaining fraction is skipped: unknown is not used up. Nil when the report has no
+    /// groups, or limits came and none reads.
+    public static func map(usage body: [String: Any], now: Date = Date()) -> [AIMetric]? {
+        let data = (body["command"] as? [String: Any])?["data"] as? [String: Any]
+        guard let groups = AIParse.objects(data?["groups"]) else { return nil }
+        var out: [AIMetric] = []
+        var keys = Set<String>()
+        var sent = 0
+        for g in groups {
+            let family = family(g["name"] as? String ?? "")
+            for b in AIParse.objects(g["buckets"]) ?? [] {
+                sent += 1
+                guard let left = AIParse.number(b["remaining_fraction"]) else { continue }
+                let window = window(b), used = AIParse.clampPercent((1 - left) * 100)
+                let title = [family, window?.title ?? (b["name"] as? String ?? "")].filter { !$0.isEmpty }.joined(separator: " ")
+                let key = b["id"] as? String ?? title.lowercased()
+                guard !title.isEmpty, keys.insert(key).inserted else { continue }
+                // A date at or before 1970 stands for no reset.
+                var reset = AIParse.date(b["reset_time"]).flatMap { $0.timeIntervalSince1970 > 0 ? $0 : nil }
+                // Nothing used and a whole 5 hours ahead (the CLI takes some seconds): not started.
+                if let at = reset, window?.period == AIPeriod.session, used == 0, abs(at.timeIntervalSince(now) - AIPeriod.session) <= 60 { reset = nil }
+                out.append(AIMetric(key: key, title: title, value: .limit(used: used, limit: 100, unit: .percent, resetsAt: reset, period: window?.period)))
+            }
+        }
+        return out.isEmpty && sent > 0 ? nil : out
+    }
+
+    /// "Gemini Models" → "Gemini".
+    static func family(_ name: String) -> String {
+        for suffix in [" Models", " models"] where name.hasSuffix(suffix) { return String(name.dropLast(suffix.count)) }
+        return name
+    }
+
+    /// The window a limit's `window`, id or name says; nil for one Heron does not know.
+    static func window(_ bucket: [String: Any]) -> (title: String, period: Double)? {
+        let text = ["window", "id", "name"].compactMap { bucket[$0] as? String }.joined(separator: " ").lowercased()
+        if text.contains("week") { return ("weekly", AIPeriod.week) }
+        if ["5h", "5-hour", "5 hour", "five", "session"].contains(where: text.contains) { return ("5 hours", AIPeriod.session) }
+        return nil
     }
 }

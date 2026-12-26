@@ -5,7 +5,7 @@ import Testing
 @testable import HeronCore
 @testable import HeronUI
 
-// The AI usage menu bar item: hidden without accounts, "most urgent" order, count and "+N",
+// The AI usage menu bar item: hidden without accounts,
 // chosen limits in order with stale ids skipped, left/used, orange/red only with Red warnings,
 // providers as logo or name, initials for several accounts, and a width that never jitters.
 
@@ -74,46 +74,11 @@ import Testing
         #expect(MenuBarLabel.hasSource(.ai, in: Snapshot(), ai: fourRunningOut()))
     }
 
-    // MARK: Most urgent
-
-    @Test func mostUrgentShowsTheClosestToRunningOutFirstUpToHowManyWithTheRestAsPlusN() {
-        let s = settings("ai-urgent")
-        let ai = fourRunningOut()
-        s.aiUsage.menuCount = 2
-        let item = AIMenuBarItem(service: ai, settings: s)
-        #expect(item.entries.map(\.id) == ["x/weekly", "x/session"])
-        #expect(item.overflow == 2)
-        #expect(label(s, ai).spokenValue == "ChatGPT Weekly 3% left, ChatGPT 5 hours 8% left, 2 more")
-
-        s.aiUsage.menuCount = 5  // only four are running out; the fine one never counts
-        let all = AIMenuBarItem(service: ai, settings: s)
-        #expect(all.entries.map(\.id) == ["x/weekly", "x/session", "c/weekly", "o/monthly"])
-        #expect(all.overflow == 0)
-
-        s.aiUsage.menuCount = 0  // "Icon only": nothing but the Heron icon, no "+N"
-        let none = AIMenuBarItem(service: ai, settings: s)
-        #expect(none.entries.isEmpty && none.overflow == 0)
-        #expect(label(s, ai).segments.isEmpty)
-    }
-
-    @Test func alwaysShowListsTheFineLimitsAfterThoseRunningOut() {
-        let s = settings("ai-always")
-        let ai = fourRunningOut()
-        s.aiUsage.menuCount = 5
-        #expect(AIMenuBarItem(service: ai, settings: s).entries.count == 4)
-        s.aiUsage.alwaysShow = true
-        // Pinned first: pin Claude 5 hours (49% left, not running out).
-        var pinned = claude; pinned.pinned = ["session"]
-        ai.update(pinned)
-        let item = AIMenuBarItem(service: ai, settings: s)
-        #expect(item.entries.first?.id == "c/session")
-        #expect(item.entries.count == 5)
-    }
-
-    @Test func nothingRunningOutDrawsNothingAndTheIconStays() {
+    /// Nothing ticked: the Heron icon alone, whatever is running out.
+    @Test func noTickedLimitDrawsNothingAndTheIconStays() {
         let s = settings("ai-calm")
         s.showIcon = false
-        let ai = service([(claude, [limit("weekly", "Weekly", left: 80)])])
+        let ai = fourRunningOut()
         #expect(MenuBarLabel.hasSource(.ai, in: Snapshot(), ai: ai))
         let l = label(s, ai)
         #expect(l.segments.isEmpty && l.showsIcon)  // never an empty item
@@ -124,12 +89,9 @@ import Testing
     @Test func chosenShowsExactlyThoseLimitsInTheirOrderAndSkipsStaleOnes() {
         let s = settings("ai-chosen")
         let ai = fourRunningOut()
-        s.aiUsage.menuMode = .chosen
-        s.aiUsage.menuCount = 1  // How many is for Most urgent only
         s.aiUsage.menuChosen = ["x/session", "gone/weekly", "c/session", "c/nometric"]  // not account order
         let item = AIMenuBarItem(service: ai, settings: s)
         #expect(item.entries.map(\.id) == ["x/session", "c/session"])
-        #expect(item.overflow == 0)
         // The list in Settings: chosen first in order, then the rest in account order.
         #expect(
             AIMenuBarOptions.listOrder(ai.lines, chosen: s.aiUsage.menuChosen).map(\.id)
@@ -146,23 +108,23 @@ import Testing
         #expect(AIMenuBarItem.valueText(line, .used) == "51% used")
         let s = settings("ai-used")
         s.aiUsage.display = .used
-        s.aiUsage.menuCount = 1
-        #expect(label(s, fourRunningOut()).spokenValue == "ChatGPT Weekly 97% used, 3 more")
+        s.aiUsage.menuChosen = ["x/weekly", "c/weekly"]
+        #expect(label(s, fourRunningOut()).spokenValue == "ChatGPT Weekly 97% used, Claude Weekly 79% used")
     }
 
     @Test func orangeAtWarningRedAtCriticalOnlyWithRedWarnings() {
         let s = settings("ai-tone")
         let ai = fourRunningOut()
-        s.aiUsage.menuCount = 5
+        s.aiUsage.menuChosen = ["x/weekly", "x/session", "c/weekly", "o/monthly"]
         let tones = Dictionary(uniqueKeysWithValues: AIMenuBarItem(service: ai, settings: s).entries.map { ($0.id, $0.tone) })
         #expect(tones == ["x/weekly": .warning, "x/session": .warning, "c/weekly": .caution, "o/monthly": .caution])
         #expect(label(s, ai).isWarning && label(s, ai).isColoured)
         #expect(!MenuBarRenderer.image(for: label(s, ai)).isTemplate)
         // Only orange: coloured (not a template), not a warning.
-        s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["c/weekly"]
+        s.aiUsage.menuChosen = ["c/weekly"]
         #expect(!label(s, ai).isWarning && label(s, ai).isColoured)
         // Red warnings off: plain ink, a template image macOS tints.
-        s.aiUsage.menuMode = .mostUrgent
+        s.aiUsage.menuChosen = ["x/weekly", "c/weekly"]
         s.warnRed = false
         #expect(AIMenuBarItem(service: ai, settings: s).entries.allSatisfy { $0.tone == .plain })
         #expect(!label(s, ai).isColoured && MenuBarRenderer.image(for: label(s, ai)).isTemplate)
@@ -211,7 +173,7 @@ import Testing
     @Test func claudeIsOrangeWithMetricColour() {
         let s = settings("ai-metric-colour")
         let ai = fourRunningOut()
-        s.aiUsage.menuMode = .chosen; s.aiUsage.menuChosen = ["c/session"]  // 49% left: plain tone
+        s.aiUsage.menuChosen = ["c/session"]  // 49% left: plain tone
         s.colourMode = .monochrome
         #expect(!label(s, ai).isColoured && MenuBarRenderer.image(for: label(s, ai)).isTemplate)
         let item = AIMenuBarItem(service: ai, settings: s)
@@ -231,13 +193,13 @@ import Testing
     @Test func providersAsNameReplacesTheMark() {
         let s = settings("ai-name")
         let ai = fourRunningOut()
-        s.aiUsage.menuCount = 1
+        s.aiUsage.menuChosen = ["x/weekly"]
         let logo = width(s, ai)
         s.aiUsage.providersAs = .name
         let name = width(s, ai)
         // "ChatGPT" in 11 pt bold is far wider than the 13 pt mark.
         #expect(name > logo + 20, "logo \(logo), name \(name)")
-        #expect(label(s, ai).spokenValue == "ChatGPT Weekly 3% left, 3 more")
+        #expect(label(s, ai).spokenValue == "ChatGPT Weekly 3% left")
     }
 
     @Test func severalAccountsOfAProviderGetInitials() {
@@ -248,6 +210,7 @@ import Testing
             (codex, [limit("session", "5 hours", left: 20)]),
         ])
         let s = settings("ai-initials")
+        s.aiUsage.menuChosen = ["p/weekly", "w/session", "x/session"]
         let item = AIMenuBarItem(service: ai, settings: s)
         #expect(item.entries.map(\.initials) == ["P", "A1", nil])
         #expect(ai.initials(AIAccount(provider: .claude, label: "jane@example.com", signIn: .oauth)) == "JE")
@@ -263,7 +226,6 @@ import Testing
                 for named in [true, false] {
                     let s = settings("ai-width")
                     s.warnRed = false
-                    s.aiUsage.menuMode = .chosen
                     s.aiUsage.menuChosen = ["c/weekly", "x/session"]
                     s.aiUsage.display = display; s.aiUsage.providersAs = providers; s.aiUsage.showLimitName = named
                     var widths: [CGFloat] = []
@@ -274,13 +236,6 @@ import Testing
                 }
             }
         }
-        // "+N" keeps room for one digit: +1 and +9 are as wide.
-        let s = settings("ai-plus")
-        s.aiUsage.menuCount = 1
-        let metrics = (0..<10).map { limit("m\($0)", "M\($0)", left: Double($0 + 1)) }  // all critical, none used up
-        let two = width(s, service([(claude, Array(metrics.prefix(2)))]))
-        let ten = width(s, service([(claude, metrics)]))
-        #expect(two == ten, "+1 \(two), +9 \(ten)")
     }
 
     /// Class: the value sits right after its mark ("◆ 8% left", not "◆    8% left"), with the shortest value.
@@ -290,7 +245,6 @@ import Testing
                 for placement in MenuLabelPlacement.allCases {
                     let s = settings("ai-tight")
                     s.menuLabelPlacement = placement
-                    s.aiUsage.menuMode = .chosen
                     s.aiUsage.menuChosen = ["c/weekly"]
                     s.aiUsage.showLimitName = named; s.aiUsage.providersAs = providers
                     let ai = service([(claude, [limit("weekly", "Weekly", left: 1)])])

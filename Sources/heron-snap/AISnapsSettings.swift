@@ -6,8 +6,8 @@ import SwiftUI
 // Settings › AI Usage and its sheets (design: SettingsAIUsage, AIAccounts), from preview accounts
 // (no network, no Keychain). Each render has its own settings, removed at the end.
 
-/// The design's four accounts: Claude Personal (Heron's sign-in, Max), Claude Code's borrowed
-/// sign-in (Pro), Codex's (Plus), and OpenCode whose sign-in expired.
+/// The design's five accounts: Claude Personal (Heron's sign-in, Max), Claude Code's borrowed
+/// sign-in (Pro), Codex's (Plus), OpenCode whose sign-in expired, and the Antigravity CLI's.
 enum AISettingsSample {
     @MainActor
     static func service(_ defaults: UserDefaults, accounts: Bool = true) -> AIUsageService {
@@ -22,9 +22,10 @@ enum AISettingsSample {
         let machine = AIAccount(id: "s-claude-a", provider: .claude, label: "Attention Machine 1", signIn: .borrowed, extras: ["identity": "borrowed:claude"])
         let codex = AIAccount(id: "s-codex", provider: .codex, label: "you@example.com", signIn: .borrowed, extras: ["identity": "borrowed:codex"])
         let opencode = AIAccount(id: "s-opencode", provider: .opencode, label: "Acme workspace", signIn: .oauth)
+        let antigravity = AIAccount(id: "s-antigravity", provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed, extras: ["identity": "borrowed:antigravity"])
         let week = AIPeriod.week, session = AIPeriod.session
         service.setPreview(
-            accounts: [personal, machine, codex, opencode],
+            accounts: [personal, machine, codex, opencode, antigravity],
             readings: [
                 personal.id: AIReading(
                     plan: "Max",
@@ -46,6 +47,13 @@ enum AISettingsSample {
                 opencode.id: AIReading(
                     plan: "Go Plus", metrics: [limit("monthly", "Monthly", used: 79, period: AIPeriod.month, resetsIn: 11 * 86400)],
                     fetchedAt: now.addingTimeInterval(-3600), problem: .signInExpired),
+                antigravity.id: AIReading(
+                    metrics: [
+                        limit("gemini-5h", "Gemini 5 hours", used: 4, period: session, resetsIn: 4 * 3600 + 44 * 60),
+                        limit("gemini-weekly", "Gemini weekly", used: 8, period: week, resetsIn: 6 * 86400),
+                        AIMetric(key: "other-5h", title: "Claude and GPT 5 hours", value: .limit(used: 0, limit: 100, unit: .percent, resetsAt: nil, period: session)),
+                        limit("other-weekly", "Claude and GPT weekly", used: 26, period: week, resetsIn: 6 * 86400),
+                    ], fetchedAt: now),
             ])
         return service
     }
@@ -94,6 +102,8 @@ func renderAISettings() {
     services.notificationPermission = .allowed
     // No account yet, and neither CLI on this Mac: no borrow buttons.
     pane("empty", ai: empty, cli: AICLIPresence(claudeCode: false, codex: false))
+    // All three CLIs: the borrow buttons go one under the other.
+    pane("empty-all-clis", ai: empty, cli: AICLIPresence(claudeCode: true, codex: true, antigravity: true))
     pane("empty-codex-only", ai: empty, cli: AICLIPresence(claudeCode: false, codex: true))
 
     // The sheets, as they sit over the pane.
@@ -108,6 +118,7 @@ func renderAISettings() {
     }
     sheet(AIAccountSheet(accountID: "s-opencode", flow: flow) {}, "account-expired")
     sheet(AIAccountSheet(accountID: "s-codex", flow: flow) {}, "account-borrowed")
+    sheet(AIAccountSheet(accountID: "s-antigravity", flow: flow) {}, "account-antigravity")
     sheet(AIAddAccountSheet(flow: flow) {}, "add")
     func step(_ step: AISignInFlow.Step, _ name: String) {
         sheet(AISignInStepView(step: step, flow: nil, retry: {}, done: {}).padding(18).frame(width: 380), "signin-\(name)")
@@ -116,8 +127,10 @@ func renderAISettings() {
     if let code = OpenCodeAPI.deviceCode(["device_code": "d", "user_code": "KQ7M-2XWD", "verification_uri_complete": "https://opencode.ai/console/auth/device?code=KQ7M-2XWD"]) {
         step(.device(code), "device")
     }
+    step(.checking(.antigravity), "checking")
     step(.failed("Port 1455 is busy (Codex may be signing in). Close it and try again."), "failed")
     step(.failed("Codex is not signed in on this Mac."), "borrow-failed")
+    step(.failed("The Antigravity CLI is not signed in. Run “agy login” in Terminal, then try again."), "antigravity-failed")
     step(.done("you@example.com"), "done")
     step(.renewed("you@example.com"), "renewed")
 

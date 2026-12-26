@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Owns Heron's ONE status item (the icon in the menu bar) and its popover.
 /// The item shows the Heron mark, followed by whichever metrics the user enabled in
-/// Settings › Menu Bar; clicking it opens the overview popover (every section, Settings › Overview order).
+/// Settings › Menu Bar; clicking it opens the overview popover (every section, in the order Edit overview gives).
 /// AppKit is used directly instead of SwiftUI's MenuBarExtra for control over the image,
 /// the right-click menu and the popover.
 ///

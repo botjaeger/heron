@@ -13,7 +13,6 @@ extension SettingsPane {
         switch self {
         case .general: return .general
         case .menuBar: return .menuBar
-        case .overview: return .overview
         case .aiUsage: return .ai
         case .alerts: return .alerts
         case .updates: return .updates
@@ -21,7 +20,7 @@ extension SettingsPane {
     }
 
     /// The panes the sidebar lists. About is the About window, opened from the sidebar's footer.
-    public static let sidebar: [SettingsPane] = [.general, .menuBar, .overview, .aiUsage, .alerts, .updates]
+    public static let sidebar: [SettingsPane] = [.general, .menuBar, .aiUsage, .alerts, .updates]
 
     /// The names of the options the pane shows, so searching for one finds its pane.
     public var searchTerms: [String] {
@@ -30,32 +29,23 @@ extension SettingsPane {
             return [
                 "Open at login", "Launch at login", "Notifications", "Appearance", "Light", "Dark", "Temperature", "Celsius", "Fahrenheit", "°C", "°F",
                 "Graphs show the last", "Graph history", "History", "Clear history", "Slow down on low battery", "Reset all settings", "What’s New", "What's New",
-                "Privacy Mode", "Screen sharing", "Screen recording", "Menu bar",
+                "Privacy Mode", "Screen sharing", "Screen recording", "Look", "About Heron",
             ]
         case .menuBar:
             return [
                 "Heron icon", "Colour", "Monochrome", "Metric", "Spacing", "Compact", "Wide", "Red warnings", "Labels", "Beside", "Above",
                 "Items", "Shows as", "Order", "Label above the bar", "Show the label", "Show which sensor", "Hottest",
                 "Units", "Bytes", "Bits",
-                "AI usage", "Most urgent", "Chosen limits", "How many", "Icon only", "Always show", "Providers as",
-                "Show the limit’s name", "Show the limit's name",
-            ]
-        case .overview:
-            return [
-                "At a glance", "Tiles", "Popover", "Order", "Hide", "Show", "Restore defaults", "Selected tile",
-                "CPU", "GPU", "Memory", "Network", "Disk", "Sensors", "Battery", "Fans", "Fan speed",
-                "Bars", "Graph", "Ring", "Rings", "Numbers", "Mirrored",
-                "Show logical cores", "Show top processes", "Units", "Bytes", "Bits", "Public IP look-up",
-                "Hide disk images", "On the card", "Temperatures", "Name the hottest", "Hide unnamed",
-                "Charge limit", "Open Battery Settings", "Card shows", "Most urgent", "Pinned", "Chosen", "Summary pill",
+                "AI usage", "Limits in the menu bar", "Chosen limits", "Providers as", "Limit’s name", "Limit's name",
+                "All items", "In the menu bar", "Hidden",
             ]
         case .aiUsage:
             return [
-                "Accounts", "Add account", "Sign in", "Browser sign-in", "Device code", "Claude", "ChatGPT", "Codex", "OpenCode", "Claude Code",
+                "Accounts", "Add account", "Sign in", "Browser sign-in", "Device code", "Claude", "ChatGPT", "Codex", "OpenCode", "Claude Code", "Antigravity", "Gemini",
                 "Show usage as", "Left", "Used", "Reset times", "Pace marks", "Providers as", "Logo", "Name",
                 "Thresholds", "Warning", "Critical", "Remove account", "Usage", "Limit resets",
                 "Global shortcut", "Command line",
-            ]
+            ] + AICardOptions.searchTerms
         case .alerts:
             return [
                 "Rules", "Notifications", "Add rule", "Edit rule", "Limit repeats", "Repeat", "Battery low", "Battery health",
@@ -63,7 +53,7 @@ extension SettingsPane {
             ]
         case .updates:
             return [
-                "Check for updates automatically", "Install updates automatically", "Channel", "Stable", "Beta",
+                "Check automatically", "Check for updates automatically", "Install automatically", "Install updates automatically", "Channel", "Stable", "Beta",
                 "Check Now", "What’s New", "What's New", "Version",
             ]
         }
@@ -75,11 +65,6 @@ extension SettingsPane {
         switch self {
         case .general: return ["appearance", "temperatureUnit", "graphRange", "slowOnLowBattery"]
         case .menuBar: return ["menuItems", "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "networkInBits", "aiUsage"]
-        case .overview:
-            return [
-                "overviewOrder", "hiddenSections", "showCores", "showCPUProcesses", "showMemoryProcesses", "networkInBits",
-                "showPublicIP", "hideDiskImages", "sensorCard", "sensorCardFans", "nameHottest", "hideUnknownSensors",
-            ]
         case .aiUsage: return ["aiUsage"]
         case .alerts: return ["alertRules", "alertCooldown", "recentAlerts", "aiUsage"]
         case .updates: return ["betaUpdates"]
@@ -101,23 +86,65 @@ extension SettingsPane {
 }
 
 extension HeronPage {
-    /// Options on the Overview page, which is not a Settings pane: searching for one lists the
-    /// page ("Update every" lives there only).
+    /// A page a search lists; `options`: what matched is among its options, so it opens with them.
+    struct Match: Hashable {
+        var page: HeronPage
+        var options = false
+    }
+
+    /// What the Overview page has outside its Edit ("Update every" lives there only).
     static let overviewSearchTerms = ["Update every", "Interval", "Refresh rate", "How often"]
+    /// What its Edit has.
+    static let overviewEditTerms = ["Edit overview", "At a glance", "Tiles", "Popover", "Order", "Hide", "Show", "Hidden", "Restore defaults", "Reorder"]
 
-    /// The AppSettings keys the Overview page has a control for ("Update every"); with the panes'
-    /// keys and the internal ones, every stored key (guard: `everySettingBelongsToAPane`).
-    public static let overviewKeys = ["interval"]
+    /// What only a hardware page's Settings side has, by the names shown there and the ones they had.
+    static func optionTerms(_ part: OverviewPart) -> [String] {
+        switch part {
+        case .cpu: return ["Each core", "Show logical cores", "Show top processes"]
+        case .memory: return ["Largest apps", "Show top processes"]
+        case .network: return ["Units", "Bytes", "Bits", "Public address", "Public IP look-up"]
+        case .disk: return ["Hide disk images"]
+        case .sensors: return ["Dropdown card", "Temperatures", "Fan speed", "Fans", "Name the hottest", "Hide unnamed"]
+        case .gpu, .battery, .ai: return []
+        }
+    }
 
-    /// The pages (not panes) a search lists: the Overview page when one of its options matches.
-    public static func pagesMatching(_ query: String) -> [HeronPage] {
+    /// The AppSettings keys the Overview page has a control for: "Update every", and its Edit's
+    /// order and hidden tiles.
+    public static let overviewKeys = ["interval", "overviewOrder", "hiddenSections"]
+
+    /// The keys the Overview page and the hardware pages' Settings sides have a control for; with the
+    /// panes' keys and the internal ones, every stored key (guard: `everySettingBelongsToAPane`).
+    public static var pageKeys: [String] { overviewKeys + hardware.flatMap(optionKeys) }
+
+    /// The pages (not panes) a search lists: Overview and the hardware pages (`hardware`: the ones
+    /// this Mac has) whose name or one of whose options matches.
+    static func pagesMatching(_ query: String, hardware: [OverviewPart] = HeronPage.hardware) -> [Match] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
-        return overviewSearchTerms.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } ? [.overview] : []
+        func has(_ terms: [String]) -> Bool { terms.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
+        var found: [Match] = []
+        if has(["Overview"] + overviewSearchTerms) { found.append(Match(page: .overview)) } else if has(overviewEditTerms) { found.append(Match(page: .overview, options: true)) }
+        for part in hardware {
+            let names = [part.pageTitle, part.title] + (part == .battery ? ["Charge limit", "Open Battery Settings"] : [])
+            if has(optionTerms(part)) { found.append(Match(page: .section(part), options: true)) } else if has(names) { found.append(Match(page: .section(part))) }
+        }
+        return found
+    }
+
+    /// What a search lists, in the sidebar's order: pages, then panes. AI usage opens on its
+    /// Settings side when a card option matched.
+    static func matching(_ query: String, hardware: [OverviewPart] = HeronPage.hardware) -> [Match] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        return pagesMatching(q, hardware: hardware)
+            + SettingsPane.matching(q).map { pane in
+                Match(page: .pane(pane), options: pane == .aiUsage && AICardOptions.searchTerms.contains { $0.localizedCaseInsensitiveContains(q) })
+            }
     }
 }
 
-/// The overview order as Settings › Overview edits it (and the menu bar order Settings › Menu Bar
+/// The overview order as the Overview page's Edit changes it (and the menu bar order Settings › Menu Bar
 /// edits): drag one onto another, or step it up and down. Pure, so the tests can check it.
 enum OverviewArrange {
     /// `part` takes `target`'s place; the sections in between shift by one. Dragging down past a
@@ -156,13 +183,15 @@ extension EnvironmentValues {
 
 /// The Heron window's sidebar (Main mockup): the search field; Overview; Hardware (one row per
 /// page this Mac has a reading for); Accounts › AI usage; then, at the foot, Menu bar, Alerts and
-/// Settings, "Heron 1.0.0 · About" and the machine card. A search lists the panes it matches
-/// instead of the groups.
+/// Settings, "Heron 1.0.0 · About" and the machine card. A search lists the pages and
+/// panes it matches instead of the groups.
 struct SettingsSidebar: View {
-    @Binding var selection: HeronPage
+    var selection: HeronPage
     @Binding var query: String
     /// About is open in the page's place: the footer's About link shows it, a row closes it.
     @Binding var about: Bool
+    /// Opens a page, with its options when a search matched one of them.
+    var open: (HeronPage.Match) -> Void
     @FocusState private var searching: Bool
     @Environment(AppServices.self) private var services
     @Environment(Monitor.self) private var monitor
@@ -176,20 +205,20 @@ struct SettingsSidebar: View {
 
     var body: some View {
         let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let shown = SettingsPane.matching(query)
+        let found = HeronPage.matching(query, hardware: Self.hardware(monitor.snapshot))
         VStack(alignment: .leading, spacing: 0) {
             // Room for the window's traffic lights.
             Color.clear.frame(height: 44)
             searchField.padding(.horizontal, 12)
             Color.clear.frame(height: 10)
             if searched {
-                let pages = HeronPage.pagesMatching(query)
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(pages, id: \.self) { _ in row(.overview, title: "Overview", icon: .overview, color: Theme.muted) }
-                    ForEach(shown) { pane in row(.pane(pane), title: pane.title, icon: pane.icon, color: Theme.muted) }
+                    ForEach(found, id: \.page) { match in
+                        row(match.page, title: Self.resultTitle(match.page), icon: Self.icon(match.page), color: Theme.muted, options: match.options)
+                    }
                 }
                 .padding(.horizontal, 8)
-                if shown.isEmpty && pages.isEmpty {
+                if found.isEmpty {
                     Text("No settings match “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
                         .font(.system(size: 12)).foregroundStyle(Theme.muted)
                         .padding(.horizontal, 16).padding(.vertical, 6)
@@ -231,12 +260,8 @@ struct SettingsSidebar: View {
                 .font(.system(size: 13))
                 .focused($searching)
                 .accessibilityLabel("Search settings")
-                // Return opens the first pane that matches.
-                .onSubmit {
-                    if let first = HeronPage.pagesMatching(query).first ?? SettingsPane.matching(query).first.map({ .pane($0) }) {
-                        selection = first; about = false
-                    }
-                }
+                // Return opens the first page that matches.
+                .onSubmit { if let first = HeronPage.matching(query, hardware: Self.hardware(monitor.snapshot)).first { open(first) } }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
@@ -244,11 +269,24 @@ struct SettingsSidebar: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.wellRadius).strokeBorder(Color.accentColor, lineWidth: searching ? 2 : 0))
     }
 
-    private func row(_ page: HeronPage, title: String, icon: HeronIcon, color: Color) -> some View {
+    /// A search result's name: a pane by its own ("Updates"), not the Settings page it is on.
+    private static func resultTitle(_ page: HeronPage) -> String {
+        if case .pane(let pane) = page { return pane.title }
+        return page.title
+    }
+
+    private static func icon(_ page: HeronPage) -> HeronIcon {
+        switch page {
+        case .overview: return .overview
+        case .section(let part): return part.icon
+        case .pane(let pane): return pane.icon
+        }
+    }
+
+    private func row(_ page: HeronPage, title: String, icon: HeronIcon, color: Color, options: Bool = false) -> some View {
         let on = page.sidebarRow == selection.sidebarRow && !about
         return Button {
-            selection = page
-            about = false
+            open(HeronPage.Match(page: page, options: options))
         } label: {
             HStack(spacing: 10) {
                 HeronIconView(icon, size: 17, weight: 2).foregroundStyle(color).frame(width: 18)
@@ -395,7 +433,7 @@ struct SettingsSegments<Value: Hashable>: View {
 
 /// A segmented control whose segments are as wide as their words (the native one makes every
 /// segment as wide as the widest): Settings › Menu Bar's one-row Appearance needs the room.
-/// `fill`: the segments share the width they are given (Settings › Overview's Card | Panel).
+/// `fill`: the segments share the width they are given.
 struct CompactSegments<Value: Hashable>: View {
     var title: String
     @Binding var selection: Value
@@ -427,7 +465,7 @@ struct SettingsCaption: View {
     }
 }
 
-/// "DISPLAY" over a card of rows: a group in a Settings pane.
+/// A card of rows under its name in small caps ("DISPLAY"): a group in a Settings pane.
 struct SettingsGroup<Content: View>: View {
     var title: String
     var top: CGFloat = 18
@@ -436,9 +474,10 @@ struct SettingsGroup<Content: View>: View {
         self.title = title; self.top = top; self.content = content()
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SettingsCaption(title)
-            SettingsCard { content }
+        SettingsCard {
+            SettingsCaption(title).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 2)
+            content
+            Color.clear.frame(height: 4)
         }
         .padding(.top, top)
         .accessibilityElement(children: .contain)

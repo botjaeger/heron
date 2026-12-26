@@ -1,4 +1,5 @@
-//! What each provider's reply means (`AIProviders`): Claude, ChatGPT (Codex) and OpenCode.
+//! What each provider's reply means (`AIProviders`): Claude, ChatGPT (Codex), OpenCode and
+//! Antigravity.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -395,5 +396,80 @@ pub mod opencode {
     pub fn is_no_subscription(status: i64, body: &Object) -> bool {
         let error = object(body.get("error")).and_then(|e| text(e.get("type")));
         status == 403 && error == Some("EntitlementError")
+    }
+}
+
+pub mod antigravity {
+    use super::*;
+
+    /// Each model group's weekly and 5-hour limits, from the report `agy usage --json` prints. A
+    /// limit without a remaining fraction is skipped: unknown is not used up. None when the report
+    /// has no groups, or limits came and none reads.
+    pub fn usage(body: &Object, now: f64) -> Option<Vec<Metric>> {
+        let data = object(body.get("command")).and_then(|c| object(c.get("data")))?;
+        let (mut out, mut sent) = (Vec::new(), 0);
+        let mut keys = HashSet::new();
+        for g in objects(data.get("groups"))? {
+            let family = family(text(g.get("name")).unwrap_or_default());
+            for b in objects(g.get("buckets")).unwrap_or_default() {
+                sent += 1;
+                let Some(left) = number(b.get("remaining_fraction")) else {
+                    continue;
+                };
+                let (window, used) = (window(b), clamp_percent((1.0 - left) * 100.0));
+                let name = window.map_or(text(b.get("name")).unwrap_or_default(), |w| w.0);
+                let title = [family, name]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let key = text(b.get("id")).map_or_else(|| title.to_lowercase(), str::to_owned);
+                if title.is_empty() || !keys.insert(key.clone()) {
+                    continue;
+                }
+                let period = window.map(|w| w.1);
+                // A date at or before 1970 stands for no reset. Nothing used and a whole 5 hours
+                // ahead (the CLI takes some seconds): not started.
+                let resets_at = date(b.get("reset_time")).filter(|at| {
+                    let not_started = period == Some(SESSION)
+                        && used == 0.0
+                        && (at - now - SESSION).abs() <= 60.0;
+                    *at > 0.0 && !not_started
+                });
+                let value = MetricValue::Limit {
+                    used,
+                    limit: 100.0,
+                    unit: Unit::Percent,
+                    resets_at,
+                    period,
+                };
+                out.push(Metric::new(&key, &title, value));
+            }
+        }
+        (!out.is_empty() || sent == 0).then_some(out)
+    }
+
+    /// "Gemini Models" is "Gemini".
+    fn family(name: &str) -> &str {
+        name.strip_suffix(" Models")
+            .or_else(|| name.strip_suffix(" models"))
+            .unwrap_or(name)
+    }
+
+    /// The window a limit's `window`, id or name says; none for one Heron does not know.
+    fn window(bucket: &Object) -> Option<(&'static str, f64)> {
+        let words = ["window", "id", "name"]
+            .into_iter()
+            .filter_map(|field| text(bucket.get(field)))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        if words.contains("week") {
+            return Some(("weekly", WEEK));
+        }
+        ["5h", "5-hour", "5 hour", "five", "session"]
+            .iter()
+            .any(|w| words.contains(w))
+            .then_some(("5 hours", SESSION))
     }
 }

@@ -43,8 +43,8 @@ import Testing
     }
 
     @Test func theCardMenuOpensItsSectionAndNeverHidesTheLastCard() {
-        #expect(CardMenu.route(.disk) == SettingsRoute(.overview, section: .disk))
-        #expect(CardMenu.route(.cpu).pane == .overview)
+        #expect(CardMenu.route(.disk).page == .section(.disk) && CardMenu.route(.disk).edits)
+        #expect(CardMenu.route(.ai) == .aiUsageSettings)
         #expect(CardMenu.canHide(.cpu, shown: [.cpu, .gpu]))
         #expect(!CardMenu.canHide(.cpu, shown: [.cpu]))
         #expect(!CardMenu.canHide(.battery, shown: [.cpu]))

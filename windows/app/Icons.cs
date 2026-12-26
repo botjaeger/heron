@@ -63,7 +63,7 @@ static class Icons
         Child = Icon(Of(section), 16, Theme.Colour(section)),
     };
 
-    /// <summary>The app's mark on its paper tile. Its colours are the same in both modes.</summary>
+    /// <summary>The app's mark on its midnight tile. Its colours are the same in both modes.</summary>
     public static FrameworkElement Mark(double size)
     {
         var s = HeronShape.Icon;
@@ -76,20 +76,18 @@ static class Icons
             Canvas.SetTop(dot, (y - radius) * scale);
             return dot;
         }
-        var track = Line(HeronShape.ArcData(s, HeronShape.To), scale, Fixed(Palette.MarkNavy), s.Stroke);
-        track.Opacity = 0.12;
+        var track = Line(HeronShape.ArcData(s, HeronShape.To), scale, Fixed(Palette.Paper), s.Stroke);
+        track.Opacity = 0.18;
         var eye = HeronShape.Eye(s);
         return new Border
         {
             Width = size,
             Height = size,
             CornerRadius = new(size * 0.24),
-            Background = Fixed(Palette.Paper),
-            BorderBrush = Fixed(Palette.PaperEdge),
-            BorderThickness = new(1),
+            Background = Fixed(Palette.MarkNavy),
             Child = Square(size, track, Line(HeronShape.ArcData(s, HeronShape.Needle), scale, Fixed(Palette.Coral), s.Stroke),
                 Fill(HeronShape.BeakData(s), Palette.CoralFold), Fill(HeronShape.UpperBeakData(s), Palette.Coral),
-                Dot(HeronShape.CenterX, HeronShape.CenterY, s.Head, Palette.MarkNavy), Dot(eye.X, eye.Y, 1.8, Palette.Paper)),
+                Dot(HeronShape.CenterX, HeronShape.CenterY, s.Head, Palette.Paper), Dot(eye.X, eye.Y, 1.8, Palette.MarkNavy)),
         };
     }
 

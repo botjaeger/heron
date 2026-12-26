@@ -17,6 +17,17 @@ import Testing
         #expect(AIMenuBarItem.widest == "100%")
     }
 
+    /// The window is short in the menu bar only: "5H", never "5 HOURS".
+    @Test(arguments: [
+        ("5 hours", "5H"), ("Weekly", "1W"), ("Monthly", "1M"), ("Gemini 5 hours", "GEMINI 5H"), ("Claude and GPT weekly", "CLAUDE AND GPT 1W"),
+        ("Spark weekly", "SPARK 1W"), ("Sonnet", "SONNET"), ("Biweekly", "BIWEEKLY"),
+    ])
+    func theMenuBarShortensTheWindow(title: String, tag: String) {
+        var short = line
+        short.metric.title = title
+        #expect(AIMenuBarItem.menuTag(short) == tag)
+    }
+
     @Test func theSpokenValueKeepsTheWord() {
         #expect(AIMenuBarItem.valueText(line, .left).hasSuffix("left"))
     }

@@ -18,7 +18,7 @@ import Testing
                 #expect(!file.text.contains(call), "\(file.name) uses \(call): use dragReorder")
             }
         }
-        for name in ["SettingsMenuBar.swift", "SettingsOverview.swift", "SettingsAIUsage.swift", "SettingsOverviewAI.swift"] {
+        for name in ["SettingsMenuBar.swift", "OverviewEdit.swift", "SettingsAIUsage.swift", "AICardOptions.swift"] {
             let text = sourceFiles("HeronUI").first { $0.name == name }?.text ?? ""
             #expect(text.contains(".dragReorder("), "\(name) has a reorderable list without dragReorder")
         }
@@ -27,13 +27,13 @@ import Testing
     /// Defect: "Update every" was on the Overview page and in Settings › General. It lives on the
     /// Overview page only, and searching for it finds that page.
     @Test func updateEveryIsOnTheOverviewPageOnly() throws {
-        let view = try #require(sourceFiles("HeronUI").first { $0.name == "SettingsView.swift" }?.text)
-        let general = String(view[view.range(of: "private struct GeneralPane")!.lowerBound...])
+        let general = try #require(sourceFiles("HeronUI").first { $0.name == "SettingsGeneral.swift" }?.text)
+        #expect(general.contains("struct GeneralPane"))
         #expect(!general.contains("\"Update every\""))
         #expect(!general.contains("$settings.interval"))
         #expect(SettingsPane.matching("update every").isEmpty)
-        #expect(HeronPage.pagesMatching("update every") == [.overview])
-        #expect(HeronPage.pagesMatching("  INTERVAL ") == [.overview])
+        #expect(HeronPage.pagesMatching("update every") == [.init(page: .overview)])
+        #expect(HeronPage.pagesMatching("  INTERVAL ") == [.init(page: .overview)])
         #expect(HeronPage.pagesMatching("").isEmpty && HeronPage.pagesMatching("spacing").isEmpty)
     }
 

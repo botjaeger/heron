@@ -37,9 +37,11 @@ public final class AIUsageService {
         switch provider {
         case .claude: return BorrowedSignIn.claude()
         case .codex: return BorrowedSignIn.codex().map(\.0)
-        case .opencode: return nil
+        case .opencode, .antigravity: return nil
         }
     }
+    /// The Antigravity CLI's answer (tests replace this).
+    @ObservationIgnored var antigravityUsage: () async -> AntigravityCLI.Answer = { await AntigravityCLI.usage() }
     @ObservationIgnored var codexLog: () async -> AIReading? = { await BorrowedSignIn.codexFromLog() }
     /// Today and Yesterday in local days from the Codex session logs (tests replace this).
     @ObservationIgnored var codexDays: (AIAccount) async -> [AIMetric] = { await BorrowedSignIn.codexDayRows(for: $0) }
@@ -256,6 +258,8 @@ public final class AIUsageService {
 
     /// One account's read, with renewal and the hourly secondary reads.
     public func read(_ a: AIAccount, forceHourly: Bool) async -> AIReading {
+        // Its CLI holds the sign-in and makes the request: no token, nothing hourly.
+        if a.provider == .antigravity { return await readAntigravity() }
         guard var t = await usableTokens(a) else {
             if a.provider == .codex, a.signIn == .borrowed, let log = await codexLog() { return log }
             return AIReading(problem: .signInExpired)
@@ -264,9 +268,10 @@ public final class AIUsageService {
         let hourlyDue =
             forceHourly ? (lastHourly[a.id].map { now.timeIntervalSince($0) > 15 * 60 } ?? true) : (lastHourly[a.id].map { now.timeIntervalSince($0) > Self.hourly } ?? true)
         do {
-            var (status, body, http) = try await get(usageRequest(a, t))
-            if status == 401, a.signIn == .oauth, let renewed = await renew(a, t, force: true) {
-                t = renewed; (status, body, http) = try await get(usageRequest(a, t))
+            guard let request = usageRequest(a, t) else { return AIReading(problem: .unreadable) }
+            var (status, body, http) = try await get(request)
+            if status == 401, a.signIn == .oauth, let renewed = await renew(a, t, force: true), let again = usageRequest(a, renewed) {
+                t = renewed; (status, body, http) = try await get(again)
             }
             if status == 401 || status == 403 && a.provider != .opencode {
                 if a.provider == .codex, a.signIn == .borrowed, let log = await codexLog() { return log }
@@ -303,12 +308,25 @@ public final class AIUsageService {
                 let captured = http?.value(forHTTPHeaderField: "Date").flatMap { DateFormatter.http.date(from: $0) } ?? now
                 guard let m = OpenCodeAPI.map(usage: body, capturedAt: captured) else { return AIReading(problem: .unreadable) }
                 metrics = m
+            case .antigravity: metrics = []
             }
             metrics += cache?.extras.filter { e in !metrics.contains { $0.key == e.key } } ?? []
             return AIReading(plan: cache?.plan, metrics: metrics, grants: grants, fetchedAt: now)
         } catch {
             if a.provider == .codex, a.signIn == .borrowed, let log = await codexLog() { return log }
             return AIReading(problem: error is NotJSON ? .unreadable : .offline)
+        }
+    }
+
+    private func readAntigravity() async -> AIReading {
+        switch await antigravityUsage() {
+        case .usage(let data):
+            let now = Date()
+            guard let body = AIParse.json(data), let metrics = AntigravityAPI.map(usage: body, now: now) else { return AIReading(problem: .unreadable) }
+            return AIReading(metrics: metrics, fetchedAt: now)
+        case .signedOut: return AIReading(problem: .signInExpired)
+        case .missing: return AIReading(problem: .tool(AntigravityCLI.notInstalled))
+        case .failed: return AIReading(problem: .tool(AntigravityCLI.noAnswer))
         }
     }
 
@@ -352,16 +370,18 @@ public final class AIUsageService {
             {
                 plan = OpenCodeAPI.plan(status: b)
             }
+        case .antigravity: break
         }
         guard exists(a.id) else { return }
         hourlyCache[a.id] = (plan, extras, grants)
     }
 
-    private func usageRequest(_ a: AIAccount, _ t: AITokens) -> URLRequest {
+    private func usageRequest(_ a: AIAccount, _ t: AITokens) -> URLRequest? {
         switch a.provider {
         case .claude: return ClaudeAPI.request(ClaudeAPI.usageURL, token: t.access)
         case .codex: return CodexAPI.request(CodexAPI.usageURL, token: t.access, account: a.extras["chatgpt_account_id"])
         case .opencode: return OpenCodeAPI.request(OpenCodeAPI.usageURL, token: t.access, org: a.extras["org_id"])
+        case .antigravity: return nil
         }
     }
 
@@ -425,6 +445,7 @@ public final class AIUsageService {
             case .opencode:
                 (status, body) = try await AIAuth.postForm(
                     OpenCodeAPI.tokenURL, [("client_id", OpenCodeAPI.clientID), ("grant_type", "refresh_token"), ("refresh_token", refresh)], session: session)
+            case .antigravity: return nil
             }
             guard (200..<300).contains(status), var new = AIAuth.tokens(from: body, jwtExpiry: a.provider == .codex) else {
                 // Sign out only when the refused refresh token is still the one stored: a stale
@@ -483,7 +504,7 @@ public final class AIUsageService {
                 case "no_credit": outcome = .noCredit
                 default: outcome = .failed("Refused")
                 }
-            case .opencode: outcome = .noCredit
+            case .opencode, .antigravity: outcome = .noCredit
             }
         } catch { return .failed(error is NotJSON ? "Not confirmed; try again" : "Not reachable") }
         // Removed while the claim was out: `remove` already forgot its request ids; keep nothing.

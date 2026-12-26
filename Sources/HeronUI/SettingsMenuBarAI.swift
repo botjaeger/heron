@@ -2,31 +2,31 @@ import AppKit
 import HeronCore
 import SwiftUI
 
-/// Settings › Menu Bar with AI usage selected: what the item shows (the most urgent limits or the
-/// ones you choose), the limits in the menu bar as a checklist grouped by account, how many "most
-/// urgent" shows, Always show, providers as logo or name, and the limit's name.
-/// Everything is stored in `AppSettings.aiUsage`.
+/// A checkbox's box, for a row that is ticked by clicking it.
+struct CheckMark: View {
+    var on: Bool
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 3).fill(on ? Theme.navy : Theme.sheet)
+            if !on { RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.muted, lineWidth: 1.5) }
+            if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white) }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// Settings › Menu Bar with AI usage selected: the limits in the menu bar as a checklist grouped by
+/// account, providers as logo or name, and the limit's name. Everything is stored in
+/// `AppSettings.aiUsage`.
 struct AIMenuBarOptions: View {
-    var dark: Bool
-    var shown: Bool
     @Environment(AppSettings.self) private var settings
     /// Optional: without the service (no accounts yet) the lists are empty, never invented.
     @Environment(AIUsageService.self) private var ai: AIUsageService?
 
     var body: some View {
-        @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 0) {
-            row("Shows", settings.aiUsage.menuMode == .mostUrgent ? "The limits running out first" : "Exactly the limits ticked below", stacked: true) {
-                CompactSegments(
-                    title: "Which AI limits show in the menu bar", selection: $settings.aiUsage.menuMode,
-                    options: [(.mostUrgent, "Most urgent"), (.chosen, "Chosen")], size: 12)
-            }
-            if !shown {
-                Text("Hidden from the menu bar. Turn it on in the list to show it.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.top, 6)
-            }
-            checklist.padding(.top, 10)
-            options.padding(.top, 6)
+        VStack(alignment: .leading, spacing: 10) {
+            checklist
+            options
         }
     }
 
@@ -75,19 +75,21 @@ struct AIMenuBarOptions: View {
                 Text("Add an account in AI usage to choose its limits.")
                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.element.account.id) { i, group in
-                        if i > 0 { DashedRule() }
-                        groupView(group.account, group.lines)
+                // Many accounts scroll in the box, so the options under it stay in the window.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(groups.enumerated()), id: \.element.account.id) { i, group in
+                            if i > 0 { DashedRule() }
+                            groupView(group.account, group.lines)
+                        }
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 2)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 2)
+                .frame(maxHeight: 260)
+                .fixedSize(horizontal: false, vertical: true)
                 .background(PaperWell(radius: Paper.radius))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Limits in the menu bar")
-                .opacity(settings.aiUsage.menuMode == .chosen ? 1 : 0.45)
-                .disabled(settings.aiUsage.menuMode != .chosen)
-                .help(settings.aiUsage.menuMode == .chosen ? "" : "Shows: Chosen picks the limits ticked here")
             }
         }
     }
@@ -115,12 +117,7 @@ struct AIMenuBarOptions: View {
             setChosen(id, !on)
         } label: {
             HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 3).fill(on ? Theme.navy : Theme.sheet)
-                    if !on { RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.muted, lineWidth: 1.5) }
-                    if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white) }
-                }
-                .frame(width: 16, height: 16)
+                CheckMark(on: on)
                 Text(line.metric.title).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(AIMenuBarItem.valueText(line, settings.aiUsage.display)).font(.system(size: 12)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
@@ -146,39 +143,19 @@ struct AIMenuBarOptions: View {
         @Bindable var settings = settings
         let display = settings.aiUsage.display
         let value = lines.first.map { AIMenuBarItem.menuText($0, display) } ?? (display == .left ? "49%" : "51%")
-        let tag = lines.first?.metric.title.uppercased() ?? "WEEKLY"
-        let urgent = settings.aiUsage.menuMode == .mostUrgent
+        let tag = lines.first.map(AIMenuBarItem.menuTag) ?? "1W"
         return VStack(spacing: 0) {
-            greyed(urgent, why: "For Most urgent only") {
-                row("How many", "For Most urgent; more show as “+N”", stacked: true) {
-                    CompactSegments(
-                        title: "How many limits Most urgent shows", selection: $settings.aiUsage.menuCount,
-                        options: [(0, "Icon only")] + (1...5).map { ($0, "\($0)") })
-                }
-            }
-            greyed(urgent, why: "For Most urgent only") {
-                row("Always show", "Pinned, running out, use it or lose it, then used up") {
-                    SettingsSwitch(title: "Always show limits, not only those running out", isOn: $settings.aiUsage.alwaysShow)
-                }
-            }
-            row("Providers as", "Each limit starts with its provider’s logo, or its name", stacked: true) {
+            row("Providers as", nil) {
                 CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")], size: 12)
             }
-            row("Show the limit’s name", "“\(tag) \(value)” or just “\(value)”; Labels sets beside or above") {
+            row("Limit’s name", settings.aiUsage.showLimitName ? "“\(tag) \(value)”" : "Only “\(value)”") {
                 SettingsSwitch(title: "Show the limit’s name", isOn: $settings.aiUsage.showLimitName)
             }
         }
     }
 
-    /// An option this mode can't use: faded, not clickable, its reason as the tooltip.
-    private func greyed<Content: View>(_ ok: Bool, why: String, @ViewBuilder content: () -> Content) -> some View {
-        content().opacity(ok ? 1 : 0.45).disabled(!ok).help(ok ? "" : why)
-    }
-
-    /// `stacked`: a segmented control under its words, as on the Menu bar page's own options.
-    private func row<Control: View>(_ title: String, _ hint: String?, stacked: Bool = false, @ViewBuilder control: () -> Control) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
+    private func row<Control: View>(_ title: String, _ hint: String?, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 14, weight: .semibold)).fixedSize()
                 if let hint {
@@ -190,6 +167,6 @@ struct AIMenuBarOptions: View {
         }
         .padding(.vertical, 10)
         .frame(minHeight: 44)
-        .overlay(alignment: .bottom) { DashedRule() }
+        .overlay(alignment: .top) { DashedRule() }
     }
 }

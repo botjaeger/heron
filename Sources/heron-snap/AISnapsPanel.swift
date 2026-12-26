@@ -4,7 +4,7 @@ import HeronUI
 import SwiftUI
 
 // The AI usage card in the overview, its panel (one card per account), the resets list with its
-// confirmation, the empty and problem states, and Settings › Overview with AI usage selected, from
+// confirmation, the empty and problem states, and the card's options in AI usage › Settings, from
 // preview accounts (no network, no Keychain). Each render has its own settings, removed at the end.
 
 /// The resets board's accounts: Claude (Weekly 86% used, refilling in 2 d 6 h; one Weekly reset
@@ -140,7 +140,7 @@ func renderAIPanel() {
     // The popover with the card, moved up so it is in view, and its options.
     func popover(_ name: String, _ configure: @escaping (AppSettings) -> Void = { _ in }) {
         let s = settings { s in
-            s.setOverviewOrder([.cpu, .ai]); configure(s)
+            s.setOverviewOrder([.cpu, .ai]); s.aiUsage.cardChosen = ["codex/session", "claude-p/weekly", "opencode/monthly"]; configure(s)
         }
         render(PopoverView(kind: .overview).environment(s).environment(service), "ai-popover-\(name)")
     }
@@ -151,6 +151,17 @@ func renderAIPanel() {
     popover("card-chosen-five") { s in
         s.aiUsage.cardShows = .chosen; s.aiUsage.cardRows = 5
         s.aiUsage.cardChosen = ["opencode/monthly", "claude-p/weekly", "codex/spark", "claude-a/session", "opencode/weekly"]
+    }
+    // Antigravity's four limits, the longest names: the card, the panel and the menu bar.
+    let antigravity = AISettingsSample.service(scratch("antigravity"))
+    let itsLimits = ["gemini-5h", "gemini-weekly", "other-5h", "other-weekly"].map { "s-antigravity/" + $0 }
+    for providers in AIUsageSettings.ProvidersAs.allCases {
+        let s = settings { s in
+            s.setOverviewOrder([.cpu, .ai])
+            s.aiUsage.cardShows = .chosen; s.aiUsage.cardRows = 5; s.aiUsage.cardChosen = itsLimits; s.aiUsage.providersAs = providers
+        }
+        render(PopoverView(kind: .overview).environment(s).environment(antigravity), "ai-popover-antigravity-\(providers.rawValue)")
+        render(PopoverView(kind: .ai).environment(s).environment(antigravity), "ai-panel-antigravity-\(providers.rawValue)")
     }
     let none = AIUsageService(defaults: scratch("none"), tokens: MemoryTokenStore())
     render(PopoverView(kind: .overview).environment(settings { $0.setOverviewOrder([.cpu, .ai]) }).environment(none), "ai-popover-no-accounts")
@@ -209,18 +220,44 @@ func renderAIPanel() {
     waiting.setPreview(accounts: [AIAccount(id: "c", provider: .claude, label: "Personal", signIn: .oauth)], readings: [:])
     panel("no-reported", ai: waiting)
 
-    // Settings › Overview with AI usage selected.
-    let size = CGSize(width: SettingsView.size.width, height: SettingsView.size.height)
-    func settingsRender(_ name: String, ai: AIUsageService = service, _ configure: (AppSettings) -> Void = { _ in }) {
+    // The card's options, in AI usage › Settings, at both window sizes; and Edit overview with AI usage.
+    let sizes = [("", SettingsView.size), ("-wide", SettingsView.comfortableSize)]
+    func options(_ name: String, ai: AIUsageService = service, _ configure: (AppSettings) -> Void = { _ in }) {
+        for (suffix, size) in sizes {
+            render(
+                SettingsView(route: .options(.ai)).environment(settings(configure)).environment(ai), "ai-card-options-\(name)\(suffix)",
+                width: size.width, height: size.height)
+        }
+    }
+    func choose(_ s: AppSettings) {
+        s.aiUsage.cardShows = .chosen; s.aiUsage.cardChosen = ["codex/weekly", "claude-p/weekly"]
+    }
+    options("pinned") { $0.aiUsage.cardShows = .pinned }
+    options("chosen", choose)
+    options("none-chosen") {
+        $0.aiUsage.cardShows = .chosen; $0.aiUsage.cardChosen = []
+    }
+    options("no-accounts", ai: none)
+    let many = AIUsageService(defaults: scratch("many"), tokens: MemoryTokenStore())
+    let week = AIPeriod.week
+    let accounts = (1...20).map { AIAccount(id: "m\($0)", provider: $0.isMultiple(of: 2) ? .codex : .claude, label: "a.long.account.name.\($0)@example.com", signIn: .oauth) }
+    many.setPreview(
+        accounts: accounts,
+        readings: Dictionary(
+            uniqueKeysWithValues: accounts.enumerated().map { i, a in
+                let metric = AIMetric(
+                    key: "weekly", title: "Weekly",
+                    value: .limit(used: Double(i * 5), limit: 100, unit: .percent, resetsAt: Date().addingTimeInterval(3 * 86400), period: week))
+                return (a.id, AIReading(plan: "Pro", metrics: [metric], fetchedAt: Date()))
+            }))
+    options("many", ai: many) {
+        $0.aiUsage.cardShows = .chosen; $0.aiUsage.cardChosen = (1...4).map { "m\($0)/weekly" }
+    }
+    for (suffix, size) in sizes {
         render(
-            SettingsView(pane: .overview, section: .ai).environment(settings(configure)).environment(ai),
-            "ai-settings-overview-\(name)", width: size.width, height: size.height)
+            SettingsView(page: .overview, editing: true).environment(settings(choose)).environment(service), "ai-overview-edit\(suffix)",
+            width: size.width, height: size.height)
     }
-    settingsRender("most-urgent")
-    settingsRender("chosen") { s in
-        s.aiUsage.cardShows = .chosen; s.aiUsage.cardChosen = ["codex/weekly", "claude-p/weekly"]; s.aiUsage.cardRows = 2
-    }
-    settingsRender("no-accounts", ai: none)
 
     for suite in suites { UserDefaults.standard.removePersistentDomain(forName: suite) }
 }

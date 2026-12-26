@@ -61,11 +61,11 @@ percentage, a bar graph or a gauge; memory used or available GB and pressure; th
 GPU or SSD temperature; network up and down; disk free, used or %; fans in rpm or % of maximum;
 the battery icon and %; AI plan limits. Plus colour, spacing, the icon, "turn red", and labels
 beside their value or above it (`AppSettings.menuLabelPlacement`; the AI label stacks too). The
-items are dragged into order; the page previews the item live (`MenuBarStrip`, the same strip
-Settings › General's Menu bar card shows) on a light or dark bar, normal or hot.
+items are dragged into order; the page previews the item live (`MenuBarStrip`) on a light or dark
+bar, normal or hot.
 
 **Popover and panels.** Clicking the item opens the overview: every section as a card in
-Settings › Overview order, top processes with their app's icon (`ProcessIcon`: the running app's,
+the order set on the Overview page (Edit), top processes with their app's icon (`ProcessIcon`: the running app's,
 else its bundle's, else `DefaultProcessIcon`). Resting the pointer on a card (or clicking it, or
 ↑ ↓ → Return) opens its detail panel beside the popover; resting on a row with a history opens that
 history beside the panel, like a submenu, 1 minute to 24 hours. Esc steps back. Its footer opens
@@ -75,11 +75,15 @@ views, so Heron idles at about 1% CPU.
 **The Heron window.** One window (`SettingsView`, routed by `SettingsRoute`) with a sidebar of
 pages over the machine card: Overview (`OverviewPage`: Right now, the most serious state from
 `Warnings` and the AI limits; the quick column; At a glance tiles in overview order; Update every,
-1 s, 2 s, 5 s or 1 min, bound to the sampling interval), one page per hardware section
-(`HeronPages`: range, chart with the hover time in local time, stat cards, Details rows whose
-history opens inline), AI usage, Menu bar, Alerts (the rules, then Recent: the last 20
-notifications sent, local time, `AppSettings.recentAlerts`) and Settings (General, Overview,
-Updates). ⌘, opens Settings › General; About and What's New open inside the window. Every list in
+1 s, 2 s, 5 s or 1 min, bound to the sampling interval; Edit, `OverviewEditor`: drag the tiles into
+order and show or hide each, beside a live overview), one page per hardware section
+with two sides (`HeronPages`: `DetailPageModel`, what each page shows). Usage, `PageUsage`: one
+chart with the hover time in local time, the readings under it that it draws, then the cores, bars
+and lists, whose histories a click puts in that chart. Settings, `PageOptions`: the section's menu
+bar item, its dropdown card and its panel, each drawn live with its switch and options. Then
+AI usage (its Settings side holds the AI card's options, `AICardOptions`), Menu bar, Alerts (the
+rules, then Recent: the last 20 notifications sent, local time, `AppSettings.recentAlerts`) and
+Settings (General, Updates). ⌘, opens Settings › General; About and What's New open inside the window. Every list in
 it is reordered by dragging (`dragReorder`). The window's charts stop redrawing while it is not
 active; sampling, the menu bar and alerts go on.
 
@@ -106,23 +110,28 @@ anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying
 | Claude usage | `api.anthropic.com/api/oauth/usage` (5 hours, Weekly, Sonnet, scoped models, Extra usage), `…/usage?cedar_ember=1` (limit resets and their kind), `/api/oauth/profile` (plan) | undocumented |
 | ChatGPT usage | `chatgpt.com/backend-api/wham/usage`, `…/rate-limit-reset-credits`, `…/analytics/daily-workspace-usage-counts` (tokens, last 30 days); Today and Yesterday in local days from the Codex CLI's session logs (`$CODEX_HOME/sessions/**/*.jsonl`, `token_count` events), read only | undocumented |
 | OpenCode usage | `opencode.ai/zen/go/v1/usage`, `/console/api/go/status` (plan) | undocumented |
+| Antigravity usage | `agy usage --json`, the Antigravity CLI's own command (each model group's weekly and 5-hour limits) | yes |
 
 Heron never writes the SMC, pmset or any system setting, and has no root helper.
 
 ## AI plan usage
 
-Claude, ChatGPT (Codex) and OpenCode limits, following [OpenUsage](https://github.com/robinebers/openusage)
+Claude, ChatGPT (Codex), OpenCode and Antigravity limits, following [OpenUsage](https://github.com/robinebers/openusage)
 (MIT): the same endpoints, sign-in flows and ranking rules, in Heron's own design.
 
 - **Sign-ins.** Browser sign-in (Claude, ChatGPT) or a device code (OpenCode); tokens live in
   Heron's own Keychain items (`app.heron.ai.accounts`) and renew themselves. "Use Claude Code's
   sign-in" / "Use Codex's sign-in" borrow the login the CLI saved: read each time, never renewed or
-  written back (a renewal would sign the CLI out). "Sign in again…" (the AI usage page, the panel;
+  written back (a renewal would sign the CLI out).
+  Antigravity only has the CLI's sign-in: Heron runs `agy usage --json` (`AntigravityCLI`) and never
+  sees the Google sign-in, because Google does not let other apps use it. Signed out, it asks for
+  `agy login` in Terminal; Heron never starts that sign-in. The report has no plan, money or tokens. "Sign in again…" (the AI usage page, the panel;
   only once a sign-in has expired) replaces an account's sign-in and keeps its name, place and settings; another login is refused.
 - **Refresh.** Every 5 minutes, one request per account at a time, with backoff and `Retry-After`.
-  Nothing else leaves the Mac; the only AI network calls are the endpoints in `AIProviders.swift`.
-- **The panel.** Every account's limits, money and tokens. The overview card shows the most urgent
-  limits (pinned, then running out, then burning fast), the ones pinned, or the ones you chose.
+  Nothing else leaves the Mac; the only AI network calls are the endpoints in `AIProviders.swift`
+  and the ones the Antigravity CLI makes.
+- **The panel.** Every account's limits, money and tokens. The overview card shows the limits you
+  chose, or the ones pinned; the menu bar item the ones ticked in Settings › Menu bar.
 - **Limit resets.** Each reset says what it refills: Claude marks grants as 5-hour, weekly, Fable
   or full (`ClaudeAPI.kind`, the rule Claude Code uses); ChatGPT credits always refill the 5-hour
   and weekly limits (full). Which rows a reset refills comes from the grant's `clears` (Claude) or
@@ -151,8 +160,8 @@ Learned on an M3 Max:
   start-up scan) is filtered to 5–130 °C (`SensorNaming.plausible`).
 - There are 58 CPU hotspots; single ones touch 99 °C under ordinary load. A component's temperature
   is the average of its sensors (`SensorStats`); "Hottest sensor" is the maximum.
-- 160 of 274 temperature keys have no known name; they are only read while Settings › Overview ›
-  Sensors › "Hide unnamed" is off.
+- 160 of 274 temperature keys have no known name; they are only read while Sensors ›
+  Settings › "Hide unnamed" is off.
 - Binned chips skip core numbers (no `cpu9`), so cores are ordered by `cpu-id`, not by name.
 - IOReport energy arrives in lumps every ~2 s; `PowerWindow` averages lumps over 10 s.
 - The energy model has 300+ channels; `CPU Energy` already contains `EACC_CPU`/`PACC*_CPU`.
@@ -174,7 +183,7 @@ earlier build still fails.
 | Debug build, every target, 0 warnings | `swift build` |
 | Release build | `swift build -c release` |
 | Tests (unit, guards, live cross-checks on this Mac) | `swift test` |
-| Every screen in light and dark, as PNG | `swift run heron-snap <folder>` |
+| Every screen in light and dark, as PNG | `swift run heron-snap <folder> [name…]` (names: only the renders that start with one) |
 
 `--fast` runs format, lint, site links, the Rust core and the debug build (the pre-commit hook runs the
 same on the staged Swift files, without site links and the Rust core; pre-push runs the full set); `--fix` applies the
@@ -301,7 +310,7 @@ icon and share image in `site/img`. `.github/workflows/pages.yml` publishes it t
 repo). `scripts/check.sh` checks that every local file and `#anchor` the page links to exists.
 
 - **Heron Paper.** The page is light for everyone, whatever the system appearance, in the app's
-  paper palette: sheets on a warm desk, the paper-tile icon (`HeronMark`'s geometry, no tick
+  paper palette: sheets on a warm desk, the midnight icon (`HeronMark`'s geometry, no tick
   marks), metric colours from `Theme.Palette`. Download is navy on paper, in the bar that stays at
   the top, in the intro and in Get Heron.
 - **Try it on the page.** The overview, its panels and the AI usage card are real `heron-snap`
@@ -368,7 +377,7 @@ A reading order, each file small enough for one sitting:
 6. `HeronUI/PopoverView.swift`, then `OverviewCards.swift` and `OverviewSections.swift`: SwiftUI
    layout, `@Environment`, `ForEach`.
 7. `HeronUI/SettingsView.swift` and `SettingsParts.swift` (one file per pane: `SettingsMenuBar`,
-   `SettingsOverview`, `SettingsAlerts`…): `@Bindable`, bindings, `Binding(get:set:)`, a custom
+   `SettingsGeneral`, `SettingsAlerts`…): `@Bindable`, bindings, `Binding(get:set:)`, a custom
    sidebar, drag and drop.
 8. `Heron/StatusBarController.swift`: AppKit interop (`NSStatusItem`, `NSPopover`,
    `NSHostingController`).

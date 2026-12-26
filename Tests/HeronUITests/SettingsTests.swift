@@ -76,7 +76,7 @@ import Testing
     }
 }
 
-/// Settings › Menu Bar (variants and appearance) and Settings › Overview (order, hidden sections).
+/// Settings › Menu Bar (variants and appearance) and Edit overview (order, hidden sections).
 @Suite struct MenuBarAndOverviewSettingsTests {
     func withDefaults(_ body: (UserDefaults) -> Void) {
         let name = "app.heron.tests.menubar.\(UUID().uuidString)"

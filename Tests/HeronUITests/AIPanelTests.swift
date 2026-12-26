@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import HeronCore
@@ -31,9 +32,6 @@ import Testing
         #expect(OverviewSection.parts(order: order, hidden: [], snapshot: snapshot, ai: true).contains(.ai))
         #expect(!DetailPanels.visibleParts(order: order, hidden: [], snapshot: snapshot).contains(.ai))
         #expect(DetailPanels.visibleParts(order: order, hidden: [], snapshot: snapshot, ai: true) == order)
-        // Settings says why it is missing, and where it will be.
-        #expect(OverviewPane.position(of: .ai, order: order, hidden: [], snapshot: snapshot) == "Shows once an AI account is added.")
-        #expect(OverviewPane.position(of: .ai, order: order, hidden: [], snapshot: snapshot, ai: true) == "6th of 8 in the popover")
     }
 
     /// Class: the last drawn section must stay. AI usage without an account (or Battery without one)
@@ -42,11 +40,11 @@ import Testing
         let order = OverviewPart.allCases
         let others = Set(order.filter { $0 != .cpu && $0 != .ai })
         let noBattery = Snapshot()
-        #expect(OverviewPane.isLocked(.cpu, order: order, hidden: others, snapshot: noBattery, ai: false))
-        #expect(!OverviewPane.isLocked(.cpu, order: order, hidden: others, snapshot: noBattery, ai: true))
-        #expect(OverviewPane.isLocked(.ai, order: order, hidden: others.union([.cpu]), snapshot: noBattery, ai: true))
-        #expect(!OverviewPane.isLocked(.ai, order: order, hidden: others, snapshot: noBattery, ai: false))  // not drawn: hiding it empties nothing
-        #expect(!OverviewPane.isLocked(.cpu, order: order, hidden: [], snapshot: noBattery, ai: false))
+        #expect(OverviewEdit.isLocked(.cpu, order: order, hidden: others, snapshot: noBattery, ai: false))
+        #expect(!OverviewEdit.isLocked(.cpu, order: order, hidden: others, snapshot: noBattery, ai: true))
+        #expect(OverviewEdit.isLocked(.ai, order: order, hidden: others.union([.cpu]), snapshot: noBattery, ai: true))
+        #expect(!OverviewEdit.isLocked(.ai, order: order, hidden: others, snapshot: noBattery, ai: false))  // not drawn: hiding it empties nothing
+        #expect(!OverviewEdit.isLocked(.cpu, order: order, hidden: [], snapshot: noBattery, ai: false))
     }
 
     @Test func aStoredOrderWithoutTheCardGetsItAppended() {
@@ -62,11 +60,8 @@ import Testing
         let metrics = [limit("fine", used: 20), limit("low", used: 80), limit("out", used: 100), limit("lower", used: 95), limit("calm", used: 10)]
         let lines = metrics.map { AILimitLine(account: a, metric: $0) }
         var o = AIUsageSettings()
-        o.cardRows = 3
-        let urgent = AICardModel(lines: lines, settings: o, now: now)
-        #expect(urgent.entries.map(\.line.metric.key) == ["fine", "lower", "low"])  // pinned, then running out by what is left
-        #expect(urgent.more == 2 && urgent.footer == "Pinned and running out first · 2 more in the panel")
-        #expect(urgent.pill?.text == "2 running out · 1 used up")
+        #expect(AICardModel(lines: lines, settings: o, now: now).entries.isEmpty)  // nothing ticked: Heron never picks
+        #expect(AICardModel(lines: lines, settings: o, now: now).pill?.text == "2 running out · 1 used up")
         o.cardShows = .pinned
         #expect(AICardModel(lines: lines, settings: o, now: now).entries.map(\.line.metric.key) == ["fine"])
         o.cardShows = .chosen
@@ -79,7 +74,7 @@ import Testing
         o.cardChosen = ["a/calm", "a/out", "a/low", "a/fine"]
         #expect(AICardModel(lines: lines, settings: o, now: now).entries.map(\.line.metric.key) == ["calm", "out", "low", "fine"])
         o.cardChosen = []
-        #expect(AICardModel(lines: lines, settings: o, now: now).emptyText == "No limits chosen. Pick them in Settings › Overview.")
+        #expect(AICardModel(lines: lines, settings: o, now: now).emptyText == "No limits chosen. Pick them in AI usage › Settings.")
         #expect(AICardModel(lines: [], settings: AIUsageSettings(), now: now).emptyText == "No account has reported yet.")
     }
 
@@ -140,6 +135,32 @@ import Testing
         var row = rows[0]
         row.reset = "Resets Wed 10:59 PM"
         #expect(width("Resets Wed 10:59 PM") <= AIRowLayout.resetWidth([row]))
+    }
+
+    /// Class: a fixed column narrower than its widest text. "Claude and GPT 5 hours" and "Claude and
+    /// GPT weekly" were both cut to "Claude a…": two limits that read the same. A name too long for
+    /// its column goes over its bar; the short names keep their one line.
+    @Test func aNameTooLongForItsColumnGoesOverItsBar() throws {
+        let a = AIAccount(id: "a", provider: .antigravity, label: "P", signIn: .borrowed)
+        func height(_ title: String, provider: AIProvider?, _ providersAs: AIUsageSettings.ProvidersAs = .logo, stacked: Bool? = nil) throws -> CGFloat {
+            let s = AppSettings(defaults: scratchDefaults("ai-row-name"))
+            s.aiUsage.providersAs = providersAs
+            let entry = AIPriorityBoard.Entry(line: AILimitLine(account: a, metric: limit("x", used: 20, title: title)), reason: nil)
+            let row = try #require(AIRowModel(entry: entry, settings: s.aiUsage, now: now))
+            let view = NSHostingView(rootView: AILimitRowView(row: row, targets: [], provider: provider, stacked: stacked).environment(s).frame(width: 340))
+            return view.fittingSize.height
+        }
+        for title in ["5 hours", "Weekly", "Sonnet", "Monthly"] {
+            #expect(try height(title, provider: .claude) == 25, "\(title)")
+            #expect(try height(title, provider: nil) == 25, "\(title)")
+        }
+        for title in ["Gemini 5 hours", "Gemini weekly", "Claude and GPT 5 hours", "Claude and GPT weekly"] {
+            #expect(try height(title, provider: .antigravity) > 30, "\(title)")
+            #expect(try height(title, provider: .antigravity, .name) > 30, "\(title)")
+        }
+        #expect(try height("Claude and GPT weekly", provider: nil) > 30)
+        // The panel lines its rows up: one long name puts every name of the card over its bar.
+        #expect(try height("Weekly", provider: nil, stacked: true) > 30)
     }
 
     /// The Limit resets row opens the account's resets beside the panel like a history row, and
@@ -308,16 +329,14 @@ import Testing
         var o = AIUsageSettings()
         o = AIPanelActions.showingInMenuBar("a/weekly", o)
         o = AIPanelActions.showingInMenuBar("a/weekly", o)
-        #expect(o.menuChosen == ["a/weekly"] && o.menuMode == .chosen)
-        #expect(AIOverviewControls.chosen(["x"], "y", true) == ["x", "y"] && AIOverviewControls.chosen(["x", "y"], "x", false) == ["y"])
-        #expect(AIOverviewControls.chosen(["x"], "x", true) == ["x"])
+        #expect(o.menuChosen == ["a/weekly"])
+        #expect(AICardOptions.chosen(["x"], "y", true) == ["x", "y"] && AICardOptions.chosen(["x", "y"], "x", false) == ["y"])
+        #expect(AICardOptions.chosen(["x"], "x", true) == ["x"])
         // Fix opens the account it is about; Accounts… the pane.
         let a = AIAccount(id: "acct", provider: .opencode, label: "Go", signIn: .oauth)
         let signIn = AIPanelActions.signInRoute(a)
         #expect(signIn.page == .pane(.aiUsage) && signIn.account == "acct" && signIn.signIn)
         #expect(AIPanelActions.accountsRoute.pane == .aiUsage && AIPanelActions.accountsRoute.account == nil)
-        var c = AIUsageSettings(); c.cardShows = .chosen; c.cardRows = 1; c.cardChosen = ["a/x", "a/y"]
-        #expect(AIOverviewControls.hint(AIUsageSettings()) == "Most urgent · 3 rows" && AIOverviewControls.hint(c) == "Chosen · 2 limits")
     }
 
     @Test func theHeaderAndFooterLines() {
@@ -339,13 +358,26 @@ import Testing
         let a = AIAccount(id: "a", provider: .claude, label: "Personal", signIn: .oauth)
         let b = AIAccount(id: "b", provider: .claude, label: "Work", signIn: .oauth)
         let ai = service([a, b], ["a": AIReading(metrics: [limit("weekly", used: 95)]), "b": AIReading(metrics: [limit("weekly", used: 10)])])
-        let model = AICardModel(ai: ai, settings: AIUsageSettings())
+        var o = AIUsageSettings(); o.cardChosen = ["a/weekly"]
+        let model = AICardModel(ai: ai, settings: o)
         #expect(model.initials == ["a": "P", "b": "W"] && model.entries.count == 1)
+    }
+
+    /// Class: a card wider than its column. AI usage › Settings has 290 pt for the card in the smallest
+    /// window: it is drawn smaller there, and at its real width where that fits.
+    @Test func theCardPreviewFitsTheSmallWindowsColumn() {
+        let a = AIAccount(id: "a", provider: .claude, label: "Personal", signIn: .oauth)
+        let settings = AppSettings(defaults: scratchDefaults("ai-card-preview"))
+        settings.aiUsage.cardChosen = ["a/weekly"]
+        let ai = service([a], ["a": AIReading(metrics: [limit("weekly", used: 95)])])
+        let host = NSHostingController(rootView: AICardPreview(snapshot: Snapshot()).environment(settings).environment(Monitor()).environment(AppServices()).environment(ai))
+        #expect(host.sizeThatFits(in: CGSize(width: 290, height: 2000)).width <= 290)
+        #expect(host.sizeThatFits(in: CGSize(width: 400, height: 2000)).width == PopoverView.width)
     }
 
     /// The AI views read no frames at all; any they add must be in a named space.
     @Test func aiViewsReadFramesInNamedSpacesOnly() {
-        let files = sourceFiles("HeronUI").filter { $0.name.hasPrefix("AI") || $0.name == "SettingsOverviewAI.swift" }
+        let files = sourceFiles("HeronUI").filter { $0.name.hasPrefix("AI") }
         #expect(files.count >= 3)
         for file in files { #expect(!file.text.contains(".global"), "\(file.name)") }
     }

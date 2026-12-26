@@ -265,6 +265,7 @@ private enum SharedCoreOps {
             "opencode.usage": { i, _ in orNull(OpenCodeAPI.map(usage: try i.get("body"), capturedAt: try i.date())?.map(json)) },
             "opencode.plan": { i, _ in orNull(OpenCodeAPI.plan(status: try i.get("body"))) },
             "opencode.noSubscription": { i, _ in OpenCodeAPI.isNoSubscription(status: try i.get("status"), body: try i.get("body")) },
+            "antigravity.usage": { i, _ in orNull(AntigravityAPI.map(usage: try i.get("body"), now: try i.date())?.map(json)) },
             "parse.retryAfter": { i, _ in orNull(AIParse.retryAfter(i.json["value"] as? String, now: try i.date())) },
             "parse.date": { i, _ in json(AIParse.date(i.json["value"])) },
             "parse.number": { i, _ in orNull(AIParse.number(i.json["value"])) },
@@ -296,7 +297,6 @@ private enum SharedCoreOps {
                 let section = { (entries: [AIPriorityBoard.Entry]) in entries.map { json($0, thresholds, now) } }
                 return [
                     "pinned": section(b.pinned), "runningOut": section(b.runningOut), "useItOrLoseIt": section(b.useItOrLoseIt), "usedUp": section(b.usedUp),
-                    "menuBar": b.menuBar(alwaysShow: i.flag("alwaysShow")).map(\.id),
                 ] as JSON
             },
             "ai.duration": { i, _ in orNull(AIDuration.text(from: try i.date("from"), to: try i.date("to"), calendar: try i.calendar())) },

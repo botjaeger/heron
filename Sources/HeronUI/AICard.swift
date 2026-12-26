@@ -1,8 +1,8 @@
 import HeronCore
 import SwiftUI
 
-/// The overview's AI usage card: up to `cardRows` limits from the source Settings › Overview
-/// picks (most urgent or pinned), or every limit ticked under Chosen; the summary pill, and how many more the panel has.
+/// The overview's AI usage card: up to `cardRows` limits from the source AI usage › Settings
+/// picks (pinned), or every limit ticked under Chosen; the summary pill, and how many more the panel has.
 struct AICardModel {
     var entries: [AIPriorityBoard.Entry]
     /// Bounded limits the card leaves to the panel.
@@ -22,10 +22,9 @@ struct AICardModel {
         let visible = lines.filter { $0.limit != nil && !$0.account.hidden.contains($0.metric.key) }
         let pool: [AIPriorityBoard.Entry]
         switch o.cardShows {
-        case .mostUrgent: pool = board.menuBar(alwaysShow: true)
         case .pinned: pool = board.pinned
         case .chosen:
-            pool = o.cardChosen.compactMap { id in visible.first { $0.id == id } }
+            pool = Self.ticked(lines, o)
                 .map { AIPriorityBoard.Entry(line: $0, reason: AIPriorityBoard.reason($0, o.boardOptions, now: now)) }
         }
         // Chosen shows every ticked limit: the ticks are the choice (a Rows cap hid the 4th, 2026-11-23).
@@ -37,6 +36,16 @@ struct AICardModel {
         source = o.cardShows
         self.initials = initials
         nothingReported = visible.isEmpty
+    }
+
+    /// The limits ticked for the card, in their order; hidden and removed ones left out.
+    static func ticked(_ lines: [AILimitLine], _ o: AIUsageSettings) -> [AILimitLine] {
+        o.cardChosen.compactMap { id in lines.first { $0.id == id && $0.limit != nil && !$0.account.hidden.contains($0.metric.key) } }
+    }
+
+    /// The limits the card can show, for the Overview page's Right now: only what the user picked.
+    static func picked(_ lines: [AILimitLine], _ o: AIUsageSettings) -> [AILimitLine] {
+        o.cardShows == .pinned ? lines.filter { $0.account.pinned.contains($0.metric.key) } : ticked(lines, o)
     }
 
     @MainActor init(ai: AIUsageService, settings o: AIUsageSettings, now: Date = Date()) {
@@ -61,7 +70,6 @@ struct AICardModel {
     var footer: String {
         let lead: String
         switch source {
-        case .mostUrgent: lead = "Pinned and running out first"
         case .pinned: lead = "Pinned limits"
         case .chosen: lead = "Your chosen limits"
         }
@@ -72,9 +80,8 @@ struct AICardModel {
     var emptyText: String {
         if nothingReported { return "No account has reported yet." }
         switch source {
-        case .mostUrgent: return "All clear: nothing is running low."
         case .pinned: return "Nothing pinned. Right-click a limit in the panel to pin it."
-        case .chosen: return "No limits chosen. Pick them in Settings › Overview."
+        case .chosen: return "No limits chosen. Pick them in AI usage › Settings."
         }
     }
 

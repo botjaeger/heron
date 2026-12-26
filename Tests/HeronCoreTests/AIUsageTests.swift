@@ -218,8 +218,6 @@ import Testing
         #expect(b.usedUp.map(\.line.metric.key) == ["spark"])
         #expect(b.useItOrLoseIt.map(\.line.metric.key) == ["opus"])
         #expect(b.useItOrLoseIt[0].note(now: now) == "Resets in 9h")
-        #expect(b.menuBar(alwaysShow: false).map(\.line.metric.key) == ["session", "monthly"])
-        #expect(b.menuBar(alwaysShow: true).map(\.line.metric.key) == ["weekly", "session", "monthly", "opus", "spark"])
         // Use it or lose it off: the opus line drops out.
         #expect(AIPriorityBoard(lines: lines, options: .init(useItOrLoseIt: false), now: now).useItOrLoseIt.isEmpty)
     }

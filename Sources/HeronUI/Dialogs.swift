@@ -731,6 +731,44 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.6.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "Google Antigravity", "AI usage shows what is left of your Antigravity plan, beside Claude, ChatGPT and OpenCode.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Hardware pages", "Click a reading, a core or a row to draw it large. Settings holds its menu bar item, card and panel.",
+                            icon: .chart, color: Theme.cpu),
+                        ChangelogItem(
+                            "Edit the overview", "On the Overview page, Edit puts the cards in order, hides them and shows the dropdown as you change it.",
+                            icon: .overview, color: Theme.network),
+                    ]
+                ),
+                (
+                    "CHANGED",
+                    [
+                        ChangelogItem(
+                            "Menu bar page", "Pick how each item looks from tiles that show the real item.",
+                            icon: .menuBar, color: Theme.memory),
+                        ChangelogItem(
+                            "Simpler Settings", "Settings has two tabs, General and Updates. The Overview tab is gone: its options are on the pages they belong to.",
+                            icon: .general, color: Theme.cpu),
+                        ChangelogItem(
+                            "A dark Heron icon", "The app icon is the dark one, in the Dock and in Heron.",
+                            icon: .general, color: Theme.network),
+                        ChangelogItem(
+                            "No more Most urgent", "The AI card and the menu bar show the limits you pick.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Battery panel", "The apps that use the most CPU are on the Processor panel only.",
+                            icon: .battery, color: Theme.memory),
+                    ]
+                ),
+            ]),
+        ChangelogEntry(
             version: "1.5.1", date: "December 2026",
             groups: [
                 (
@@ -896,88 +934,112 @@ public enum Changelog {
     static func color(_ group: String) -> Color { group == "NEW" ? Theme.memory : (group == "FIXED" ? Theme.network : Theme.cpu) }
 }
 
-/// Settings › Updates › What's New: the release's version and date and its changes grouped in
-/// cards. A switch picks one of the last three releases when there are several, and an "Older"
-/// menu every release before them (the one picked from it joins the switch); a link to the
-/// notes only when they exist. It lives in Settings, not a window of its own, so closing Settings
-/// closes it too.
+/// Settings › Updates › What's New: every release in a rail (its version and date), the one picked
+/// beside it: its changes grouped, a row each. A link to the notes only when they exist. It lives
+/// in Settings, not a window of its own, so closing Settings closes it too.
 struct WhatsNewSection: View {
     @Environment(AppServices.self) private var services
     var entries: [ChangelogEntry]
+    /// Beside a narrow window's edge: a thinner rail and a shorter sheet.
+    var narrow: Bool
     @State private var selected: String
 
-    init(entries: [ChangelogEntry] = Changelog.entries) {
-        self.entries = entries
-        _selected = State(initialValue: entries.first?.version ?? "")
+    init(entries: [ChangelogEntry] = Changelog.entries, narrow: Bool = false, selected: String? = nil) {
+        self.entries = entries; self.narrow = narrow
+        _selected = State(initialValue: selected ?? entries.first?.version ?? "")
     }
 
-    /// The releases the switch offers: the newest three.
-    static func shown(_ entries: [ChangelogEntry]) -> [ChangelogEntry] { Array(entries.prefix(3)) }
-    /// Every release before those, newest first: the "Older" menu.
-    static func older(_ entries: [ChangelogEntry]) -> [ChangelogEntry] { Array(entries.dropFirst(3)) }
-    /// The switch's segments: the newest three, and the release picked from "Older" as a fourth,
-    /// so the switch never grows past four however many releases there are.
-    static func segments(_ entries: [ChangelogEntry], selected: String) -> [String] {
-        shown(entries).map(\.version) + older(entries).map(\.version).filter { $0 == selected }
-    }
-    /// The switch shows only when there is more than one release to pick from.
+    /// The rail shows only when there is more than one release to pick from.
     static func showsPicker(_ entries: [ChangelogEntry]) -> Bool { entries.count > 1 }
 
+    /// The line under a release in the rail: the one that runs here says so, the others their date.
+    static func note(_ entry: ChangelogEntry, running: String) -> String { entry.version == running ? "This version" : entry.date }
+
     var body: some View {
-        let entry = entries.first { $0.version == selected } ?? entries.first
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                SettingsCaption("What’s New")
-                Spacer(minLength: 8)
+        // Each side scrolls on its own past the cap, however many releases there are.
+        CappedHeight(maxHeight: narrow ? 420 : 530) {
+            HStack(alignment: .top, spacing: 0) {
                 if Self.showsPicker(entries) {
-                    SettingsSegments(title: "Release", selection: $selected, options: Self.segments(entries, selected: selected).map { ($0, $0) })
-                    let older = Self.older(entries)
-                    if !older.isEmpty {
-                        Menu {
-                            ForEach(older, id: \.version) { e in Button("Heron \(e.version) · \(e.date)") { selected = e.version } }
-                        } label: {
-                            Text("Older").font(.system(size: 12, weight: .semibold))
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .accessibilityLabel("Older releases")
-                    }
+                    ScrollView { rail }.scrollBounceBehavior(.basedOnSize).frame(width: narrow ? 132 : 180)
+                    DashedRule(vertical: true)
                 }
-            }
-            if let entry {
-                SettingsCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        release(entry)
-                        if let url = entry.notesURL {
-                            Button("Full release notes on the website") { services.openURL(url) }
-                                .buttonStyle(.link).font(.system(size: 12))
-                        }
-                    }
-                    .padding(14)
+                ScrollView {
+                    if let entry = entries.first(where: { $0.version == selected }) ?? entries.first { release(entry) }
                 }
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
+        .paperSheet(Theme.sheet)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("What’s New")
+    }
+
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SettingsCaption("What’s New").padding(.horizontal, 8).padding(.bottom, 6)
+            ForEach(entries, id: \.version) { entry in
+                let on = entry.version == selected
+                Button {
+                    selected = entry.version
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.version).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                        Text(Self.note(entry, running: services.appVersion)).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        if on {
+                            PaperWell(radius: Paper.radius)
+                                .overlay { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.navyText, lineWidth: 1.5) }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Heron \(entry.version), \(Self.note(entry, running: services.appVersion))")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 16)
     }
 
     private func release(_ entry: ChangelogEntry) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Heron \(entry.version)").font(Theme.display(26)).monospacedDigit()
+        VStack(alignment: .leading, spacing: 12) {
+            WrapLayout(spacing: 10, lineSpacing: 2) {
+                Text("Heron \(entry.version)").font(Theme.display(22)).monospacedDigit()
                 Text(entry.version == services.appVersion ? "\(entry.date) · You’re on this version" : entry.date)
                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
             }
             ForEach(entry.groups, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text(group.title).font(.system(size: 11, weight: .semibold)).tracking(0.6).foregroundStyle(Changelog.color(group.title))
-                        DashedRule()
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)], spacing: 10) {
-                        ForEach(group.items, id: \.self) { ChangeCard(icon: $0.icon, color: $0.color, title: $0.title, text: $0.body) }
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(group.title).font(.system(size: 11, weight: .semibold)).tracking(Paper.labelTracking * 11).foregroundStyle(Changelog.color(group.title))
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(group.items.enumerated()), id: \.offset) { i, item in change(item, first: i == 0) }
                 }
+            }
+            if let url = entry.notesURL {
+                Button("Full release notes on the website") { services.openURL(url) }
+                    .buttonStyle(.link).font(.system(size: 12))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, narrow ? 16 : 22).padding(.vertical, 16)
+    }
+
+    private func change(_ item: ChangelogItem, first: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            HeronIconView(item.icon, size: 15).foregroundStyle(item.color)
+                .frame(width: 28, height: 28).background(PaperWell(radius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.system(size: 13, weight: .semibold))
+                Text(item.body).font(.system(size: 12)).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) { if !first { DashedRule() } }
+        .accessibilityElement(children: .combine)
     }
 }

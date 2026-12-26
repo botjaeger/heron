@@ -48,7 +48,7 @@ public static class Palette
     public static readonly Tone AlarmLabel = new(0x8A1F14, 0xFFB8B0);
 
     // The Heron mark, the same in both modes.
-    public const uint Paper = 0xFFFDF8, PaperEdge = 0xE4DCCB, MarkNavy = 0x262B66, Coral = 0xFF7A59, CoralFold = 0xD9573A;
+    public const uint Paper = 0xFFFDF8, MarkNavy = 0x262B66, Coral = 0xFF7A59, CoralFold = 0xD9573A;
 
     /// <summary>The share of a colour in the tile or pill behind it.</summary>
     public static double TintAlpha(bool dark) => dark ? 0x2E / 255.0 : 0x1F / 255.0;

@@ -186,11 +186,10 @@ struct AILimitMenu: View {
 }
 
 enum AIPanelActions {
-    /// "Show in menu bar": the limit joins the chosen list (once) and the menu bar shows the chosen ones.
+    /// "Show in menu bar": the limit joins the ones the menu bar shows, once.
     static func showingInMenuBar(_ id: String, _ settings: AIUsageSettings) -> AIUsageSettings {
         var s = settings
         if !s.menuChosen.contains(id) { s.menuChosen.append(id) }
-        s.menuMode = .chosen
         return s
     }
 
@@ -241,6 +240,14 @@ enum AIRowLayout {
     /// room together, so the bar keeps its width.
     static var namedTitle: CGFloat { mark + 6 + name }
 
+    /// Whether a row's name fits its column on one line. One that does not ("Claude and GPT
+    /// weekly") goes over its bar: cut short, two limits of one plan read the same.
+    static func nameFits(_ title: String, prefix: String? = nil, width: CGFloat) -> Bool {
+        let name = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12.5)])
+        if let prefix { name.insert(NSAttributedString(string: prefix, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold)]), at: 0) }
+        return name.size().width.rounded(.up) <= width
+    }
+
     /// The reset column of one card: `reset`, or wider when a row's text needs it ("Resets in 23h
     /// 59m", "Resets Wed 10:59 PM"), so it never runs over the amount; every row of the card keeps
     /// one width, so the bars stay lined up.
@@ -251,8 +258,8 @@ enum AIRowLayout {
     }
 }
 
-/// A bar row: (mark,) name, bar, amount, reset. Clicking the amount flips left / used everywhere;
-/// clicking the reset flips countdown / clock time.
+/// A bar row: (mark,) name, bar (under a name too long for its column), amount, reset. Clicking the
+/// amount flips left / used everywhere; clicking the reset flips countdown / clock time.
 struct AILimitRowView: View {
     var row: AIRowModel
     var targets: [AILimitLine]
@@ -263,23 +270,30 @@ struct AILimitRowView: View {
     var perAccount: String?
     /// The card's reset column (`AIRowLayout.resetWidth`).
     var resetWidth: CGFloat = AIRowLayout.reset
+    /// The names of the card go over the bars (the panel: every row or none); nil: this row's own name decides.
+    var stacked: Bool?
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let asName = settings.aiUsage.providersAs == .name
+        let prefix = asName ? provider.map { $0.name + (initials.map { " \($0)" } ?? "") + " " } : nil
+        let width = prefix != nil ? AIRowLayout.namedTitle : provider == nil ? AIRowLayout.wideName : AIRowLayout.name
+        let name = (Text(prefix ?? "").font(.system(size: 11, weight: .semibold)) + Text(row.title)).foregroundStyle(Theme.muted)
+        let bar = AIBar(used: row.used, color: row.tone.color ?? Theme.ai, tick: row.tick).frame(maxWidth: .infinity)
         HStack(spacing: 6) {
-            if let provider, asName {
-                (Text(provider.name + (initials.map { " \($0)" } ?? "") + " ").font(.system(size: 11, weight: .semibold)) + Text(row.title))
-                    .foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
-                    .frame(width: AIRowLayout.namedTitle, alignment: .leading)
-            } else {
-                if let provider {
-                    AIProviderBadge(provider: provider, initials: initials, size: 14).frame(width: AIRowLayout.mark, alignment: .leading)
-                }
-                Text(row.title).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
-                    .frame(width: provider == nil ? AIRowLayout.wideName : AIRowLayout.name, alignment: .leading)
+            if let provider, !asName {
+                AIProviderBadge(provider: provider, initials: initials, size: 14).frame(width: AIRowLayout.mark, alignment: .leading)
             }
-            AIBar(used: row.used, color: row.tone.color ?? Theme.ai, tick: row.tick).frame(maxWidth: .infinity)
+            if stacked ?? !AIRowLayout.nameFits(row.title, prefix: prefix, width: width) {
+                VStack(alignment: .leading, spacing: 4) {
+                    name.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    bar
+                }
+                .padding(.vertical, 4)
+            } else {
+                name.lineLimit(1).truncationMode(.tail).frame(width: width, alignment: .leading)
+                bar
+            }
             Button {
                 settings.aiUsage.display = settings.aiUsage.display == .left ? .used : .left
             } label: {
@@ -433,7 +447,7 @@ struct AINoAccounts: View {
     var body: some View {
         Card(spacing: 6) {
             Text("NO ACCOUNTS").font(.system(size: 11, weight: .bold)).tracking(0.4).foregroundStyle(Theme.muted)
-            Text("Add a Claude, ChatGPT or OpenCode account to see its plan limits here.")
+            Text("Add a Claude, ChatGPT, OpenCode or Antigravity account to see its plan limits here.")
                 .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button("Add account…") { services.openSettings(AIPanelActions.addRoute) }
                 .buttonStyle(PaperButtonStyle(primary: true)).controlSize(.small)
@@ -459,12 +473,13 @@ struct AIGroupCard: View {
                 let o = settings.aiUsage
                 let rows = Self.rows(group, settings: o)
                 let resetWidth = AIRowLayout.resetWidth(Array(rows.values))
+                let stacked = rows.values.contains { !AIRowLayout.nameFits($0.title, width: AIRowLayout.wideName) }
                 ForEach(group.metrics) { metric in
                     let targets = group.targets(metric.key, readings: ai.readings)
                     switch metric.value {
                     case .limit(_, _, .percent, _, _):
                         if let row = rows[metric.key] {
-                            AILimitRowView(row: row, targets: targets, resetWidth: resetWidth)
+                            AILimitRowView(row: row, targets: targets, resetWidth: resetWidth, stacked: stacked)
                         }
                     case .resets(let count, _):
                         AIResetsRow(title: metric.title, count: count, account: group.accounts[0])
@@ -546,9 +561,10 @@ struct AIGroupCard: View {
         let accounts = group.accounts
         Button("Refresh") { for a in accounts { Task { await ai?.refresh(a, force: true) } } }
         Button("Manage accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
-        Divider()
-        Button("Status page") { services.openURL(group.provider.statusURL) }
-        Button("Usage dashboard") { services.openURL(group.provider.dashboardURL) }
+        let status = group.provider.statusURL, dashboard = group.provider.dashboardURL
+        if status != nil || dashboard != nil { Divider() }
+        if let status { Button("Status page") { services.openURL(status) } }
+        if let dashboard { Button("Usage dashboard") { services.openURL(dashboard) } }
     }
 
     @ViewBuilder private func accountMenu(_ account: AIAccount) -> some View {

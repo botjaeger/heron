@@ -1,0 +1,80 @@
+[
+  {
+    "name": "usage: the report agy 1.6.1 prints, a weekly limit",
+    "op": "antigravity.usage",
+    "input": {"body":{"status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t75%","command":{"name":"usage","data":{"description":"Within each group, models share a weekly limit.","groups":[{"name":"Gemini Models","description":"Models within this group: Gemini Helium, Gemini Hydrogen","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.75,"reset_time":"2027-01-16T08:00:00Z"}]}]}}},"now":1800000000},
+    "expected": [{"key":"gemini-weekly","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":25}}]
+  },
+  {
+    "name": "usage: two groups with a weekly and a 5-hour limit each",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.5,"reset_time":1800003600},{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":1800086400}]},{"name":"Claude and GPT models","buckets":[{"id":"other-5h","window":"5h","remaining_fraction":0,"reset_time":1800003600},{"id":"other-weekly","window":"weekly","remaining_fraction":1,"reset_time":1800086400}]}]}}},"now":1800000000},
+    "expected": [{"key":"gemini-5h","title":"Gemini 5 hours","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":50}},{"key":"gemini-weekly","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":75}},{"key":"other-5h","title":"Claude and GPT 5 hours","value":{"limit":100,"period":18000,"resetsAt":1800003600,"type":"limit","unit":"percent","used":100}},{"key":"other-weekly","title":"Claude and GPT weekly","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: an untouched 5-hour limit that resets in 5 hours has not started",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"g","window":"5h","remaining_fraction":1,"reset_time":1800017996}]}]}}},"now":1800000000},
+    "expected": [{"key":"g","title":"Gemini 5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: an untouched 5-hour limit that resets sooner has started",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"g","window":"5h","remaining_fraction":1,"reset_time":1800017939}]}]}}},"now":1800000000},
+    "expected": [{"key":"g","title":"Gemini 5 hours","value":{"limit":100,"period":18000,"resetsAt":1800017939,"type":"limit","unit":"percent","used":0}}]
+  },
+  {
+    "name": "usage: a zero date is no reset",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"g","window":"weekly","remaining_fraction":0.5,"reset_time":"1970-01-01T00:00:00Z"}]}]}}},"now":1800000000},
+    "expected": [{"key":"g","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":50}}]
+  },
+  {
+    "name": "usage: a limit without a fraction is unknown, not used up",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"a","window":"5h"},{"id":"g","window":"weekly","remaining_fraction":0.5,"reset_time":1800086400}]}]}}},"now":1800000000},
+    "expected": [{"key":"g","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":1800086400,"type":"limit","unit":"percent","used":50}}]
+  },
+  {
+    "name": "usage: a window Heron does not know keeps its name",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"m","window":"monthly","remaining_fraction":0.5,"reset_time":1800086400,"name":"Monthly"}]}]}}},"now":1800000000},
+    "expected": [{"key":"m","title":"Gemini Monthly","value":{"limit":100,"period":null,"resetsAt":1800086400,"type":"limit","unit":"percent","used":50}}]
+  },
+  {
+    "name": "usage: no id, the title is the key; an id sent twice counts once",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.5},{"id":"x","window":"5h","remaining_fraction":0.5,"reset_time":null},{"id":"x","window":"5h","remaining_fraction":0.25,"reset_time":null}]}]}}},"now":1800000000},
+    "expected": [{"key":"gemini weekly","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":50}},{"key":"x","title":"Gemini 5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":50}}]
+  },
+  {
+    "name": "usage: more left than all, and less than none",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"a","window":"weekly","remaining_fraction":1.5,"reset_time":null},{"id":"b","window":"5h","remaining_fraction":-1,"reset_time":null}]}]}}},"now":1800000000},
+    "expected": [{"key":"a","title":"Gemini weekly","value":{"limit":100,"period":604800,"resetsAt":null,"type":"limit","unit":"percent","used":0}},{"key":"b","title":"Gemini 5 hours","value":{"limit":100,"period":18000,"resetsAt":null,"type":"limit","unit":"percent","used":100}}]
+  },
+  {
+    "name": "usage: limits came and none reads",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"a","window":"weekly"}]}]}}},"now":1800000000},
+    "expected": null
+  },
+  {
+    "name": "usage: no groups",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{"groups":[]}}},"now":1800000000},
+    "expected": []
+  },
+  {
+    "name": "usage: a report without groups",
+    "op": "antigravity.usage",
+    "input": {"body":{"command":{"name":"usage","data":{}}},"now":1800000000},
+    "expected": null
+  },
+  {
+    "name": "usage: no report",
+    "op": "antigravity.usage",
+    "input": {"body":{},"now":1800000000},
+    "expected": null
+  }
+]

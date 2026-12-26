@@ -18,7 +18,7 @@ public final class Monitor {
     public private(set) var hasSMC = false
     /// Sensors without a known name, counted once at start (they are only read while shown).
     public private(set) var unnamedSensorCount = 0
-    /// Read the unnamed SMC sensors too (Settings › Overview › Sensors › "Hide unnamed" off).
+    /// Read the unnamed SMC sensors too (Sensors & fans › Settings › "Hide unnamed" off).
     public var includeUnnamedSensors = false
     public private(set) var hasPowerReadings = false
 

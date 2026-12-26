@@ -17,7 +17,7 @@ import Testing
 
     @Test func onlyClaudeKeepsItsBrandColour() {
         #expect(ProviderMark.tint(.claude) != nil)
-        #expect(ProviderMark.tint(.codex) == nil && ProviderMark.tint(.opencode) == nil)
+        #expect(ProviderMark.tint(.codex) == nil && ProviderMark.tint(.opencode) == nil && ProviderMark.tint(.antigravity) == nil)
     }
 
     @Test func theMenuBarImageIsATemplateNamedForItsProvider() {

@@ -10,8 +10,8 @@ This file holds the rules for changing it.
 | Target | What lives there |
 |---|---|
 | `CSystem` | C for private APIs with no Swift headers: SMC, HID sensors, IOReport |
-| `HeronCore` | Samplers, `Snapshot` model, `MetricHistory` / `TieredHistory`, `HistoryArchive` (history.bin, kept across restarts), formatting, alerts. AI usage: `AIModels`, `AIProviders` (endpoints and mapping), `AIAuth` / `AISignInFlow` (sign-in), `AIStore` (Keychain, borrowed sign-ins), `AIUsageService` (refresh), `AIPriority` (pace, urgency ranking), `AIResetPlan` (the limit resets strip), `AIAlerts`, `AIUsageExport` (`Heron usage --json`). No UI |
-| `HeronUI` | Every view: overview (`PopoverView`, `OverviewCards`, `OverviewSections`, `PopoverParts`, `HistoryViews`, `Summaries` for `FanSummary` / `SensorSummary`), detail panels (`DetailPanels`, `PanelRows`), menu bar item (`MenuBarLabel`), the Heron window (`SettingsView`: its sidebar and pages; `OverviewPage`, the Overview page; `HeronPages`, one page per hardware section), Settings (`SettingsParts`, one file per pane: `SettingsMenuBar`, `SettingsOverview`, `SettingsAlerts`, `SettingsUpdates`), `AboutView`, AI usage (`AICard`, `AIPanel`, `AIResetsPage`, `AIUsageCards` (the AI usage page's Usage side), `SettingsAIUsage`, `SettingsMenuBarAI`, `SettingsOverviewAI`, `AISettings`, `ProviderMarks`), updates (`UpdateState`, the one state every update surface reads; `UpdateView`, the update window and the popover's strip; `ReleaseNotes`, the feed's notes), icons, `Theme`, `Warnings` |
+| `HeronCore` | Samplers, `Snapshot` model, `MetricHistory` / `TieredHistory`, `HistoryArchive` (history.bin, kept across restarts), formatting, alerts. AI usage: `AIModels`, `AIProviders` (endpoints and mapping), `AIAuth` / `AISignInFlow` (sign-in), `AIStore` (Keychain, borrowed sign-ins), `AntigravityCLI` (runs `agy usage --json`), `AIUsageService` (refresh), `AIPriority` (pace, urgency ranking), `AIResetPlan` (the limit resets strip), `AIAlerts`, `AIUsageExport` (`Heron usage --json`). No UI |
+| `HeronUI` | Every view: overview (`PopoverView`, `OverviewCards`, `OverviewSections`, `PopoverParts`, `HistoryViews`, `Summaries` for `FanSummary` / `SensorSummary`), detail panels (`DetailPanels`, `PanelRows`), menu bar item (`MenuBarLabel`), the Heron window (`SettingsView`: its sidebar and pages; `OverviewPage`, the Overview page, and `OverviewEdit`, its Edit; `HeronPages`, one page per hardware section, `PageUsage`, its Usage side, and `PageOptions`, its Settings side), Settings (`SettingsParts`, one file per pane: `SettingsGeneral`, `SettingsMenuBar`, `SettingsAlerts`, `SettingsUpdates`), `AboutView`, AI usage (`AICard`, `AIPanel`, `AIResetsPage`, `AIUsageCards` (the AI usage page's Usage side), `SettingsAIUsage`, `SettingsMenuBarAI`, `AICardOptions`, `AISettings`, `ProviderMarks`), updates (`UpdateState`, the one state every update surface reads; `UpdateView`, the update window and the popover's strip; `ReleaseNotes`, the feed's notes), icons, `Theme`, `Warnings` |
 | `Heron` | The app: `AppDelegate` (wires the parts together; `main` answers `Heron usage --json` and `Heron changelog --notes` before any UI), `StatusBarController` (status item, popover, panel; its smoke hooks in `StatusBarController+Smoke`), `DetailPanelWindow`, `WindowManager`, `BundleWatcher` (reload when the installed copy is replaced), `HotKey` (the AI panel shortcut), notifications and Sparkle (`Services`), `UpdateDriver` (Sparkle's steps, shown by Heron instead of Sparkle's windows) |
 | `heron-probe` | Prints every reading once. Prove a new data source here before any UI uses it |
 | `heron-snap` | Renders every screen to PNG in light and dark (the Heron window's pages in `PageSnaps`; the website's frames in `SiteSnaps`) |
@@ -41,7 +41,7 @@ dotnet build windows/app (x64, ARM64) and the four C# test programs    # skipped
 swift build                                   # debug, every target; must have 0 warnings
 swift build -c release
 swift test                                    # unit, guard and live cross-check tests
-swift run heron-snap <folder>                 # every screen, light + dark
+swift run heron-snap <folder> [name…]         # every screen, light + dark; with names, only the renders that start with one
 ```
 
 These stay by hand; `check.sh` never runs them:
@@ -79,7 +79,8 @@ Heron within 2 s when the installed copy is replaced).
   no `SMAppService.daemon`. Guard: `heronHasNoWayToWriteTheSMC`.
 - **AI sign-ins.** Heron's own sign-ins live in its Keychain service `app.heron.ai.accounts`. A
   borrowed Claude Code or Codex sign-in is read each time and never renewed or written back (a
-  renewal would sign the CLI out). The only AI network calls are the providers' endpoints in
+  renewal would sign the CLI out). Antigravity is read only through `agy usage --json`; never read
+  its Google sign-in. The only AI network calls Heron makes are the providers' endpoints in
   `AIProviders.swift`; spending a limit reset always asks first.
 - **No placeholders.** A reading this Mac cannot provide hides its row, card or menu bar item. Never
   show "—", "0 rpm" or invented values. Panel rows are built in `PanelRows.swift`; menu bar items
