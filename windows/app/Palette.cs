@@ -32,6 +32,8 @@ public static class Palette
     public static readonly Tone Network = new(0x935700, 0xFFB020);
     public static readonly Tone Disk = new(0x474D57, 0xC3C8D2);
     public static readonly Tone Ai = new(0xA8327A, 0xF08CC8);
+    /// <summary>For marks only (icons, bars, waves): as text it is too light. The text of a battery has the colour of Memory.</summary>
+    public static readonly Tone Battery = new(0x2E8B3E, 0x86CF6E);
 
     /// <summary>Claude's mark and values on the taskbar, with metric colours.</summary>
     public static readonly Tone ClaudeText = new(0x9E4A2A, 0xE59478);
@@ -43,10 +45,12 @@ public static class Palette
     public static readonly Tone OffEdge = new(0x8B8478, 0x7D776E);
 
     // The "Right now" sheet: calm, and when the PC needs a look.
-    public static readonly Tone CalmGround = new(0xFFE3D8, 0x3B2620);
-    public static readonly Tone CalmWave = new(0xFF7A59, 0xC9583B);
-    public static readonly Tone CalmLabel = new(0x7A2E16, 0xFFB79E);
+    public static readonly Tone CalmGround = new(0xFFE3D8, 0x3A2219);
+    public static readonly Tone CalmBack = new(0xFFB79E, 0x6B3823);
+    public static readonly Tone CalmWave = new(0xFF7A59, 0xB4532F);
+    public static readonly Tone CalmLabel = new(0x7A2E16, 0xFFC2AD);
     public static readonly Tone AlarmGround = new(0xF9DAD6, 0x3D1F1C);
+    public static readonly Tone AlarmBack = new(0xEDA99F, 0x6B2C26);
     public static readonly Tone AlarmWave = new(0xD9503F, 0xA23A30);
     public static readonly Tone AlarmLabel = new(0x8A1F14, 0xFFB8B0);
 

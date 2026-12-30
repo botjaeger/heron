@@ -1,0 +1,72 @@
+# Publishes Heron for Windows. Push a tag windows-v<version> (the version of Changelog.entries) on a
+# commit of main: this tests the Windows app, makes Heron-Windows.zip and publishes it as a release of
+# its own. That release is never "latest": the Mac's Download button and its update feed are read from
+# the latest release (docs.md › Distribution). Run it by hand to see whether it builds; that publishes
+# nothing. The zip has no signature, so no secret is needed.
+name: Windows release
+
+on:
+  push:
+    tags: ["windows-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: The tag is the version, on main
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version="$(grep -m1 -oE 'version: "[0-9][^"]*' Sources/HeronUI/Dialogs.swift | cut -d'"' -f2)"
+          test "$GITHUB_REF_NAME" = "windows-v$version"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Checks
+        shell: pwsh
+        run: scripts/check.ps1
+
+      - name: Heron-Windows.zip
+        shell: pwsh
+        run: scripts/package-windows.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Heron-Windows
+          path: dist/Heron-Windows.zip
+
+      - name: Publish, then read back
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#windows-v}"
+          sum="$(sha256sum dist/Heron-Windows.zip | cut -d' ' -f1)"
+          cat > notes.md <<NOTES
+          Heron for Windows $version, for Windows 11, and Windows 10 from version 2004, on a 64-bit Intel or AMD PC.
+
+          1. Extract \`Heron-Windows.zip\` and move the folder \`Heron\` to a place where it can stay, for example \`%LocalAppData%\\Programs\`.
+          2. Open \`Heron.exe\`. The app is not signed, so Windows may stop it the first time: choose **More info**, then **Run anyway**.
+
+          To update, quit Heron and replace the folder. Your settings, history and sign-ins are not in it.
+          This version does not update itself, and it shows no temperatures or fans: Windows gives no safe reading of them.
+
+          SHA-256: \`$sum\`
+          NOTES
+          gh release create "$GITHUB_REF_NAME" dist/Heron-Windows.zip --verify-tag --latest=false --title "Heron for Windows $version" --notes-file notes.md
+          curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Heron-Windows.zip" -o back.zip
+          cmp back.zip dist/Heron-Windows.zip
+          curl -sfIL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Heron.dmg" > /dev/null

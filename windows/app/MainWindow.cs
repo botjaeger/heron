@@ -12,19 +12,10 @@ interface IPage
 {
     FrameworkElement Element { get; }
     void Update();
-}
-
-/// <summary>A page of the sidebar. A hardware page has its section.</summary>
-sealed record PageId(string Name, Section? Section = null)
-{
-    public static readonly PageId Home = new("Overview"), Ai = new("AI usage", Core.Section.Ai), Taskbar = new("Taskbar"),
-        Alerts = new("Alerts"), Settings = new("Settings"), About = new("About");
-    public static readonly PageId[] Hardware =
-    [
-        new("Processor", Core.Section.Cpu), new("Graphics", Core.Section.Gpu), new("Memory", Core.Section.Memory),
-        new("Storage", Core.Section.Disk), new("Network", Core.Section.Network), new("Battery", Core.Section.Battery),
-    ];
-    public static PageId Of(Section section) => section == Core.Section.Ai ? Ai : Hardware.First(p => p.Section == section);
+    /// <summary>The small line over the title.</summary>
+    string? About => null;
+    /// <summary>What stands on the right of the title.</summary>
+    FrameworkElement? Controls => null;
 }
 
 /// <summary>What the pages need from the app.</summary>
@@ -44,7 +35,7 @@ interface IShell
 
 sealed class MainWindow
 {
-    const double NavWidth = 232, TitleHeight = 36;
+    const double NavWidth = 212, TitleHeight = 36, HeadHeight = 66;
 
     readonly IShell shell;
     readonly Window window;
@@ -55,7 +46,13 @@ sealed class MainWindow
     {
         HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, IsTabStop = false,
     };
-    readonly TextBlock pcName = Ui.Bold("", 13, Theme.OnNavy), pcFacts = Ui.Text("", 12, Theme.OnNavy).Wrapped();
+    readonly TextBlock line = Ui.Label(""), title = Ui.Heading("", 24);
+    readonly ContentControl controls = new() { IsTabStop = false, VerticalAlignment = VerticalAlignment.Center };
+    readonly SearchBox search;
+    readonly ColumnDefinition side;
+    readonly ScrollViewer nav;
+    readonly Border sheet;
+    readonly Button toggle;
     PageId page = PageId.Home;
     bool sized;
 
@@ -72,35 +69,44 @@ sealed class MainWindow
     {
         this.shell = shell;
 
-        var top = Ui.Column(2, Link(PageId.Home, Icons.Home, Theme.NavyText), Ui.Label("Hardware").Margin(12, 12, 12, 4));
-        foreach (var hardware in PageId.Hardware) top.Children.Add(Link(hardware, Icons.Of(hardware.Section!.Value), Theme.Colour(hardware.Section.Value)));
-        top.Children.Add(Ui.Label("Accounts").Margin(12, 12, 12, 4));
-        top.Children.Add(Link(PageId.Ai, Icons.Of(Core.Section.Ai), Theme.Colour(Core.Section.Ai)));
-        var about = Ui.Link("About", () => Go(PageId.About), size: 12);
-        var pc = new Border
+        static TextBlock Part(string name) => Ui.Label(name).Margin(11, 14, 11, 4);
+        var top = Ui.Column(1, Link(PageId.Home, Theme.NavyText), Part("Hardware"));
+        foreach (var hardware in PageId.Hardware) top.Children.Add(Link(hardware, Theme.Mark(hardware.Section!.Value)));
+        foreach (var child in new UIElement[]
         {
-            Background = Theme.Navy, CornerRadius = new(4), Padding = new(14, 12, 14, 12), Child = Ui.Column(2, pcName, pcFacts),
-        };
-        var bottom = Ui.Column(2, Link(PageId.Taskbar, Icons.Tray, Theme.NavyText), Link(PageId.Alerts, Icons.Bell, Theme.Muted),
-            Link(PageId.Settings, Icons.Gear, Theme.Muted),
-            Ui.Columns("*,Auto", 8, Ui.Text($"Heron {shell.Version}", 12, Theme.Muted), about).Margin(12, 6, 10, 6), pc);
-        // A low window scrolls the pages; the rows at the bottom stay.
-        var nav = Ui.Rows("*,Auto", new ScrollViewer { Content = top, IsTabStop = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, bottom);
-        nav.Padding = new(10, 8, 10, 12);
+            Part("Accounts"), Link(PageId.Ai, Theme.Mark(Core.Section.Ai)), Part("Settings"),
+            Link(PageId.General, Theme.Muted), Link(PageId.Taskbar, Theme.Muted), Link(PageId.Alerts, Theme.Muted),
+            Link(PageId.Accounts, Theme.Muted), Link(PageId.About, Theme.Muted),
+        }) top.Children.Add(child);
+        top.Padding = new(10, 8, 10, 12);
+        nav = new ScrollViewer { Content = top, IsTabStop = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         AutomationProperties.SetName(nav, "Pages");
         AutomationProperties.SetLandmarkType(nav, Microsoft.UI.Xaml.Automation.Peers.AutomationLandmarkType.Navigation);
 
-        var sheet = Ui.Sheet(host, 0, 0);
+        search = new SearchBox(() => shell.Model.Parts, Go);
+        var words = Ui.Column(0, line, title);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var head = Ui.Columns("*,Auto,Auto", 10, words, controls, search.Element);
+        head.Padding = new(20, 0, 16, 0);
+        // In a small window the title needs the room.
+        head.SizeChanged += (_, e) => search.Width = e.NewSize.Width < 620 ? 100 : 168;
+        sheet = Ui.Sheet(Ui.Rows($"{HeadHeight},*", head, host), 0, 0);
         sheet.CornerRadius = new(6);
         sheet.VerticalAlignment = VerticalAlignment.Stretch;
-        sheet.Margin(0, 0, 10, 10);
 
-        var title = Ui.Row(9, Icons.Glyph(17, Theme.Ink).Quiet(), Ui.Text("Heron", 12)).Margin(14, 0, 0, 0);
-        root = Ui.Rows($"{TitleHeight},*", title, Ui.Columns($"{NavWidth},*", 0, nav, sheet));
+        var name = Ui.Row(9, Icons.Glyph(17, Theme.Ink).Quiet(), Ui.Text("Heron", 12)).Margin(14, 0, 0, 0);
+        toggle = Ui.IconButton(Icons.Sidebar, "Hide the sidebar", click: () => shell.Model.Settings = shell.Model.Settings with { SidebarHidden = !shell.Model.Settings.SidebarHidden });
+        toggle.MinHeight = 26;
+        toggle.Background = toggle.BorderBrush = Theme.Clear;
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        var body = Ui.Columns($"{NavWidth},*", 0, nav, sheet);
+        side = body.ColumnDefinitions[0];
+        // The title bar takes the pointer for moving the window: the button stands beside it.
+        root = Ui.Rows($"{TitleHeight},*", Ui.Columns("Auto,Auto,*", 10, name, toggle, new Grid()), body);
         root.Background = Theme.Stock;
 
         window = new Window { Title = "Heron", Content = root, ExtendsContentIntoTitleBar = true };
-        window.SetTitleBar(title);
+        window.SetTitleBar((FrameworkElement)((Grid)root.Children[0]).Children[2]);
         Handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var app = window.AppWindow;
         app.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Heron.ico"));
@@ -109,14 +115,14 @@ sealed class MainWindow
         app.Changed += (_, _) => Check();
     }
 
-    Button Link(PageId id, string icon, Microsoft.UI.Xaml.Media.Brush brush)
+    Button Link(PageId id, Microsoft.UI.Xaml.Media.Brush brush)
     {
-        TextBlock plain = Ui.Text(id.Name, 14).Quiet(), strong = Ui.Semi(id.Name, 14).Quiet();
-        var row = Ui.Columns("Auto,*", 12, Icons.Icon(icon, 18, brush).Quiet(), new Grid { Children = { plain, strong } });
-        var face = new Border { Padding = new(11, 6, 11, 7), CornerRadius = new(4), BorderThickness = new(1), Child = row };
+        TextBlock plain = Ui.Text(id.Name).Quiet(), strong = Ui.Semi(id.Name).Quiet();
+        var row = Ui.Columns("Auto,*", 10, Icons.Icon(Icons.Of(id), 17, brush).Quiet(), new Grid { Children = { plain, strong } });
+        var face = new Border { Padding = new(10, 0, 10, 1), Height = 32, CornerRadius = new(4), BorderThickness = new(1), Child = row };
         var link = Ui.Surface(face, new(0), () => Go(id), sheet: false).Named(id.Name);
         link.BorderThickness = new(0);
-        link.MinHeight = 34;
+        link.MinHeight = 32;
         links[id] = (link, face, plain, strong);
         return link;
     }
@@ -152,11 +158,11 @@ sealed class MainWindow
         sized = true;
         var scale = Win32.GetDpiForWindow(Handle) / 96.0;
         var work = DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        int width = (int)Math.Min(1240 * scale, work.Width * 0.95), height = (int)Math.Min(880 * scale, work.Height * 0.95);
+        int width = (int)Math.Min(1180 * scale, work.Width * 0.95), height = (int)Math.Min(760 * scale, work.Height * 0.95);
         window.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         if (window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = (int)Math.Min(880 * scale, work.Width);
+            presenter.PreferredMinimumWidth = (int)Math.Min(760 * scale, work.Width);
             presenter.PreferredMinimumHeight = (int)Math.Min(560 * scale, work.Height);
         }
     }
@@ -176,7 +182,7 @@ sealed class MainWindow
         if (!pages.TryGetValue(id, out var shown)) pages[id] = shown = Make(id);
         page = id;
         shown.Update();
-        if (!ReferenceEquals(host.Content, shown.Element)) host.Content = shown.Element;
+        if (!ReferenceEquals(host.Content, shown.Element)) (host.Content, controls.Content) = (shown.Element, shown.Controls);
         foreach (var (other, link) in links)
         {
             link.Button.Choose(link.Face, other == id);
@@ -192,7 +198,8 @@ sealed class MainWindow
         : id == PageId.Ai ? new AiUsagePage(shell)
         : id == PageId.Taskbar ? new TaskbarPage(shell)
         : id == PageId.Alerts ? new AlertsPage(shell)
-        : id == PageId.Settings ? new SettingsPage(shell)
+        : id == PageId.General ? new GeneralPage(shell)
+        : id == PageId.Accounts ? new AccountsPage(shell)
         : id == PageId.About ? new AboutPage(shell)
         : new HardwarePage(shell, id);
 
@@ -203,14 +210,25 @@ sealed class MainWindow
         UpdateFrame();
     }
 
+    /// <summary>For windows/snap.</summary>
+    internal void Search(string text) => search.Show(text);
+
     void UpdateFrame()
     {
-        var pc = shell.Model.Pc;
-        pcName.Set(pc.Name);
-        pcFacts.Show(string.Join(" · ", new[] { pc.Hardware, pc.Uptime }.OfType<string>()));
+        var shown = pages[page];
+        var about = shown.About ?? "Settings";
+        line.Set(about.ToUpperInvariant());
+        line.Named(about);
+        title.Set(page.Name);
+        var hidden = shell.Model.Settings.SidebarHidden;
+        nav.Visible(!hidden);
+        side.Width = new(hidden ? 0 : NavWidth);
+        sheet.Margin(hidden ? 8 : 0, 0, 8, 8);
+        var says = hidden ? "Show the sidebar" : "Hide the sidebar";
+        if (AutomationProperties.GetName(toggle) != says) { toggle.Named(says); ToolTipService.SetToolTip(toggle, says); }
         if (!shell.Model.HasReadings) return;
         // A part that this PC does not have has no page.
-        var known = shell.Model.Home.Tiles.Select(t => t.Section).ToHashSet();
+        var known = shell.Model.Parts;
         foreach (var hardware in PageId.Hardware) links[hardware].Button.Visible(known.Contains(hardware.Section!.Value));
         if (PageId.Hardware.Contains(page) && !known.Contains(page.Section!.Value)) Go(PageId.Home);
     }

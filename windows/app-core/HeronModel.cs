@@ -23,7 +23,7 @@ public sealed partial class HeronModel : IHeronModel
     private Settings _settings;
     private Snapshot? _snapshot;
     private JsonNode? _aiAlertState;
-    private double _received, _sent;
+    private double _received, _sent, _diskRead, _diskWritten;
     private (bool Overview, Section? Detail, bool Window) _open;
     private ITimer? _timer;
     private Task _historyWrite = Task.CompletedTask;
@@ -72,6 +72,9 @@ public sealed partial class HeronModel : IHeronModel
     public string Version { get; }
 
     public event Action? Changed;
+    /// <summary>"20%": the charge under which a battery is low.</summary>
+    public static string LowBattery => Text.Percent(Text.LowBattery * 100);
+
     private void Raise() => Changed?.Invoke();
 
     public void Start()
@@ -103,6 +106,7 @@ public sealed partial class HeronModel : IHeronModel
     {
         var open = _open.Overview || _open.Window;
         var chosen = TimeSpan.FromSeconds(_settings.UpdateSeconds);
+        if (_settings.SlowOnLowBattery && LevelOf(Section.Battery) == Level.Warning && chosen < InTray) chosen = InTray;
         // The strip on the taskbar is a surface that is always open.
         _sampler.Set(open || _settings.Strip.Items.Any(i => i.On) || chosen > InTray ? chosen : InTray, open && _open.Detail is Section.Cpu or Section.Memory || _alerts.WantsProcesses);
     }
@@ -113,26 +117,33 @@ public sealed partial class HeronModel : IHeronModel
     internal void Apply(Snapshot read)
     {
         var s = Clean(read);
-        if (_snapshot is { } before && s.Network is { } network && s.At > before.At)
+        if (_snapshot is { } before && s.At > before.At)
         {
             var seconds = (s.At - before.At).TotalSeconds;
-            _received += network.DownPerSecond * seconds;
-            _sent += network.UpPerSecond * seconds;
+            _received += (s.Network?.DownPerSecond ?? 0) * seconds;
+            _sent += (s.Network?.UpPerSecond ?? 0) * seconds;
+            _diskRead += (s.Disk?.ReadPerSecond ?? 0) * seconds;
+            _diskWritten += (s.Disk?.WritePerSecond ?? 0) * seconds;
         }
         _snapshot = s;
         _history.Trim(s.At);
         void Keep(string name, double? value) { if (value is { } v) _history.Add(name, s.At, v, Gap); }
         Keep(Graph.Cpu, s.Cpu?.Percent);
+        Keep(Graph.CpuUser, s.Cpu?.User);
+        Keep(Graph.CpuSystem, s.Cpu?.System);
         for (var i = 0; i < s.Cpu?.Loads?.Count; i++) Keep(Graph.Processor(i), s.Cpu.Loads[i]);
         Keep(Graph.Gpu, s.Gpu?.Percent);
+        Keep(Graph.GpuMemory, s.Gpu is { MemoryUsed: { } used, MemoryTotal: { } total } ? 100.0 * used / total : null);
         Keep(Graph.Memory, s.Memory is { } m ? Share(m) : null);
+        Keep(Graph.Cached, s.Memory is { Cached: { } cached } ? 100.0 * cached / s.Memory.Total : null);
+        Keep(Graph.Committed, s.Memory is { CommitUsed: { } promised, CommitLimit: > 0 and var limit } ? 100.0 * promised / limit : null);
         Keep(Graph.Download, s.Network?.DownPerSecond);
         Keep(Graph.Upload, s.Network?.UpPerSecond);
         Keep(Graph.DiskRead, s.Disk?.ReadPerSecond);
         Keep(Graph.DiskWrite, s.Disk?.WritePerSecond);
         Keep(Graph.Battery, s.Battery?.Percent);
         if (AiLines.FirstOrDefault() is { } first) Keep(Graph.Ai(first), first.Left * 100);
-        foreach (var alert in _alerts.Evaluate(_settings.Rules, s, Gap)) _system.Notify(alert.Title, alert.Body, alert.Section.ToString());
+        foreach (var alert in _alerts.Evaluate(_settings.Rules, s, Gap, _settings.LimitRepeats)) Notify(alert.Title, alert.Body, alert.Section);
         SetSampler();
         Raise();
     }
@@ -146,7 +157,7 @@ public sealed partial class HeronModel : IHeronModel
         {
             Cpu = s.Cpu is { } c && Percent(c.Percent) is { } load ? c with
             {
-                Percent = load, Ghz = Number(c.Ghz) is > 0 and var g ? g : null,
+                Percent = load, User = Percent(c.User), System = Percent(c.System), Ghz = Number(c.Ghz) is > 0 and var g ? g : null,
                 // One that is missing would give the others a wrong name.
                 Loads = c.Loads is { Count: > 0 } loads && loads.All(double.IsFinite) ? [.. loads.Select(l => Math.Clamp(l, 0, 100))] : null,
             } : null,
@@ -170,6 +181,8 @@ public sealed partial class HeronModel : IHeronModel
         set
         {
             _settings = SettingsFile.Clean(value);
+            // The texts of the limits follow the settings.
+            _aiLines = null;
             SettingsFile.Save(_settingsPath, _settings);
             SetSampler();
             Raise();
@@ -179,7 +192,46 @@ public sealed partial class HeronModel : IHeronModel
     /// <summary>A rule for a part that this PC does not have is not shown.</summary>
     public IReadOnlyList<RuleRow> Rules => [.. _settings.Rules
         .Where(r => _snapshot is not { } s || r.Metric switch { RuleMetric.GpuLoad => s.Gpu is not null, RuleMetric.Battery => s.Battery is not null, _ => true })
-        .Select(r => new RuleRow(r, AlertEngine.Title(r)))];
+        .Select(r => new RuleRow(r, AlertEngine.Title(r), _snapshot is { } now ? AlertEngine.Now(r, now) : null))];
+
+    public void ResetSettings() => Settings = new Settings { Rules = AlertEngine.Defaults };
+
+    // MARK: Sent alerts
+
+    /// <summary>How many the Alerts page keeps. Only in the memory: a text can have the name of an account, and no file has that.</summary>
+    private const int SentAlerts = 20;
+    private readonly List<(string Title, string Body, DateTimeOffset At)> _notices = [];
+
+    private void Notify(string title, string body, Section section)
+    {
+        _system.Notify(title, body, section.ToString());
+        _notices.Insert(0, (title, body, _time.GetUtcNow()));
+        if (_notices.Count > SentAlerts) _notices.RemoveAt(SentAlerts);
+    }
+
+    public IReadOnlyList<SentRow> Sent => [.. _notices.Select(a => new SentRow(a.Title, a.Body, When(a.At)))];
+
+    public void ClearSent()
+    {
+        _notices.Clear();
+        Raise();
+    }
+
+    /// <summary>"Today at 11:02", "Yesterday at 17:40", "Saturday at 14:02", "December 14 at 15:12": in the time of the user.</summary>
+    private string When(DateTimeOffset at)
+    {
+        var words = System.Globalization.CultureInfo.InvariantCulture;
+        DateTime then = TimeZoneInfo.ConvertTime(at, _time.LocalTimeZone).DateTime, today = _time.GetLocalNow().Date;
+        var day = (today - then.Date).Days switch
+        {
+            0 => "Today",
+            1 => "Yesterday",
+            // Within a week the weekday says enough.
+            > 1 and < 7 => then.ToString("dddd", words),
+            _ => then.ToString(_system.DayFirst ? "d MMMM" : "MMMM d", words),
+        };
+        return $"{day} at {then.ToString(_system.TwelveHour ? "h:mm tt" : "HH:mm", words)}";
+    }
 
     public void ClearHistory()
     {
@@ -217,7 +269,7 @@ public sealed partial class HeronModel : IHeronModel
         })!;
         _aiAlertState = answer["state"]?.DeepClone();
         foreach (var alert in answer["fired"]!.AsArray())
-            _system.Notify(alert!["title"]!.GetValue<string>(), alert["body"]!.GetValue<string>(), nameof(Section.Ai));
+            Notify(alert!["title"]!.GetValue<string>(), alert["body"]!.GetValue<string>(), Section.Ai);
     }
 
     public SignIn? SignIn => _signIn.Step;
@@ -230,6 +282,8 @@ public sealed partial class HeronModel : IHeronModel
     {
         if (_ai.Find(id) is { } account && label.Trim() is { Length: > 0 } name) _ai.Update(account with { Label = name });
     }
+
+    public void MoveAccount(string id, int step) => _ai.Move(id, step);
 
     public void RemoveAccount(string id)
     {

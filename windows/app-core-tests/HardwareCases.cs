@@ -6,7 +6,7 @@ static partial class Cases
 
     static string Whole(Figure? f) => f is null ? "" : f.Value + f.Unit;
     static Card? CardOf(this HeronModel m, Section s) => m.Overview.Cards.SingleOrDefault(c => c.Section == s);
-    static Card? TileOf(this HeronModel m, Section s) => m.Home.Tiles.SingleOrDefault(c => c.Section == s);
+    static Tile? TileOf(this HeronModel m, Section s) => m.Home.Tiles.SingleOrDefault(c => c.Section == s);
     static string? RowOf(this Detail? d, string key) => d?.Rows.SingleOrDefault(r => r.Key == key)?.Value;
 
     // MARK: 6a, one text on every surface
@@ -20,7 +20,8 @@ static partial class Cases
         // 45.2 is not a whole number: each surface must round it the same way.
         Check.Equal("45%", Whole(m.CardOf(Section.Cpu)!.Figure));
         Check.Equal("45%", Whole(m.Detail(Section.Cpu, TenMinutes)!.Hero));
-        Check.Equal("45%", Whole(m.TileOf(Section.Cpu)!.Figure));
+        Check.Equal("45%", m.TileOf(Section.Cpu)!.Value);
+        Check.Equal("45%", m.Detail(Section.Cpu, TenMinutes)!.Readings[0].Value);
         Check.Equal("CPU 45% now | Last 10 min", string.Join(" | ", m.Home.Chips));
         Check.Equal("CPU at 45% · 14.6 GB of memory free · 341 GB free on C:", m.Home.Sentence);
         Check.Equal("Heron · CPU 45% · GPU 29% · Memory 54% · ↓ 4.2 MB/s ↑ 310 KB/s · C: 341 GB free · Battery 72%", m.Tray.Tooltip);
@@ -37,19 +38,19 @@ static partial class Cases
     {
         using var w = new World();
         w.Read(World.Full, 5);
-        static string Line(Card c) => string.Join("; ", c.Title, Whole(c.Figure), c.FootLeft, c.FootRight, c.Fraction?.ToString("0.00"));
+        static string Line(Card c) => string.Join("; ", c.Title, Whole(c.Figure), c.Second, c.Note, c.Foot, c.Fraction?.ToString("0.00"), string.Join(", ", c.Parts.Select(p => $"{p.Key} {p.Value}")));
         Check.Sequence(
         [
-            "CPU; 45%; 16 logical processors; 3.4 GHz; 0.45", "GPU; 29%; Fast GPU; 3.1 of 8.0 GB; 0.29",
-            "Memory; 17.4 / 32.0 GB; Committed 22.1 of 38.0 GB; 54% used; 0.54", "Network; ↓ 4.2 MB/s; Wi-Fi; ↑ 310 KB/s; ",
-            "Disk; 612 of 953 GB; Read 8.5 MB/s · Write 2.0 MB/s; 341 GB free; 0.64", "Battery; 72%; About 4h 10m left; Health 91%; 0.72",
+            "CPU; 45%; ; ; ; ; User 30%, System 15%", "GPU; 29%; ; 3.1 of 8.0 GB; ; ; ",
+            "Memory; 17.4 of 32.0 GB; ; ; ; 0.54; In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB", "Network; ↓ 4.2 MB/s; ↑ 310 KB/s; ; ; ; ",
+            "Disk; 341 GB free of 953 GB; ; ; Read 8.5 MB/s · Write 2.0 MB/s; 0.64; ", "Battery; 72%; ; About 4h 10m left; ; 0.72; ",
         ], w.Model.Overview.Cards.Select(Line));
         Check.Sequence(
         [
-            "Processor; 45%; 8 cores · 16 threads; ; 0.45", "Graphics; 29%; 3.1 of 8.0 GB memory; ; 0.29", "Memory; 54%; 17.4 of 32.0 GB; ; 0.54",
-            "Storage; 341 GB; free of 953 GB; ; 0.64", "Network; 4.2 MB/s; ↑ 310 KB/s · Wi-Fi; ; 0.84", "Battery; 72%; 4h 10m left · health 91%; ; 0.72",
-        ], w.Model.Home.Tiles.Select(Line));
-        Check.Equal(("Test PC", "up 3d 4h", "All good"), (w.Model.Overview.PcName, w.Model.Overview.Uptime, w.Model.Overview.Status));
+            "Processor; 45%; User 30%, system 15%", "Graphics; 29%; 3.1 of 8.0 GB memory", "Memory; 17.4 GB; 54% of 32.0 GB",
+            "Network; 4.2 MB/s; Upload 310 KB/s", "Storage; 341 GB; Free of 953 GB", "Battery; 72%; On battery, 4h 10m left",
+        ], w.Model.Home.Tiles.Select(t => $"{t.Title}; {t.Value}; {t.Note}"));
+        Check.Equal(("Test PC", "up 3d 4h", "All normal"), (w.Model.Overview.PcName, w.Model.Overview.Uptime, w.Model.Overview.Status));
         Check.Equal(new PcSummary("Test PC", "16 threads · 32.0 GB", "up 3d 4h"), w.Model.Pc);
     }
 
@@ -93,11 +94,12 @@ static partial class Cases
     {
         using var w = new World();
         w.Read(World.Full, 20);
-        foreach (var tile in w.Model.Home.Tiles)
-        {
-            if (tile.Section == Section.Disk) { Check.Equal(null, tile.Spark, "used space has no history"); continue; }
-            Check.Equal(Whole(tile.Figure), tile.Spark!.Text(tile.Spark.Series[0].Points[^1].Value!.Value), tile.Title);
-        }
+        // A share has its own full scale; a rate with none reaches two thirds up at its highest.
+        Check.Sequence(["Cpu 0.45", "Gpu 0.29", "Memory 0.54", "Network 0.67", "Disk 0.67", "Battery 0.72"],
+            w.Model.Home.Tiles.Select(t => $"{t.Section} {t.Wave[^1]:0.00}"));
+        // Ten minutes of readings fill all the places of the wave.
+        w.Read(World.Full, 620);
+        Check.Equal((24, "0.45"), (w.Model.Home.Crest.Count, $"{w.Model.Home.Crest[^1]:0.00}"), "the wave of the page");
     }
 
     public static void R6a_APartThatIsNotThereHasNoSurface()
@@ -108,7 +110,7 @@ static partial class Cases
         Check.Sequence([Section.Cpu, Section.Memory, Section.Network], m.Overview.Cards.Select(c => c.Section));
         Check.Sequence(["Processor", "Memory", "Network"], m.Home.Tiles.Select(t => t.Title));
         foreach (var gone in new[] { Section.Gpu, Section.Battery, Section.Disk, Section.Ai }) Check.Equal(null, m.Detail(gone, TenMinutes), $"{gone}");
-        Check.Equal(null, m.CardOf(Section.Cpu)!.FootRight, "no speed");
+        Check.Sequence([Section.Cpu, Section.Memory, Section.Network], m.Parts, "the pages");
         Check.Equal("CPU at 45% · 14.6 GB of memory free", m.Home.Sentence);
         Check.Sequence(["CPU load above 90% for 1 min", "Memory used above 90% for 1 min", "Drive C: below 10 GB free"], m.Rules.Select(r => r.Title));
     }
@@ -121,8 +123,8 @@ static partial class Cases
             Cpu = World.Full.Cpu! with { Percent = double.NaN }, Gpu = new(140, null, null, 0), Memory = new(5, 0, null, null, null),
             Network = new("Wi-Fi", null, double.PositiveInfinity, 1), Disk = new([new("C:", null, 10, 20), new("E:", null, 0, 0)], double.NaN, -4),
         });
-        Check.Sequence(["GPU 100%", "Disk 0 of 10 B", "Battery 72%"], w.Model.Overview.Cards.Select(c => $"{c.Title} {Whole(c.Figure)}"));
-        Check.Equal("Write 0 B/s", w.Model.CardOf(Section.Disk)!.FootLeft);
+        Check.Sequence(["GPU 100%", "Disk 10 B free of 10 B", "Battery 72%"], w.Model.Overview.Cards.Select(c => $"{c.Title} {Whole(c.Figure)}"));
+        Check.Equal("Write 0 B/s", w.Model.CardOf(Section.Disk)!.Foot);
     }
 
     public static void R6a_BeforeTheFirstReadingThereIsNoNumber()
@@ -163,7 +165,7 @@ static partial class Cases
         Check.Equal(Level.Normal, w.LevelAt(Section.Cpu, Cpu(90), 55), "55 s");
         w.Pass(5);
         Check.Equal(Level.Warning, w.LevelAt(Section.Cpu, Cpu(90)), "60 s at exactly 90%");
-        Check.Equal(("CPU is busy", Level.Warning, Level.Warning), (w.Model.Overview.Status, w.Model.Home.Level, w.Model.Tray.Level));
+        Check.Equal(("CPU busy for a minute", Level.Warning, Level.Warning), (w.Model.Overview.Status, w.Model.Home.Level, w.Model.Tray.Level));
         w.Pass(5);
         Check.Equal(Level.Normal, w.LevelAt(Section.Cpu, Cpu(89.9)), "one reading below 90%");
         // A sleep in the minute: Heron did not see all of it.
@@ -179,7 +181,7 @@ static partial class Cases
         using var w = new World();
         Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB)), "exactly 10 GB free");
         Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB - 1)), "one byte less");
-        Check.Equal("C: is nearly full", w.Model.Overview.Status);
+        Check.Equal("Disk nearly full", w.Model.Overview.Status);
         Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB)), "exactly 95% used");
         Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB - 1024)), "more than 95% used");
         Check.Sequence([Level.Warning, Level.Warning], w.Model.Detail(Section.Disk, TenMinutes)!.Rows.Take(2).Select(r => r.Level), "rows");
@@ -227,7 +229,7 @@ static partial class Cases
         m.Settings = m.Settings with { TrayIcon = TrayIcon.Heron, RedWarnings = false };
         Check.Equal((Level.Normal, Level.Warning), (m.Tray.Level, m.Overview.StatusLevel), "the icon only, as on the Mac");
         m.Settings = m.Settings with { RedWarnings = true, Hidden = [Section.Battery] };
-        Check.Equal(("All good", Level.Normal), (m.Overview.Status, m.Tray.Level), "a hidden section");
+        Check.Equal(("All normal", Level.Normal), (m.Overview.Status, m.Tray.Level), "a hidden section");
     }
 
     // MARK: 6c, history
@@ -312,15 +314,20 @@ static partial class Cases
         Check.Equal(null, w.Model.Detail(Section.Cpu, TenMinutes)!.Chart);
     }
 
-    public static void R6c_TheBarsAreTheLastMinute()
+    public static void R6c_TheBarsAreTheTimeOfTheGraphs()
     {
         using var w = new World();
         w.Read(World.Full with { Cpu = new(100, null, 4, null, null) }, 60);
         w.Pass(60);
         w.Read(World.Full with { Cpu = new(50, null, 4, null, null) }, 30);
-        var bars = w.Model.CardOf(Section.Cpu)!.Bars!;
-        Check.Equal(30, bars.Count);
-        Check.True(bars.Take(13).All(b => b == 0) && bars.TakeLast(15).All(b => b == 0.5), $"half a minute of 0.5, got {string.Join(" ", bars)}");
+        w.Model.Settings = w.Model.Settings with { GraphSeconds = 60 };
+        var bars = w.Model.CardOf(Section.Cpu)!.Bars.Select(b => b.All).ToList();
+        Check.Equal(60, bars.Count);
+        Check.True(bars.Take(28).All(b => b == 0) && bars.TakeLast(30).All(b => b == 0.5), $"half a minute of 0.5, got {string.Join(" ", bars)}");
+        w.Model.Settings = w.Model.Settings with { GraphSeconds = 600 };
+        bars = [.. w.Model.CardOf(Section.Cpu)!.Bars.Select(b => b.All)];
+        // Ten seconds each: a minute at 100%, a minute of pause, half a minute at 50%.
+        Check.True(bars.Count(b => b == 1) is 6 or 7 && bars.Count(b => b == 0.5) is 3 or 4 && bars[^1] == 0.5 && bars[0] == 0, $"got {string.Join(" ", bars)}");
     }
 
     // MARK: Sampling
@@ -436,6 +443,121 @@ static partial class Cases
         ], w.System.Notices.Select(n => $"{n.Title}: {n.Body}"));
     }
 
+    public static async Task R6i_ASentAlertIsInTheListWithItsTimeAndInNoFile()
+    {
+        using var w = new World();
+        w.Model.Settings = w.Model.Settings with { Rules = [new("gpu", RuleMetric.GpuLoad, 90, 0, null, true)] };
+        void Peak() { w.Read(World.Full with { Gpu = World.Full.Gpu! with { Percent = 99 } }); w.Read(); }
+        Peak();
+        Check.Equal("GPU load high · 99%, Today at 14:26", string.Join("; ", w.Model.Sent.Select(s => $"{s.Title}, {s.When}")));
+        w.Pass(60);
+        Peak();
+        Check.Equal(1, w.Model.Sent.Count, "at most one in 10 minutes");
+        w.Model.Settings = w.Model.Settings with { LimitRepeats = false };
+        Peak();
+        Check.Equal((2, 2), (w.Model.Sent.Count, w.System.Notices.Count), "each time, when the user wants that");
+        foreach (var (days, when) in new[] { (1, "Yesterday at 14:27"), (1, "Tuesday at 14:27"), (4, "Tuesday at 14:27"), (1, "December 22 at 14:27") })
+        {
+            w.Time.SetClock(TimeSpan.FromDays(days));
+            Check.Equal(when, w.Model.Sent[0].When, $"{days} days later");
+        }
+        await w.Model.DisposeAsync();
+        Check.Equal(false, w.AllFiles().Contains("GPU load high"), "an alert in a file");
+        w.Model.ClearSent();
+        Check.Equal(0, w.Model.Sent.Count);
+    }
+
+    public static void R6i_ARuleSaysItsReadingNow()
+    {
+        using var w = new World();
+        w.Read();
+        Check.Equal("45%, 54%, 341 GB free, 72%", string.Join(", ", w.Model.Rules.Select(r => r.Now)));
+    }
+
+    // MARK: 6a, the pages of the Mac
+
+    public static void R6a_APageHasItsReadingsAndItsLists()
+    {
+        using var w = new World();
+        w.Read(World.Full, 5);
+        static string Page(Detail d) => $"{d.About} | {string.Join(", ", d.Readings.Select(r => $"{r.Key} {r.Value}"))} | "
+            + string.Join("; ", d.Groups.Select(g => $"{g.Title}: {string.Join(", ", g.Rows.Select(r => $"{r.Key} {r.Value}"))}"));
+        string Of(Section s) => Page(w.Model.Detail(s, TenMinutes)!);
+        Check.True(Of(Section.Cpu).StartsWith("Fast CPU, 16 threads | All Cores 45%, User 30%, System 15% | Top Processes: "), Of(Section.Cpu));
+        Check.True(Of(Section.Memory).StartsWith("32.0 GB installed | Used 17.4 GB, Cached 9.8 GB, Committed 22.1 GB | What Fills It: In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB; Largest Apps: "), Of(Section.Memory));
+        Check.True(Of(Section.Disk).StartsWith("341 GB free of 953 GB | Read 8.5 MB/s, Write 2.0 MB/s | Volumes: "), Of(Section.Disk));
+        Check.Equal("On battery | Charge 72% | Battery: Health 91%, Charge cycles 212; Power: Power On battery, Time left 4h 10m", Of(Section.Battery));
+        // The chart of a reading ends at the value beside it.
+        foreach (var section in w.Model.Parts)
+            foreach (var r in w.Model.Detail(section, TenMinutes)!.Readings)
+                Check.Equal(r.Value, r.Chart!.Text(r.Chart.Series[0].Points[^1].Value!.Value), $"{section} {r.Key}");
+        w.Model.Settings = w.Model.Settings with { ShowCpuProcesses = false, ShowMemoryProcesses = false };
+        Check.Equal((0, 1), (w.Model.Detail(Section.Cpu, TenMinutes)!.Groups.Count, w.Model.Detail(Section.Memory, TenMinutes)!.Groups.Count), "lists that the user turned off");
+    }
+
+    public static void R6a_AReadingThatWindowsDoesNotGiveIsNotOnThePage()
+    {
+        using var w = new World();
+        w.Read(World.Full with { Cpu = World.Full.Cpu! with { User = null, System = null }, Memory = World.Full.Memory! with { Cached = null, CommitUsed = null } });
+        Check.Equal("All Cores", string.Join(", ", w.Model.Detail(Section.Cpu, TenMinutes)!.Readings.Select(r => r.Key)));
+        Check.Equal("Used", string.Join(", ", w.Model.Detail(Section.Memory, TenMinutes)!.Readings.Select(r => r.Key)));
+        Check.Equal(0, w.Model.CardOf(Section.Cpu)!.Parts.Count, "no parts of the CPU");
+    }
+
+    public static void R6b_TheOverviewPageSaysWhatNeedsALookFirst()
+    {
+        using var w = new World();
+        var bad = World.Full with
+        {
+            Cpu = World.Full.Cpu! with { Percent = 97 }, Battery = World.Full.Battery! with { Percent = 12, PluggedIn = false, Charging = false },
+            Disk = World.Full.Disk! with { Volumes = [new("C:", "Windows", World.Full.Disk!.Volumes[0].Total, 6 * World.GB)] },
+        };
+        for (var i = 0; i < 16; i++) { w.Read(bad); w.Pass(5); }
+        var home = w.Model.Home;
+        Check.Equal(("CPU busy", (Section?)Section.Cpu, "CPU 97% now|Busy from 90% for a minute|Last 10 min"), (home.Headline, home.About, string.Join('|', home.Chips)));
+        Check.Equal("Disk nearly full: Windows (C:) has 6.00 GB free of 953 GB.; Low battery: 12% left. The PC is not plugged in.", string.Join("; ", home.Also.Select(a => $"{a.Title}: {a.Text}")));
+        Check.Equal(("CPU busy for a minute", 2), (w.Model.Overview.Status, w.Model.Overview.More));
+        // A tile that the user hid says nothing, and its part keeps its page.
+        w.Model.Settings = w.Model.Settings with { HiddenTiles = [Section.Cpu, Section.Battery] };
+        home = w.Model.Home;
+        Check.Equal(("Disk nearly full", 0, "Used 99% now|Nearly full under 47.6 GB free"), (home.Headline, home.Also.Count, string.Join('|', home.Chips)));
+        Check.Equal((4, 6, 6), (home.Tiles.Count, w.Model.Tiles.Count, w.Model.Parts.Count), "tiles shown, all tiles, parts");
+        w.Model.Settings = w.Model.Settings with { HiddenTiles = [Section.Cpu, Section.Disk] };
+        Check.Equal(("Low battery", "Charge 12% now|Low under 20%|Last 3 hours"), (w.Model.Home.Headline, string.Join('|', w.Model.Home.Chips)));
+    }
+
+    public static void R6a_ADiskWithNoRatesKeepsItsListsAndAFullOneHasNoRedRate()
+    {
+        using var w = new World();
+        var full = World.Full.Disk! with { Volumes = [new("C:", "Windows", World.Full.Disk!.Volumes[0].Total, 6 * World.GB)] };
+        w.Read(World.Full with { Disk = full with { ReadPerSecond = null, WritePerSecond = null } });
+        var d = w.Model.Detail(Section.Disk, TenMinutes)!;
+        Check.Equal((0, "Volumes"), (d.Readings.Count, d.Groups[0].Title));
+        w.Read(World.Full with { Disk = full });
+        d = w.Model.Detail(Section.Disk, TenMinutes)!;
+        Check.Equal((Level.Normal, Level.Warning), (d.Readings[0].Level, d.Groups[0].Rows[0].Level));
+    }
+
+    public static void R6a_AChartOfAMinuteDrawsWithAReadingEachMinute()
+    {
+        using var w = new World();
+        w.Model.Settings = w.Model.Settings with { UpdateSeconds = 60, GraphSeconds = 60 };
+        for (var i = 0; i < 4; i++) { w.Read(); w.Pass(61); }
+        w.Read();
+        Check.Sequence([0.45, 0.45], w.Model.Detail(Section.Cpu, w.Model.Settings.GraphTime)!.Chart!.Series[0].Points.Select(p => Math.Round(p.Value ?? -1, 2)));
+    }
+
+    public static void R6b_AWaveHasNoZeroForATimeWithNoReading()
+    {
+        using var w = new World();
+        w.Read();
+        IReadOnlyList<double> Cpu() => w.Model.Tiles.Single(t => t.Section == Section.Cpu).Wave;
+        Check.Sequence([0.45, 0.45], Cpu().Select(v => Math.Round(v, 2)), "the first reading is a level");
+        w.Pass(300);
+        w.Read();
+        Check.True(Cpu().Count > 1 && Cpu().Concat(w.Model.Home.Crest).All(v => Math.Round(v, 2) == 0.45), $"a pause: {string.Join(' ', Cpu())}");
+    }
+
     // MARK: 6j, settings
 
     public static async Task R6j_SettingsComeBackAfterARestart()
@@ -449,6 +571,21 @@ static partial class Cases
         Check.Sequence([Section.Gpu], s.Hidden);
         Check.Sequence(["data/settings.json", "data/history.bin"], Directory.EnumerateFiles(w.Folder, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(w.Folder, f).Replace('\\', '/')).OrderDescending(), "no second file stays");
+    }
+
+    public static async Task R6j_TheNewSettingsComeBackAndABadOneIsRepaired()
+    {
+        using var w = new World();
+        w.Model.Settings = w.Model.Settings with
+        {
+            GraphSeconds = 3600, HiddenTiles = [Section.Gpu, Section.Gpu], SidebarHidden = true, ShowCores = false, LimitRepeats = false, AiShowUsed = true, AiLowAt = 40,
+        };
+        var s = (await w.Restart()).Settings;
+        Check.Equal((3600, 1, true, false, false, true, 40), (s.GraphSeconds, s.HiddenTiles.Count, s.SidebarHidden, s.ShowCores, s.LimitRepeats, s.AiShowUsed, s.AiLowAt));
+        w.Model.Settings = s with { GraphSeconds = 17 };
+        Check.Equal(600, w.Model.Settings.GraphSeconds, "a time that no graph has");
+        w.Model.ResetSettings();
+        Check.Equal((600, 0, false, true, 4), (w.Model.Settings.GraphSeconds, w.Model.Settings.HiddenTiles.Count, w.Model.Settings.SidebarHidden, w.Model.Settings.ShowCores, w.Model.Settings.Rules.Count));
     }
 
     public static async Task R6j_ABadValueLosesOnlyItself()

@@ -21,11 +21,12 @@ sealed class Curve
     public Grid Element { get; }
 
     /// <param name="inset">The space above the highest and below the lowest value.</param>
-    public Curve(double thickness, double inset, bool filled = true)
+    public Curve(double thickness, double inset, bool filled = true, bool dashed = false)
     {
         this.inset = inset;
         area.Visible(filled);
         line = new Path { StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round };
+        if (dashed) line.StrokeDashArray = [4, 2];
         Element = new Grid { Children = { area, line } }.Quiet();
         Element.SizeChanged += (_, _) => Draw();
     }
@@ -62,15 +63,18 @@ sealed class ChartView
     const double Inset = 4, Dot = 12;
     /// <summary>The second of two rates has the same colour, but weaker.</summary>
     const double Second = 0.55;
+    /// <summary>The room for the scale on the right of the plot.</summary>
+    const double ScaleRoom = 56;
 
     readonly double height;
     readonly bool twelveHour;
     readonly Grid plot;
     readonly Grid curves = new();
     readonly List<Curve> views = [];
-    readonly StackPanel names = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
-    readonly TextBlock start = Ui.Text("", 11, Theme.Muted), end = Ui.Text("", 11, Theme.Muted).Right();
-    readonly TextBlock top = Ui.Text("", 11, Theme.Muted), half = Ui.Text("", 11, Theme.Muted);
+    /// <summary>The names of the lines when there are two. The owner gives it a place.</summary>
+    public StackPanel Names { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
+    readonly TextBlock start = Ui.Text("", 11, Theme.Muted), middle = Ui.Text("", 11, Theme.Muted).Quiet(), end = Ui.Text("", 11, Theme.Muted).Right();
+    readonly TextBlock top = Ui.Text("", 11, Theme.Muted), half = Ui.Text("", 11, Theme.Muted), zero = Ui.Text("0", 11, Theme.Muted);
     // The mark under the pointer. A canvas does not cut what is larger than a low chart.
     readonly Canvas mark = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     readonly Line cursor = new() { Stroke = Theme.Muted, StrokeThickness = 1, StrokeDashArray = [3, 3] };
@@ -99,12 +103,6 @@ sealed class ChartView
             plot.Children.Add(new Rectangle { Height = 1, Fill = Theme.Rule, VerticalAlignment = VerticalAlignment.Bottom });
         }
         plot.Children.Add(curves);
-        if (scale)
-        {
-            top.VerticalAlignment = half.VerticalAlignment = VerticalAlignment.Top;
-            plot.Children.Add(top.Margin(0, Inset + 2, 0, 0));
-            plot.Children.Add(half.Margin(0, height / 2 + 2, 0, 0));
-        }
         cursor.Y2 = height;
         tip = new Border
         {
@@ -129,7 +127,22 @@ sealed class ChartView
         plot.PointerExited += (_, _) => Point(double.NaN);
         plot.PointerCanceled += (_, _) => Point(double.NaN);
         plot.Unloaded += (_, _) => Point(double.NaN);
-        Element = Ui.Column(2, plot.Quiet(), Ui.Columns("*,Auto,*", 10, start, names, end.Quiet()));
+        var foot = Ui.Columns("*,Auto,*", 10, start, middle, end.Quiet());
+        if (!scale) { Element = Ui.Column(2, plot.Quiet(), foot); return; }
+        // Each value stands beside its line, half its own height above it.
+        const double lift = 8;
+        top.VerticalAlignment = half.VerticalAlignment = VerticalAlignment.Top;
+        zero.VerticalAlignment = VerticalAlignment.Bottom;
+        var axis = new Grid
+        {
+            Children = { top.Margin(0, Inset - lift, 0, 0), half.Margin(0, height / 2 - lift, 0, 0), zero.Margin(0, 0, 0, -lift) },
+        }.Quiet();
+        var all = Ui.Columns($"*,{ScaleRoom - 8}", 8, plot.Quiet(), axis);
+        all.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        all.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        all.RowSpacing = 4;
+        all.Children.Add(foot.At(row: 1));
+        Element = all;
     }
 
     /// <summary>Puts the pointer at a place on the chart, 0 left and 1 right: windows/snap has no pointer.</summary>
@@ -140,17 +153,20 @@ sealed class ChartView
     public void Update(Chart? next, string title, Brush brush)
     {
         Element.Visible(next is not null);
+        // The names stand outside the chart: without one they would be those of the chart before.
+        Names.Visible(next is { Series.Count: > 1 });
         chart = next;
         if (next is null) return;
         name = title;
         start.Set(next.StartLabel);
+        middle.Set(next.MiddleLabel);
         end.Set(next.EndLabel);
         top.Set(next.Text(next.Max));
         half.Set(next.Text(next.Max / 2));
         while (views.Count < next.Series.Count)
         {
             // Only the first one has an area: two on each other are hard to read.
-            var view = views.Count == 0 ? new Curve(2, Inset) : new Curve(1.5, Inset, filled: false);
+            var view = views.Count == 0 ? new Curve(2, Inset) : new Curve(1.5, Inset, filled: false, dashed: true);
             view.Element.Opacity = views.Count == 0 ? 1 : Second;
             views.Add(view);
             curves.Children.Add(view.Element);
@@ -159,15 +175,15 @@ sealed class ChartView
         // With two lines, each one needs its name.
         var wanted = next.Series.Count > 1 ? next.Series.Select(s => s.Name).ToList() : [];
         // The panel shows one section after the other in the same chart.
-        if (!wanted.SequenceEqual(names.Children.OfType<FrameworkElement>().Select(e => (string)e.Tag)) || !ReferenceEquals(colour, brush))
+        if (!wanted.SequenceEqual(Names.Children.OfType<FrameworkElement>().Select(e => (string)e.Tag)) || !ReferenceEquals(colour, brush))
         {
-            names.Children.Clear();
+            Names.Children.Clear();
             for (var i = 0; i < wanted.Count; i++)
             {
                 var sample = new Rectangle { Width = 10, Height = 3, Fill = brush, Opacity = i == 0 ? 1 : Second, VerticalAlignment = VerticalAlignment.Center };
                 var entry = Ui.Row(5, sample, Ui.Text(wanted[i], 11, Theme.Muted));
                 entry.Tag = wanted[i];
-                names.Children.Add(entry);
+                Names.Children.Add(entry);
             }
         }
         colour = brush;
@@ -219,29 +235,32 @@ sealed class ChartView
     }
 }
 
-/// <summary>The last minute as bars.</summary>
-sealed class BarsView
+/// <summary>The load of the CPU as bars: the programs below, Windows itself on top of them. Fewer readings than bars fill from the right.</summary>
+sealed class LoadBars
 {
-    const double Height = 26;
-    readonly List<Rectangle> bars = [];
-    public Grid Element { get; } = new Grid { Height = Height, ColumnSpacing = 2 }.Quiet();
+    const double Height = 36;
+    readonly List<(Rectangle User, Rectangle System)> bars = [];
+    public Grid Element { get; } = new Grid { Height = Height, ColumnSpacing = 1 }.Quiet();
 
-    public void Update(IReadOnlyList<double>? values, Brush brush)
+    public void Update(IReadOnlyList<(double All, double System)> values, Brush brush)
     {
-        Element.Visible(values is not null);
-        if (values is null) return;
+        Element.Visible(values.Count > 0);
         while (bars.Count < values.Count)
         {
-            var bar = new Rectangle { RadiusX = 1, RadiusY = 1, Fill = brush, VerticalAlignment = VerticalAlignment.Bottom };
+            Rectangle user = new() { VerticalAlignment = VerticalAlignment.Bottom }, system = new() { VerticalAlignment = VerticalAlignment.Bottom, Fill = Theme.Muted, Opacity = 0.75 };
             Element.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            Element.Children.Add(bar.At(column: bars.Count));
-            bars.Add(bar);
+            Element.Children.Add(user.At(column: bars.Count));
+            Element.Children.Add(system.At(column: bars.Count));
+            bars.Add((user, system));
         }
-        for (var i = 0; i < bars.Count; i++)
+        for (var i = 0; i < Math.Min(bars.Count, values.Count); i++)
         {
-            var height = i < values.Count ? Math.Max(2, Math.Round(Math.Clamp(values[i], 0, 1) * Height)) : 0;
-            if (bars[i].Height != height) bars[i].Height = height;
-            if (!ReferenceEquals(bars[i].Fill, brush)) bars[i].Fill = brush;
+            var (user, system) = bars[i];
+            double all = Math.Round(Math.Clamp(values[i].All, 0, 1) * Height), windows = Math.Round(Math.Clamp(values[i].System, 0, 1) * Height);
+            if (user.Height != all - windows) user.Height = Math.Max(0, all - windows);
+            if (system.Height != windows) (system.Height, system.Margin) = (windows, new(0, 0, 0, user.Height));
+            else if (system.Margin.Bottom != user.Height) system.Margin = new(0, 0, 0, user.Height);
+            if (!ReferenceEquals(user.Fill, brush)) user.Fill = brush;
         }
     }
 }

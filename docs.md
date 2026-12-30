@@ -241,8 +241,8 @@ Every new test is negative-controlled: break what it guards, watch it fail, rest
 
 ## Windows and the shared core
 
-The Windows app is written and compiles, but **nobody has run it on a Windows PC yet**. It has no
-installer and no updates, and no release contains it. The Mac app does not use the Rust core: it keeps
+The Windows app runs on Windows 11. It is a zip with no installer, no signature and no updates (see
+[Distribution](#distribution)). The Mac app does not use the Rust core: it keeps
 its Swift code, and that code decides what is correct.
 
 - **`core/heron-core`** is pure logic: the providers' answers, pace, ranking, reset plan and AI
@@ -267,6 +267,11 @@ its Swift code, and that code decides what is correct.
   strip of live items beside it, the overview, the panels, the Heron window, Settings, Credential Manager and notifications. The UI is C#
   only, with no `.xaml` file, because the XAML compiler runs only on Windows. This way a Mac can compile
   the app. A Mac cannot run it.
+
+The screens of the Windows app are those of the Mac app: the sidebar, the Overview page with its hero and tiles, one
+page for each part with its readings and lists, the search and the settings panes. The Mac decides how they look.
+These differences are on purpose: no temperatures, fans or memory pressure (Windows gives none), the Taskbar page in
+place of Menu Bar, no Updates page, and the recent alerts are in memory only, so no file holds the text of an alert.
 
 Heron has one version for the Mac and for Windows: the newest entry of `Changelog.entries`
 (`HeronUI/Dialogs.swift`). `windows/app/Heron.csproj` reads it from there, as `packaging/make-app.sh` does.
@@ -362,6 +367,8 @@ repo). `scripts/check.sh` checks that every local file and `#anchor` the page li
   `page-overview-cool-light.png` (the Overview page: no process list, no account). Never
   publish a render that shows your own data (process lists, real AI account names); use the example
   accounts (`heron-snap` fixtures).
+- **The Windows picture is a real render** too: `img/windows-overview.png` is the top 950 px of
+  `page-overview-light.png` from `dotnet run --project windows/snap`, with its sample readings.
 - **Claims stay true.** No feature, release or number on the page that the app or repo does not have.
 
 ## Distribution
@@ -386,6 +393,14 @@ After the release commit is pushed (so the pre-push gates ran on it) and its ver
 them back to check them. `--dry-run` stops before the tag. The DMG keeps one name, so the
 website's Download button (`releases/latest/download/Heron.dmg`) always gets the newest release; a
 version with a suffix (`1.2.0-beta.1`) is published as a pre-release, which that link skips.
+The Windows app has releases of its own, made by GitHub: push the tag `windows-v<version>` (the
+newest version of `Changelog.entries`) on a commit of `main`. `.github/workflows/windows-release.yml`
+runs `scripts/check.ps1`, makes `Heron-Windows.zip` with `scripts/package-windows.ps1`, publishes it
+and downloads it back. The release is never "latest", because `Heron.dmg` and `appcast.xml` are read
+from the latest release. So the website's Windows buttons name the version: change them in
+`site/index.html` (two links and the note beside one) after each Windows release. The zip needs no
+Visual C++ runtime: the script links it into `heron_core.dll` and checks that.
+
 `.github/workflows/release.yml` is a build check only (run by hand): it builds the DMG with the
 runners' Xcode and publishes nothing.
 

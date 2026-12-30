@@ -1,6 +1,6 @@
 # Heron for Windows
 
-The app compiles, and its logic tests pass on a Mac. **Nobody has run it on a Windows PC yet.** How it is
+The app runs on Windows 11, and its logic tests pass on a Mac too. How it is
 built: `docs.md` › Windows and the shared core.
 
 ## Start on a Windows 11 PC
@@ -26,7 +26,7 @@ Compare the output of the probe with Task Manager first (`windows/probe/README.m
 3. A second start opens the first copy.
 4. The taskbar icon at 100, 150 and 200%, and after a restart of Explorer.
 5. Left click, right click and the keyboard on the icon, and the same clicks on the strip. The strip beside the tray after each item is turned on, with many apps open, with an app that fills the screen, and with a taskbar that hides. On the Taskbar page: drag an item, and Alt+↑ and Alt+↓.
-6. The overview: hover, ↑ ↓ → Return, Escape, a click outside. The charts and tiles of the window under the pointer, also with the animation effects of Windows off.
+6. The overview: hover, ↑ ↓ → Return, Escape, a click outside. The charts and tiles of the window under the pointer, also with the animation effects of Windows off. The search (Ctrl+F): ↑ ↓, Return and a click on a result. Edit on the Overview page: drag a tile, Alt+↑ and Alt+↓, and the check marks. The button that hides the sidebar, and the window moves by its title bar.
 7. The overview is not in Alt+Tab.
 8. Two screens, and the taskbar at each edge where Windows permits it.
 9. A theme change and high contrast while Heron runs.

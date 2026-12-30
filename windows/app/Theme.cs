@@ -14,7 +14,7 @@ static class Theme
     enum Contrast { Window = 5, WindowText = 8, Highlight = 13, HighlightText = 14, HotLight = 26 }
 
     static readonly List<Action> paint = [];
-    static readonly Dictionary<Section, (SolidColorBrush Ink, SolidColorBrush Tint)> sections = [];
+    static readonly Dictionary<Section, (SolidColorBrush Ink, SolidColorBrush Tint)> sections = [], marks = [];
 
     public static bool Dark { get; private set; }
     public static bool HighContrast { get; private set; }
@@ -39,10 +39,11 @@ static class Theme
     public static readonly SolidColorBrush OnNavy = Make(Palette.OnNavy, Contrast.HighlightText);
     public static readonly SolidColorBrush KnobOn = Make(Palette.KnobOn, Contrast.HighlightText);
     public static readonly SolidColorBrush OffEdge = Make(Palette.OffEdge, Contrast.WindowText);
-    public static readonly SolidColorBrush HeroGround = new(), HeroWave = new(), HeroLabel = new();
+    public static readonly SolidColorBrush HeroGround = new(), HeroBack = new(), HeroWave = new(), HeroLabel = new();
     public static readonly SolidColorBrush PillInk = new(), PillFill = new();
+    public static readonly SolidColorBrush AiPillInk = new(), AiPillFill = new(), WarningTint = new(), CautionTint = new();
 
-    static Level heroLevel, pillLevel;
+    static Level heroLevel, pillLevel, aiLevel;
 
     static SolidColorBrush Make(Tone tone, Contrast contrast)
     {
@@ -72,21 +73,26 @@ static class Theme
         _ => Palette.Ai,
     };
 
-    static (SolidColorBrush Ink, SolidColorBrush Tint) Of(Section section)
+    static (SolidColorBrush Ink, SolidColorBrush Tint) Of(Section section) => Of(sections, section, ToneOf(section));
+    static (SolidColorBrush Ink, SolidColorBrush Tint) MarkOf(Section section) =>
+        section == Section.Battery ? Of(marks, section, Palette.Battery) : Of(section);
+
+    static (SolidColorBrush Ink, SolidColorBrush Tint) Of(Dictionary<Section, (SolidColorBrush, SolidColorBrush)> all, Section section, Tone tone)
     {
-        if (sections.TryGetValue(section, out var known)) return known;
-        var tone = ToneOf(section);
+        if (all.TryGetValue(section, out var known)) return known;
         var tint = new SolidColorBrush();
         void Paint() => tint.Color = HighContrast ? FromSystem(Contrast.Window) : Rgb(tone.In(Dark), Palette.TintAlpha(Dark));
         paint.Add(Paint);
         var ink = Make(tone, Contrast.WindowText);
         ink.Color = Pick(tone, Contrast.WindowText);
         Paint();
-        return sections[section] = (ink, tint);
+        return all[section] = (ink, tint);
     }
 
     public static SolidColorBrush Colour(Section section) => Of(section).Ink;
-    public static SolidColorBrush Tint(Section section) => Of(section).Tint;
+    /// <summary>The colour of a section for icons, bars and lines, and the tint behind an icon.</summary>
+    public static SolidColorBrush Mark(Section section) => MarkOf(section).Ink;
+    public static SolidColorBrush Tint(Section section) => MarkOf(section).Tint;
     /// <summary>The colour of a value: amber when it runs low, red only for a warning.</summary>
     public static SolidColorBrush Value(Level level, SolidColorBrush normal) => level switch
     {
@@ -97,15 +103,25 @@ static class Theme
 
     /// <summary>The overview has one status pill and the home page one "Right now" sheet: each has its own brushes.</summary>
     public static void SetPill(Level level) { pillLevel = level; PaintLevels(); }
+    public static void SetAiPill(Level level) { aiLevel = level; PaintLevels(); }
     public static void SetHero(Level level) { heroLevel = level; PaintLevels(); }
 
     static void PaintLevels()
     {
-        var tone = pillLevel switch { Level.Warning => Palette.Warning, Level.Caution => Palette.Caution, _ => Palette.Memory };
-        PillInk.Color = Pick(Palette.OnTint(tone), Contrast.WindowText);
-        PillFill.Color = HighContrast ? FromSystem(Contrast.Window) : Rgb(tone.In(Dark), Palette.TintAlpha(Dark));
+        static Color TintOf(Tone tone) => HighContrast ? FromSystem(Contrast.Window) : Rgb(tone.In(Dark), Palette.TintAlpha(Dark));
+        static void Pill(Level level, SolidColorBrush ink, SolidColorBrush fill)
+        {
+            var tone = level switch { Level.Warning => Palette.Warning, Level.Caution => Palette.Caution, _ => Palette.Memory };
+            ink.Color = Pick(Palette.OnTint(tone), Contrast.WindowText);
+            fill.Color = TintOf(tone);
+        }
+        Pill(pillLevel, PillInk, PillFill);
+        Pill(aiLevel, AiPillInk, AiPillFill);
+        WarningTint.Color = TintOf(Palette.Warning);
+        CautionTint.Color = TintOf(Palette.Caution);
         var alarm = heroLevel == Level.Warning;
         HeroGround.Color = Pick(alarm ? Palette.AlarmGround : Palette.CalmGround, Contrast.Window);
+        HeroBack.Color = Pick(alarm ? Palette.AlarmBack : Palette.CalmBack, Contrast.Window);
         HeroWave.Color = Pick(alarm ? Palette.AlarmWave : Palette.CalmWave, Contrast.Highlight);
         HeroLabel.Color = Pick(alarm ? Palette.AlarmLabel : Palette.CalmLabel, Contrast.WindowText);
     }

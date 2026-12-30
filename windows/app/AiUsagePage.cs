@@ -8,50 +8,59 @@ using Microsoft.UI.Xaml.Shapes;
 
 namespace Heron.App;
 
-/// <summary>The limit resets of one account at a time, and every account with its limits. With 100 accounts the cards
-/// stay and only the texts that changed are set.</summary>
+/// <summary>Every account with its limits in two columns, then the limit resets of each account that has some. With 100 accounts
+/// the groups stay and only the texts that changed are set.</summary>
 sealed class AiUsagePage : IPage
 {
-    const int CardsInRow = 2;
-
     readonly IShell shell;
-    readonly StripView strip;
-    readonly Button refresh;
-    readonly Border none;
-    readonly Grid accounts = new() { ColumnSpacing = 16, RowSpacing = 16 };
+    readonly MenuFlyoutItem refresh = new() { Text = "Refresh Now" };
+    readonly StackPanel none;
+    readonly BalancedPanel accounts = new();
     readonly List<AccountView> accountViews = [];
+    readonly StackPanel strips = Ui.Column(20);
+    readonly List<StripView> stripViews = [];
+    readonly ToggleMenuFlyoutItem pace = new() { Text = "Show Pace Marks" };
 
     public FrameworkElement Element { get; }
+    public string? About { get; private set; }
+    public FrameworkElement Controls { get; }
 
     public AiUsagePage(IShell shell)
     {
         this.shell = shell;
-        strip = new StripView(shell);
-        refresh = Ui.Button("Refresh", shell.Model.RefreshAi);
         void Add() => _ = Dialogs.SignIn(shell, null);
-        none = Ui.Sheet(Ui.Column(10, Ui.Heading("No accounts yet", 19),
-            Ui.Text("Add your Claude, ChatGPT or OpenCode account to see how much of each limit is left and when it resets.", 14).Wrapped(),
-            Ui.Button("Add account…", Add, primary: true).Left()), 20, 16);
-        for (var i = 0; i < CardsInRow; i++) accounts.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        Element = PageParts.Page(PageParts.Head(Ui.Label("Accounts"), "AI usage", refresh, Ui.Button("Add account…", Add)), strip.Element, none, accounts);
+        refresh.Click += (_, _) => shell.Model.RefreshAi();
+        pace.Click += (_, _) => shell.Model.Settings = shell.Model.Settings with { AiPaceMarks = pace.IsChecked };
+        var settings = new MenuFlyoutItem { Text = "AI Account Settings" };
+        settings.Click += (_, _) => shell.Go(PageId.Accounts);
+        var menu = new MenuFlyout { Items = { refresh, pace, new MenuFlyoutSeparator(), settings } };
+        Controls = Ui.Row(10, Ui.Button("Add Account…", Add), Ui.IconButton(Icons.ViewOptions, "View options", menu));
+        none = Ui.Column(8, Ui.Heading("No accounts", 17), Ui.Text("Add a Claude, ChatGPT or OpenCode account to see its limits.", 13, Theme.Muted).Wrapped(),
+            Ui.Button("Add Account…", Add, primary: true)).Margin(0, 80, 0, 0);
+        foreach (var child in none.Children.OfType<FrameworkElement>()) child.HorizontalAlignment = HorizontalAlignment.Center;
+        Element = PageParts.Page(PageParts.Widest, none, accounts, strips);
     }
 
     public void Update()
     {
         var page = shell.Model.Ai;
-        strip.Update(page.Strips);
+        About = page.Accounts.Count switch { 0 => "Accounts", 1 => "1 account", var n => $"{n} accounts" };
+        pace.IsChecked = shell.Model.Settings.AiPaceMarks;
         none.Visible(page.Accounts.Count == 0);
-        refresh.Visible(page.Accounts.Count > 0);
-        refresh.IsEnabled = !page.Accounts.Any(a => a.Refreshing);
-        while (accounts.RowDefinitions.Count < (page.Accounts.Count + CardsInRow - 1) / CardsInRow) accounts.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        accounts.Sync(accountViews, page.Accounts, () => new AccountView(shell));
+        refresh.IsEnabled = page.Accounts.Count > 0 && !page.Accounts.Any(a => a.Refreshing);
+        // Two accounts of one provider need their names.
+        var several = page.Accounts.GroupBy(a => a.Provider).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        accounts.Sync(accountViews, [.. page.Accounts.Select(a => (a, several.Contains(a.Provider)))], () => new AccountView(shell));
+        strips.Visible(page.Strips.Count > 0);
+        strips.Sync(stripViews, page.Strips, () => new StripView(shell));
     }
 
-    sealed class AccountView : IView<AiAccount>
+    sealed class AccountView : IView<(AiAccount Account, bool Named)>
     {
-        readonly TextBlock name = Ui.Heading("", 19), about = Ui.Text("", 12.5, Theme.Muted), problem = Ui.Text("", 13, Theme.Warning).Wrapped();
-        readonly Button rename, remove, again;
-        readonly StackPanel limits = Ui.Column(11);
+        readonly TextBlock name = Ui.Heading("", 14), about = Ui.Text("", 11, Theme.Muted), problem = Ui.Text("", 13, Theme.Warning).Wrapped();
+        readonly TextBlock old = PageParts.About("The last limits Heron read are below.");
+        readonly Button again;
+        readonly StackPanel limits = Ui.Column(0), trouble;
         readonly List<LimitView> limitViews = [];
         AiAccount? account;
 
@@ -59,118 +68,245 @@ sealed class AiUsagePage : IPage
 
         public AccountView(IShell shell)
         {
-            rename = Ui.Link("Rename…", async () =>
-            {
-                if (account is { } a && await Dialogs.Rename(shell.Root, a.Label) is { } label) shell.Model.RenameAccount(a.Id, label);
-            });
-            remove = Ui.Link("Remove…", async () =>
-            {
-                if (account is not { } a) return;
-                var note = a.Borrowed ? "Heron stops reading it. The CLI stays signed in." : "Heron forgets this sign-in and its settings.";
-                if (await Dialogs.Confirm(shell.Root, $"Remove {a.ProviderName}?", $"{a.Label}: {note}", "Remove account")) shell.Model.RemoveAccount(a.Id);
-            }, Theme.Warning);
-            again = Ui.Button("Sign in again…", () => { if (account is { } a) _ = Dialogs.SignIn(shell, a); }).Left();
-            var actions = Ui.Row(10, rename, remove);
-            actions.VerticalAlignment = VerticalAlignment.Center;
-            Element = Ui.Sheet(Ui.Column(11, Ui.Columns("*,Auto", 10, Ui.Column(1, name, about), actions), problem, again, limits), 20, 16);
+            again = Ui.Button("Sign In Again…", () => { if (account is { } a) _ = Dialogs.SignIn(shell, a); }).Left();
+            trouble = Ui.Column(6, problem, old, again).Margin(0, 11, 0, 11);
+            Element = PageParts.Group(name, Ui.Sheet(Ui.Column(0, trouble, limits), 14, 0), about);
         }
 
-        public void Update(AiAccount next, int index)
+        public void Update((AiAccount Account, bool Named) item, int index)
         {
-            if (account?.Label != next.Label || account.ProviderName != next.ProviderName)
-            {
-                // With many accounts, "Remove" alone does not say which one.
-                rename.Named($"Rename {next.ProviderName}, {next.Label}");
-                remove.Named($"Remove {next.ProviderName}, {next.Label}");
-                again.Named($"Sign in again: {next.ProviderName}, {next.Label}");
-            }
+            var next = item.Account;
+            if (account?.Label != next.Label || account.ProviderName != next.ProviderName) again.Named($"Sign in again: {next.ProviderName}, {next.Label}");
             account = next;
-            Element.At(column: index % CardsInRow, row: index / CardsInRow);
-            name.Set(next.ProviderName);
-            about.Set(string.Join(" · ", new[] { next.Label, next.Plan, next.Refreshing ? "Refreshing…" : next.Updated }.Where(s => !string.IsNullOrEmpty(s))));
-            problem.Show(next.Problem);
+            name.Set(item.Named ? $"{next.ProviderName}, {next.Label}" : next.ProviderName);
+            about.Set(next.Refreshing ? "Refreshing…" : next.Plan is { } plan ? $"{plan} plan" : next.Updated);
+            ToolTipService.SetToolTip(about, next.Updated);
+            trouble.Visible(next.Problem is not null || next.CanSignInAgain || next.Limits.Count == 0);
+            problem.Set(next.Problem ?? (next.Limits.Count == 0 ? "Not read yet" : null));
+            problem.Foreground = next.Problem is null ? Theme.Muted : Theme.Warning;
+            old.Visible(next.Problem is not null && next.Limits.Count > 0);
             again.Visible(next.CanSignInAgain);
-            limits.Visible(next.Limits.Count > 0);
             limits.Sync(limitViews, next.Limits, () => new LimitView());
+            limitViews.ForEach(v => v.Line.Visible(!ReferenceEquals(v, limitViews[0]) || trouble.Visibility == Visibility.Visible));
         }
     }
 
     sealed class LimitView : IView<AiLimit>
     {
-        readonly TextBlock title = Ui.Text("", 14), value = Ui.Bold("", 14), note = Ui.Text("", 12.5, Theme.Muted);
-        readonly Bar bar = new(10);
+        readonly TextBlock title = Ui.Text(), value = Ui.Display("", 16), note = Ui.Text("", 11, Theme.Muted).Wrapped();
+        readonly Border icon = new() { VerticalAlignment = VerticalAlignment.Center };
+        readonly PaceBar bar = new(7);
+        Level? drawn;
+        public FrameworkElement Line { get; } = PageParts.Line(1);
         public FrameworkElement Element { get; }
-        public LimitView() => Element = Ui.Column(5, Ui.Columns("*,Auto", 10, title, value), bar.Element, note);
+
+        public LimitView()
+        {
+            var words = Ui.Column(6, Ui.Columns("Auto,Auto,*", 7, title, icon, value.Right()), bar.Element, note).Margin(0, 11, 0, 11);
+            Element = new Grid { Children = { words, Line } };
+        }
 
         public void Update(AiLimit limit, int index)
         {
             title.Set(limit.Title);
+            if (drawn != limit.Level)
+            {
+                drawn = limit.Level;
+                icon.Child = limit.Level == Level.Normal ? null : Icons.Icon(Icons.Alert, 14, Theme.Value(limit.Level, Theme.Ink)).Quiet();
+            }
             value.Set(limit.Value);
             value.Foreground = Theme.Value(limit.Level, Theme.Ink);
-            bar.Element.Visible(limit.LeftFraction is not null);
-            if (limit.LeftFraction is { } left) bar.Set(left, Theme.Value(limit.Level, Theme.Colour(Section.Ai)));
+            bar.Element.Visible(limit.Fraction is not null);
+            if (limit.Fraction is { } share) bar.Set(share, limit.Pace, Theme.Value(limit.Level, Theme.Mark(Section.Ai)));
             note.Show(limit.Note);
         }
     }
 }
 
-/// <summary>The next 30 days of one account: when its free resets expire and when its limits refill.</summary>
-sealed class StripView
+/// <summary>A bar with a small upright mark where an even use would be by now.</summary>
+sealed class PaceBar
+{
+    readonly Bar bar;
+    readonly Border mark = new() { Width = 2, Background = Theme.Ink, CornerRadius = new(1), HorizontalAlignment = HorizontalAlignment.Left };
+    double? pace;
+    public Grid Element { get; }
+
+    public PaceBar(double height)
+    {
+        bar = new(height);
+        mark.Height = height + 6;
+        Element = new Grid { Height = height + 6, VerticalAlignment = VerticalAlignment.Center, Children = { bar.Element, mark } }.Quiet();
+        Element.SizeChanged += (_, _) => Place();
+    }
+
+    public void Set(double share, double? even, Brush brush)
+    {
+        bar.Set(share, brush);
+        mark.Visible(even is not null);
+        if (pace == even) return;
+        pace = even;
+        Place();
+    }
+
+    void Place() => mark.Margin = new(Math.Max(0, Math.Clamp(pace ?? 0, 0, 1) * (Element.ActualWidth - 2)), 0, 0, 0);
+}
+
+/// <summary>The accounts and how their limits read. The limits themselves are on the AI Usage page.</summary>
+sealed class AccountsPage : IPage
 {
     readonly IShell shell;
-    readonly TextBlock account = Ui.Text("", 13, Theme.Muted);
-    readonly ComboBox choice = new ComboBox { MinWidth = 200, Visibility = Visibility.Collapsed }.Named("Account of the limit resets");
-    readonly StackPanel lanes = Ui.Column(4), uses = Ui.Column(4);
-    readonly TextBlock dates = Ui.Text("", 13, Theme.Muted).Wrapped(), advice = Ui.Text("", 14).Wrapped(), failure = Ui.Text("", 13, Theme.Warning).Wrapped();
-    readonly Border sheet;
-    IReadOnlyList<ResetStrip> strips = [];
-    string? chosen, drawnLanes, drawnDates, drawnUses;
-    bool setting, claiming;
+    readonly StackPanel rows = Ui.Column(0);
+    readonly List<AccountRow> views = [];
+    readonly TextBlock none = PageParts.About("No accounts").Margin(0, 12, 0, 12);
+    readonly PopUp<bool> usage, times;
+    readonly PopUp<int> low, critical;
+    readonly Switch pace;
+    readonly Button remove;
+    string? selected;
 
-    public FrameworkElement Element => sheet;
+    public FrameworkElement Element { get; }
+
+    public AccountsPage(IShell shell)
+    {
+        this.shell = shell;
+        void Change(Func<Settings, Settings> change) => shell.Model.Settings = change(shell.Model.Settings);
+        usage = new("Show usage as", [(false, "Amount left"), (true, "Amount used")], on => Change(s => s with { AiShowUsed = on }));
+        times = new("Reset times", [(false, "Clock"), (true, "Time left")], on => Change(s => s with { AiTimeLeft = on }));
+        low = new("Low at", [.. new[] { 20, 30, 40, 50 }.Select(n => (n, $"{n}% left"))], n => Change(s => s with { AiLowAt = n }));
+        critical = new("Critical at", [.. new[] { 5, 10, 15, 20 }.Select(n => (n, $"{n}% left"))], n => Change(s => s with { AiCriticalAt = n }));
+        pace = new("Pace marks", on => Change(s => s with { AiPaceMarks = on }));
+        remove = Ui.IconButton(Icons.Minus, "Remove account…", click: () => { if (Chosen is { } a) Remove(a); });
+        var foot = Ui.Row(6, Ui.IconButton(Icons.Plus, "Add account…", click: () => _ = Dialogs.SignIn(shell, null)), remove).Margin(0, 8, 0, 8);
+        Element = PageParts.Page(PageParts.SettingsWidth,
+            PageParts.Group("Accounts", Ui.Sheet(Ui.Column(0, rows, none, new Grid { Children = { Ui.Dashes(), foot } }), 14, 0)),
+            PageParts.Group("Limits", PageParts.Settings(
+                PageParts.Setting("Show usage as", null, usage.Element, first: true),
+                PageParts.Setting("Reset times", null, times.Element),
+                PageParts.Setting("Low at", PageParts.About("Amber from here"), low.Element),
+                PageParts.Setting("Critical at", PageParts.About("Red from here"), critical.Element),
+                PageParts.Setting("Pace marks", PageParts.About("Where an even pace would be by now"), pace.Element))));
+    }
+
+    AiAccount? Chosen => shell.Model.Ai.Accounts.FirstOrDefault(a => a.Id == selected);
+
+    public void Update()
+    {
+        var (settings, all) = (shell.Model.Settings, shell.Model.Ai.Accounts);
+        none.Visible(all.Count == 0);
+        if (all.All(a => a.Id != selected)) selected = null;
+        remove.IsEnabled = selected is not null;
+        rows.Sync(views, all, () => new AccountRow(this));
+        foreach (var view in views) view.Mark(view.Id == selected, all.Count);
+        usage.Set(settings.AiShowUsed);
+        times.Set(settings.AiTimeLeft);
+        // The levels that Heron uses: the core keeps critical under low.
+        low.Set((int)shell.Model.AiLevels.Warning);
+        critical.Set((int)shell.Model.AiLevels.Critical);
+        pace.Set(settings.AiPaceMarks);
+    }
+
+    async void Remove(AiAccount a)
+    {
+        var note = a.Borrowed ? "Heron stops reading it. The CLI stays signed in." : "Heron forgets this sign-in and its settings.";
+        if (await Dialogs.Confirm(shell.Root, $"Remove {a.ProviderName}?", $"{a.Label}: {note}", "Remove account")) shell.Model.RemoveAccount(a.Id);
+    }
+
+    async void Rename(AiAccount a)
+    {
+        if (await Dialogs.Rename(shell.Root, a.Label) is { } label) shell.Model.RenameAccount(a.Id, label);
+    }
+
+    sealed class AccountRow : IView<AiAccount>
+    {
+        readonly TextBlock name = Ui.Semi(), about = Ui.Text("", 11, Theme.Muted).Wrapped();
+        readonly Border mark = new() { Width = 20, VerticalAlignment = VerticalAlignment.Center };
+        readonly Border face;
+        readonly Button pick, again, options;
+        readonly MenuFlyoutItem up = new() { Text = "Move Up" }, down = new() { Text = "Move Down" };
+        readonly FrameworkElement line = PageParts.Line(1);
+        AiAccount? account;
+        int place;
+
+        public string Id => account?.Id ?? "";
+        public FrameworkElement Element { get; }
+
+        public AccountRow(AccountsPage page)
+        {
+            MenuFlyoutItem Item(string text, Action<AiAccount> act) { var item = new MenuFlyoutItem { Text = text }; item.Click += (_, _) => { if (account is { } a) act(a); }; return item; }
+            up.Click += (_, _) => { if (account is { } a) page.shell.Model.MoveAccount(a.Id, -1); };
+            down.Click += (_, _) => { if (account is { } a) page.shell.Model.MoveAccount(a.Id, 1); };
+            var menu = new MenuFlyout { Items = { Item("Rename…", page.Rename), up, down, new MenuFlyoutSeparator(), Item("Remove Account…", page.Remove) } };
+            options = Ui.Button("Options…", () => { });
+            options.Flyout = menu;
+            again = Ui.Button("Sign In Again…", () => { if (account is { } a) _ = Dialogs.SignIn(page.shell, a); });
+            options.VerticalAlignment = again.VerticalAlignment = VerticalAlignment.Center;
+            var words = Ui.Column(1, name, about).Margin(0, 8, 0, 8);
+            words.VerticalAlignment = VerticalAlignment.Center;
+            pick = Ui.Surface(Ui.Columns("Auto,*", 10, mark, words), new(8, 0, 8, 0), () => { page.selected = page.selected == Id ? null : Id; page.Update(); }, sheet: false).Named("Account");
+            pick.BorderThickness = new(0);
+            face = new Border { CornerRadius = new(4), Child = Ui.Columns("*,Auto,Auto", 8, pick, again, options), Margin = new(-8, 3, 0, 3) };
+            Element = new Grid { Children = { face, line } };
+        }
+
+        public void Update(AiAccount next, int index)
+        {
+            if (account?.Provider != next.Provider)
+                mark.Child = Icons.Provider(next.Provider, 18).Quiet();
+            (account, place) = (next, index);
+            name.Set($"{next.ProviderName}, {next.Label}");
+            var how = $"Signed in with {(next.Borrowed ? next.Provider.Tool() : "Heron")}.";
+            about.Set($"{how} {next.Problem ?? (next.Refreshing ? "Checking…" : next.Updated ?? "Not read yet")}");
+            about.Foreground = next.Problem is null ? Theme.Muted : Theme.Warning;
+            again.Visible(next.CanSignInAgain);
+            // With many accounts, "Options" alone does not say which one.
+            pick.Named($"{name.Text}. {about.Text}");
+            options.Named($"Options: {name.Text}");
+            again.Named($"Sign in again: {name.Text}");
+            line.Visible(index > 0);
+        }
+
+        public void Mark(bool chosen, int count)
+        {
+            face.Background = chosen ? Theme.Selected : Theme.Clear;
+            AutomationProperties.SetItemStatus(pick, chosen ? "Selected" : "");
+            (up.IsEnabled, down.IsEnabled) = (place > 0, place < count - 1);
+        }
+    }
+}
+
+/// <summary>The next 30 days of one account: when its free resets expire and when its limits refill.</summary>
+sealed class StripView : IView<ResetStrip>
+{
+    readonly IShell shell;
+    readonly TextBlock title = Ui.Heading("", 14), available = Ui.Text("", 11, Theme.Muted);
+    readonly StackPanel lanes = Ui.Column(4), uses = Ui.Column(4);
+    readonly TextBlock dates = Ui.Text("", 13, Theme.Muted).Wrapped(), advice = Ui.Text("", 13).Wrapped(), failure = Ui.Text("", 13, Theme.Warning).Wrapped();
+    ResetStrip? strip;
+    string? drawnLanes, drawnDates, drawnUses;
+    bool claiming;
+
+    public FrameworkElement Element { get; }
 
     public StripView(IShell shell)
     {
         this.shell = shell;
         AutomationProperties.SetLiveSetting(failure, AutomationLiveSetting.Assertive);
-        choice.SelectionChanged += (_, _) =>
-        {
-            if (setting || choice.SelectedIndex < 0 || choice.SelectedIndex >= strips.Count) return;
-            chosen = strips[choice.SelectedIndex].AccountId;
-            failure.Show(null);
-            Draw();
-        };
-        var right = Ui.Row(10, account, choice);
-        right.VerticalAlignment = VerticalAlignment.Center;
         dates.LineHeight = 21;
-        sheet = Ui.Sheet(Ui.Column(9, Ui.Columns("*,Auto", 10, Ui.Heading("Limit resets · next 30 days", 18), right), lanes, dates, advice, uses, failure), 20, 16);
+        Element = PageParts.Group(title, Ui.Sheet(Ui.Column(9, lanes, dates, advice, uses, failure), 14, 14), available);
     }
 
-    public void Update(IReadOnlyList<ResetStrip> next)
+    public void Update(ResetStrip next, int index)
     {
-        var names = next.Select(s => s.Account).ToList();
-        var same = names.SequenceEqual(choice.Items.Cast<string>());
-        strips = next;
-        sheet.Visible(next.Count > 0);
-        if (next.Count == 0) return;
-        if (next.All(s => s.AccountId != chosen)) { chosen = next[0].AccountId; failure.Show(null); }
-        setting = true;
-        if (!same)
-        {
-            choice.Items.Clear();
-            foreach (var name in names) choice.Items.Add(name);
-        }
-        var index = next.ToList().FindIndex(s => s.AccountId == chosen);
-        if (choice.SelectedIndex != index) choice.SelectedIndex = index;
-        setting = false;
-        choice.Visible(next.Count > 1);
+        if (strip?.AccountId != next.AccountId) failure.Show(null);
+        strip = next;
         Draw();
     }
 
     void Draw()
     {
-        if (strips.FirstOrDefault(s => s.AccountId == chosen) is not { } strip) return;
-        account.Set(strips.Count > 1 ? $"{strip.Available} available" : $"{strip.Account} · {strip.Available} available");
+        if (strip is null) return;
+        title.Set($"{strip.Account} Limit Resets");
+        available.Set($"{strip.Available} available, next 30 days");
         advice.Show(strip.Advice);
 
         // A place on the line moves all the time: a thousandth of 30 days is less than an hour and about a pixel.
@@ -226,7 +362,7 @@ sealed class StripView
         try
         {
             var reason = await shell.Model.UseReset(accountId, use.GrantId);
-            if (chosen == accountId) failure.Show(reason);
+            if (strip?.AccountId == accountId) failure.Show(reason);
         }
         finally
         {
@@ -283,7 +419,7 @@ sealed class LaneView
 
     static Rectangle Diamond(bool hollow) => new()
     {
-        Width = 10, Height = 10, Fill = hollow ? Theme.Sheet : Theme.Colour(Section.Ai), Stroke = Theme.Colour(Section.Ai), StrokeThickness = 2,
+        Width = 10, Height = 10, Fill = hollow ? Theme.Sheet : Theme.Mark(Section.Ai), Stroke = Theme.Colour(Section.Ai), StrokeThickness = 2,
         RenderTransform = new RotateTransform { Angle = 45, CenterX = 5, CenterY = 5 },
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };

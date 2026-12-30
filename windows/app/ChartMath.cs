@@ -66,8 +66,29 @@ public static class ChartMath
         return $"{at.ToString(pattern, CultureInfo.InvariantCulture)} · {ago}";
     }
 
-    /// <summary>How many logical processors stand in a row: rows of the same length when there are some, else five.</summary>
-    public static int PerRow(int processors) => new[] { 6, 5, 4 }.FirstOrDefault(n => processors % n == 0, 5);
+    /// <summary>The faint wave behind a wave: at each place the highest value near it, and a little more.</summary>
+    public static double[] Envelope(IReadOnlyList<double> values)
+    {
+        int count = values.Count, near = Math.Max(1, count / 8);
+        return [.. Enumerable.Range(0, count).Select(i =>
+            Math.Min(1, values.Skip(Math.Max(0, i - near)).Take(i + near + 1 - Math.Max(0, i - near)).Max() + 0.12))];
+    }
+
+    /// <summary>A wave as curves: the start, then two controls and an end for each piece. The curve goes through every value.</summary>
+    public static ((double X, double Y) Start, List<((double X, double Y) A, (double X, double Y) B, (double X, double Y) End)> Pieces) Wave(
+        IReadOnlyList<double> values, double width, double height)
+    {
+        var points = values.Select((v, i) => (X: width * i / (values.Count - 1), Y: height - 2 - Math.Clamp(v, 0, 1) * (height - 12))).ToList();
+        (double X, double Y) At(int i) => points[Math.Clamp(i, 0, points.Count - 1)];
+        return (points[0], [.. Enumerable.Range(0, points.Count - 1).Select(i =>
+        {
+            var (p0, p1, p2, p3) = (At(i - 1), At(i), At(i + 1), At(i + 2));
+            return ((p1.X + (p2.X - p0.X) / 6, p1.Y + (p2.Y - p0.Y) / 6), (p2.X - (p3.X - p1.X) / 6, p2.Y - (p3.Y - p1.Y) / 6), p2);
+        })]);
+    }
+
+    /// <summary>How many bars of logical processors stand in a row: one row up to 16, else two.</summary>
+    public static int PerRow(int processors) => processors <= 16 ? Math.Max(1, processors) : (processors + 1) / 2;
 
     /// <summary>How many rings stand in a row: one row up to 8, else rows of the same length, never more than 8.</summary>
     public static int RingsPerRow(int processors)

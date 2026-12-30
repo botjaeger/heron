@@ -65,7 +65,7 @@ static class Ui
     public static TextBlock Heading(string text, double size)
     {
         var block = Display(text, size);
-        AutomationProperties.SetHeadingLevel(block, size > 30 ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1
+        AutomationProperties.SetHeadingLevel(block, size >= 24 ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1
             : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         return block;
     }
@@ -233,6 +233,17 @@ static class Ui
         if (primary) Paint(button, "Button", Theme.Navy, Theme.Navy, Theme.Navy, Theme.OnNavy, Theme.Navy);
         else Paint(button, "Button", Theme.Sheet, Theme.Selected, Theme.Track, Theme.Ink, Theme.Edge);
         button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>A small button with an icon that opens a menu, or acts.</summary>
+    public static Button IconButton(string icon, string name, MenuFlyout? menu = null, Action? click = null)
+    {
+        var button = Button(name, () => click?.Invoke());
+        button.Content = Icons.Icon(icon, 16, Theme.Ink).Quiet();
+        button.Padding = new(8, 0, 8, 0);
+        button.Flyout = menu;
+        ToolTipService.SetToolTip(button, name);
         return button;
     }
 
@@ -491,8 +502,9 @@ sealed class FigureView
         Element.Inlines.Add(unit);
     }
 
-    public void Update(Figure? figure, Brush brush)
+    public void Update(Figure? figure, Brush brush, double size = 20)
     {
+        if (Element.FontSize != size) Element.FontSize = size;
         Element.Visible(figure is not null);
         if (figure is null) return;
         if (number.Text != figure.Value) number.Text = figure.Value;

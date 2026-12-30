@@ -53,7 +53,8 @@ static class Dialogs
     }
 
     /// <param name="parts">The parts that this PC has: there is no rule for another one.</param>
-    public static async Task<Rule?> AddRule(IShell shell, IReadOnlyCollection<Section> parts)
+    /// <param name="old">The rule to change; null for a new one.</param>
+    public static async Task<Rule?> EditRule(IShell shell, IReadOnlyCollection<Section> parts, Rule? old)
     {
         var metrics = new (RuleMetric Metric, Section Part, string Text)[]
         {
@@ -72,12 +73,14 @@ static class Dialogs
             return box;
         }
         var drives = Drives();
+        // The drive of the rule can be unplugged now. It stays the drive of the rule.
+        if (old?.Volume is { } gone && !drives.Contains(gone)) drives.Add(gone);
         var what = Choice("Tell me when", metrics.Select(m => m.Text));
         var drive = Choice("Drive", drives);
         var limit = new NumberBox { Minimum = 1, SmallChange = 5, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
         var time = Choice("How soon", times.Select(t => t.Item2));
-        var dialog = Make(shell.Root, "Add rule", Ui.Column(14, what, drive, limit, time), "Cancel");
-        dialog.PrimaryButtonText = "Add rule";
+        var dialog = Make(shell.Root, old is null ? "Add rule" : "Edit rule", Ui.Column(14, what, drive, limit, time), "Cancel");
+        dialog.PrimaryButtonText = old is null ? "Add rule" : "Save";
         dialog.DefaultButton = ContentDialogButton.Primary;
 
         void Check() => dialog.IsPrimaryButtonEnabled = double.IsFinite(limit.Value) && limit.Value > 0;
@@ -89,8 +92,14 @@ static class Dialogs
             limit.Header = space ? "Limit in GB" : "Limit in %";
             limit.Maximum = space ? 1_000_000 : 99;
             // Start from the limit that the user has now for the same reading.
-            limit.Value = shell.Model.Settings.Rules.FirstOrDefault(r => r.Metric == metric)?.Threshold ?? double.NaN;
+            limit.Value = old?.Metric == metric ? old.Threshold : shell.Model.Settings.Rules.FirstOrDefault(r => r.Metric == metric)?.Threshold ?? double.NaN;
             Check();
+        }
+        if (old is not null)
+        {
+            what.SelectedIndex = Math.Max(0, metrics.FindIndex(m => m.Metric == old.Metric));
+            drive.SelectedIndex = drives.Count == 0 ? -1 : Math.Max(0, drives.IndexOf(old.Volume ?? ""));
+            time.SelectedIndex = Math.Max(0, Array.FindIndex(times, t => t.Item1 == old.Seconds));
         }
         what.SelectionChanged += (_, _) => Chosen();
         limit.ValueChanged += (_, _) => Check();

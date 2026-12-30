@@ -37,6 +37,47 @@ sealed class Option
     }
 }
 
+/// <summary>One of some choices, behind a button that says the one that holds.</summary>
+sealed class PopUp<T> where T : notnull
+{
+    readonly string name;
+    readonly Button button;
+    readonly TextBlock text = Ui.Text();
+    readonly List<(T Value, string Text, RadioMenuFlyoutItem Item)> all = [];
+
+    public FrameworkElement Element => button;
+
+    public PopUp(string name, IReadOnlyList<(T Value, string Text)> choices, Action<T> changed)
+    {
+        this.name = name;
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        foreach (var (value, label) in choices)
+        {
+            var item = new RadioMenuFlyoutItem { Text = label, GroupName = name };
+            item.Click += (_, _) => { Set(value); changed(value); };
+            all.Add((value, label, item));
+            menu.Items.Add(item);
+        }
+        button = Ui.Button(name, () => { });
+        button.Content = Ui.Row(8, text, Icons.Icon(Icons.PopUp, 13, Theme.Muted).Quiet());
+        button.Padding = new(11, 3, 7, 4);
+        button.MinHeight = 28;
+        button.Flyout = menu;
+    }
+
+    public void Set(T value)
+    {
+        foreach (var (one, label, item) in all)
+        {
+            var chosen = EqualityComparer<T>.Default.Equals(one, value);
+            if (item.IsChecked != chosen) item.IsChecked = chosen;
+            if (!chosen) continue;
+            text.Set(label);
+            button.Named($"{name}: {label}");
+        }
+    }
+}
+
 /// <summary>A choice as a button that is navy when it is on.</summary>
 sealed class Chip
 {
@@ -108,6 +149,50 @@ sealed class Tick
         button.Unchecked += (_, _) => Flip(false);
         Draw(false);
     }
+
+    public void Set(bool on)
+    {
+        if (button.IsChecked == on) return;
+        setting = true;
+        button.IsChecked = on;
+        setting = false;
+    }
+
+    void Draw(bool on)
+    {
+        box.Background = on ? Theme.Navy : Theme.Sheet;
+        box.BorderBrush = on ? Theme.Navy : Theme.Muted;
+        mark.Visible(on);
+    }
+}
+
+/// <summary>A check mark alone.</summary>
+sealed class CheckMark
+{
+    readonly ToggleButton button;
+    readonly Border box;
+    readonly FrameworkElement mark = Icons.Icon(Icons.Check, 11, Theme.OnNavy);
+    bool setting;
+
+    public FrameworkElement Element => button;
+
+    public CheckMark(string name, Action<bool> changed)
+    {
+        box = new Border { Width = 16, Height = 16, CornerRadius = new(3), BorderThickness = new(1.5), Child = mark };
+        button = Ui.Toggle(box).Named(name);
+        AutomationProperties.SetLocalizedControlType(button, "check box");
+        button.Padding = new(6);
+        button.MinWidth = 0;
+        button.BorderThickness = new(0);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        void Flip(bool on) { Draw(on); if (!setting) changed(on); }
+        button.Checked += (_, _) => Flip(true);
+        button.Unchecked += (_, _) => Flip(false);
+        Draw(false);
+    }
+
+    public bool Enabled { set { button.IsEnabled = value; box.Opacity = value ? 1 : 0.45; } }
+    public void Name(string name) => button.Named(name);
 
     public void Set(bool on)
     {

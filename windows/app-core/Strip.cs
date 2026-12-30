@@ -208,21 +208,22 @@ public sealed partial class HeronModel
         return new(Section.Ai, Look.Limits, null, "", "100%", spoken, Level.Normal)
         {
             Limits = [.. lines.Select(l => new StripLimit(l.Account.Provider, l.Initials, s.LimitNames ? l.Metric.Title.ToUpperInvariant() : null,
-                Text.Percent(l.Left * 100), _settings.RedWarnings ? l.Level : Level.Normal))],
+                Text.Percent(l.Shown * 100), _settings.RedWarnings ? l.Level : Level.Normal))],
             More = more,
         };
     }
 
-    private sealed record Urgent(IReadOnlyList<string> MenuBar);
-
-    /// <summary>The ranking of the core for the menu bar of the Mac: what runs out, or with alwaysShow every limit that has a reason.</summary>
+    /// <summary>The ranking of the core for the strip: what runs out, or with alwaysShow every limit that has a reason.</summary>
     private IReadOnlyList<string> UrgentLimits(bool alwaysShow)
     {
         var limits = Limits.ToList();
-        return limits.Count == 0 ? [] : HeronCoreLibrary.Call<Urgent>("ai.board", new
+        if (limits.Count == 0) return [];
+        var board = HeronCoreLibrary.Call<Board>("ai.board", new
         {
-            lines = limits.Select(l => new { account = CoreAccount(l.Account), metric = l.Metric }), options = new { thresholds = AiLevels }, alwaysShow, now = Now, zone = Style.Zone,
-        })!.MenuBar;
+            lines = limits.Select(l => new { account = CoreAccount(l.Account), metric = l.Metric }), options = new { thresholds = AiLevels }, now = Now, zone = Style.Zone,
+        })!;
+        IEnumerable<Entry> shown = alwaysShow ? [.. board.Pinned, .. board.RunningOut, .. board.UseItOrLoseIt, .. board.UsedUp] : board.RunningOut;
+        return [.. shown.Select(e => e.Id)];
     }
 
     public IReadOnlyList<StripChoice> StripChoices => [.. Limits.Select(l => AiLines.First(a => a.Id == $"{l.Account.Id}/{l.Metric.Key}"))

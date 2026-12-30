@@ -14,8 +14,8 @@ sealed class OverviewView
 
     readonly IHeronModel model;
     readonly Action<Section> pick, open;
-    readonly TextBlock pc = Ui.Text("", 12, Theme.Muted), status = Ui.Semi("", 12, Theme.PillInk);
-    readonly Border pill;
+    readonly TextBlock pc = Ui.Text("", 12, Theme.Muted), status = Ui.Semi("", 11, Theme.PillInk), more = Ui.Semi("", 11, Theme.PillInk);
+    readonly Border pill, moreFrame;
     readonly StackPanel cards = Ui.Column(8);
     readonly List<CardView> views = [];
     Section? chosen;
@@ -24,22 +24,22 @@ sealed class OverviewView
 
     /// <param name="pick">The user chose a card.</param>
     /// <param name="open">The user wants to go on into its details.</param>
-    public OverviewView(IHeronModel model, string version, Action<Section> pick, Action<Section> open, Action taskManager, Action openHeron, Action quit)
+    public OverviewView(IHeronModel model, Action<Section> pick, Action<Section> open, Action taskManager, Action openHeron, Action quit)
     {
         (this.model, this.pick, this.open) = (model, pick, open);
+        moreFrame = new Border { BorderBrush = Theme.PillInk, BorderThickness = new(1), CornerRadius = new(8), Padding = new(5, 0, 5, 0), Child = more };
+        var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Theme.PillInk, VerticalAlignment = VerticalAlignment.Center };
         pill = new Border
         {
-            Background = Theme.PillFill,
-            CornerRadius = new(12),
-            Padding = new(10, 4, 10, 4),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = status,
+            Background = Theme.PillFill, CornerRadius = new(10), Height = 20, Padding = new(9, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = Ui.Row(6, dot, status, moreFrame),
         };
-        var name = Ui.Row(6, Ui.Display("Heron", 17), Ui.Semi(version, 12, Theme.Muted));
-        var header = Ui.Columns("Auto,*,Auto", 11, Icons.Mark(36).Quiet(), Ui.Column(1, name, pc), pill).Margin(2, 2, 2, 4);
+        moreFrame.VerticalAlignment = VerticalAlignment.Center;
+        var name = Ui.Columns("*,Auto", 8, Ui.Display("Heron", 18), pill);
+        var header = Ui.Columns("Auto,*", 11, Icons.Mark(36).Quiet(), Ui.Column(1, name, pc)).Margin(2, 2, 2, 4);
         ((FrameworkElement)header.Children[1]).VerticalAlignment = VerticalAlignment.Center;
-        var buttons = Ui.Columns("Auto,*,Auto,Auto", 8, Ui.Button("Task Manager", taskManager), new Grid(),
-            Ui.Button("Open Heron", openHeron), Ui.Button("Quit", quit)).Margin(0, 2, 0, 0);
+        var buttons = Ui.Columns("Auto,Auto,*,Auto", 8, Ui.Button("Open Heron", openHeron), Ui.Button("Task Manager", taskManager), new Grid(),
+            Ui.Button("Quit", quit)).Margin(0, 2, 0, 0);
         Element = Ui.Column(8, header, cards, buttons);
         Element.Width = Width;
         Element.Padding = new(12);
@@ -50,6 +50,9 @@ sealed class OverviewView
         var overview = model.Overview;
         pc.Set(overview.Uptime is { } uptime ? $"{overview.PcName} · {uptime}" : overview.PcName);
         status.Set(overview.Status);
+        more.Set($"+{overview.More}");
+        moreFrame.Visible(overview.More > 0);
+        AutomationProperties.SetName(status, overview.More > 0 ? $"{overview.Status}, and {overview.More} more" : overview.Status);
         pill.Visible(overview.Status.Length > 0);
         Theme.SetPill(overview.StatusLevel);
         // A card that went away or changed its place takes its choice with it.
@@ -98,15 +101,18 @@ sealed class OverviewView
 sealed class CardView : IView<Card>
 {
     readonly Button button;
-    readonly Border tile = new();
-    readonly TextBlock title = Ui.Semi("", 14);
+    readonly Border tile = new() { VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock title = Ui.Semi("", 14), about = Ui.Text("", 11, Theme.Muted);
+    readonly TextBlock big = Ui.Display("", 20), second = Ui.Semi().Right(), pillText = Ui.Semi("", 11, Theme.AiPillInk);
     readonly FigureView figure = new();
-    readonly BarsView bars = new();
+    readonly Border pill, frame;
+    readonly Curve spark = new(1.5, 2);
+    readonly LoadBars bars = new();
     readonly Bar bar = new(8);
-    readonly StackPanel limits = Ui.Column(7);
+    readonly StackPanel limits = Ui.Column(7), legend = Ui.Row(12);
+    readonly List<PartView> partViews = [];
     readonly List<LimitView> limitViews = [];
-    readonly TextBlock left = Ui.Text("", 12.5, Theme.Muted), right = Ui.Text("", 12.5, Theme.Muted);
-    readonly Grid foot;
+    readonly TextBlock foot = Ui.Text("", 12, Theme.Muted);
     readonly Border ring;
     readonly DispatcherTimer rest = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
@@ -116,14 +122,23 @@ sealed class CardView : IView<Card>
 
     public CardView(Action<Section> pick, Action<Section> open)
     {
-        foot = Ui.Columns("*,Auto", 10, left, right);
-        var body = Ui.Column(7, Ui.Columns("Auto,*,Auto", 10, tile, title, figure.Element), bars.Element, bar.Element, limits, foot)
+        spark.Element.Height = 24;
+        pill = new Border { Background = Theme.AiPillFill, CornerRadius = new(10), Height = 20, Padding = new(9, 0, 9, 0), Child = pillText, VerticalAlignment = VerticalAlignment.Center };
+        var names = Ui.Column(0, title, about);
+        names.VerticalAlignment = VerticalAlignment.Center;
+        var values = Ui.Column(0, big.Right(), figure.Element, second);
+        figure.Element.Right();
+        values.VerticalAlignment = VerticalAlignment.Center;
+        var body = Ui.Column(7, Ui.Columns("Auto,*,Auto,Auto,Auto", 10, tile, names, spark.Element, pill, values), bars.Element, bar.Element, legend, limits, foot)
             .Margin(12, 10, 28, 10);
         var chevron = Icons.Icon(Icons.ChevronRight, 14, Theme.Muted).Right().Margin(0, 0, 9, 0);
         ring = new Border { BorderBrush = Theme.NavyText, BorderThickness = new(2), CornerRadius = new(4), IsHitTestVisible = false, Opacity = 0 };
+        // A card that needs a look has a red edge.
+        frame = new Border { BorderBrush = Theme.Warning, BorderThickness = new(1), CornerRadius = new(4), IsHitTestVisible = false };
         var all = new Grid();
         all.Children.Add(body);
         all.Children.Add(chevron);
+        all.Children.Add(frame);
         all.Children.Add(ring);
         button = Ui.Surface(all, new(0), () => open(Section), sheet: true);
         // The ring shows the focus too.
@@ -140,42 +155,80 @@ sealed class CardView : IView<Card>
 
     public void Update(Card card, int index)
     {
-        var colour = Theme.Colour(card.Section);
         if (Section != card.Section)
         {
             Section = card.Section;
-            tile.Child = Icons.Tile(card.Section).Quiet();
-            title.Foreground = colour;
+            tile.Child = Icons.Tile(card.Section, 28).Quiet();
+            // Only some cards have coloured parts, and a view keeps its look.
+            legend.Children.Clear();
+            partViews.Clear();
         }
+        var ink = Theme.Value(card.Level, Theme.Ink);
+        var fill = Theme.Value(card.Level, Theme.Mark(card.Section));
         title.Set(card.Title);
-        figure.Update(card.Figure, Theme.Value(card.Level, Theme.Ink));
-        var fill = Theme.Value(card.Level, colour);
-        bars.Update(card.Bars, fill);
+        about.Show(card.Note);
+        // One number is large. Two of them, or one with words, are smaller.
+        var plain = card.Second is null && card.Figure is { } only && !only.Unit.Contains(' ') && !only.Unit.Contains("of");
+        big.Show(plain ? card.Figure!.Value + card.Figure.Unit : null);
+        big.Foreground = ink;
+        figure.Update(plain ? null : card.Figure, ink, card.Second is null ? 16 : 13);
+        second.Show(card.Second);
+        frame.Visible(card.Level == Level.Warning && card.Section != Section.Ai);
+        spark.Element.Visible(card.Spark is not null);
+        spark.Element.Width = card.Second is null ? 112 : 80;
+        if (card.Spark is { } history) spark.Update(history.Series[0].Points, history.Max, fill);
+        pill.Visible(card.Pill is not null);
+        pillText.Set(card.Pill);
+        if (card.Section == Section.Ai) Theme.SetAiPill(card.PillLevel);
+        bars.Update(card.Bars, Theme.Mark(card.Section));
         bar.Element.Visible(card.Fraction is not null);
         if (card.Fraction is { } fraction) bar.Set(fraction, fill);
+        legend.Visible(card.Parts.Count > 0);
+        // Only the CPU has its parts as colours in the bars.
+        legend.Sync(partViews, card.Parts, () => new PartView(card.Bars.Count > 0));
         limits.Visible(card.Limits.Count > 0);
         limits.Sync(limitViews, card.Limits, () => new LimitView());
-        left.Set(card.FootLeft);
-        right.Set(card.FootRight);
-        foot.Visible(card.FootLeft is not null || card.FootRight is not null);
-        string?[] said = [card.Title, card.Figure is { } f ? f.Value + f.Unit : null, .. card.Limits.Select(l => $"{l.Title} {l.Left} {l.Note}"), card.FootLeft, card.FootRight];
+        foot.Show(card.Foot);
+        string?[] said = [card.Title, card.Figure is { } f ? f.Value + f.Unit : null, card.Second, card.Note, card.Pill, .. card.Parts.Select(p => $"{p.Key} {p.Value}"),
+            .. card.Limits.Select(l => $"{l.Title} {l.Value} {l.Note}"), card.Foot];
         AutomationProperties.SetName(button, string.Join(", ", said.Where(s => !string.IsNullOrEmpty(s))));
+    }
+
+    /// <summary>"User 30%", with the colour it has in the bars.</summary>
+    sealed class PartView : IView<Row>
+    {
+        readonly Border sample = new() { Width = 8, Height = 8, CornerRadius = new(2), VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock key = Ui.Text("", 11, Theme.Muted), value = Ui.Semi("", 11);
+        public FrameworkElement Element { get; }
+
+        public PartView(bool coloured)
+        {
+            sample.Visible(coloured);
+            Element = Ui.Row(5, sample, key, value);
+        }
+
+        public void Update(Row row, int index)
+        {
+            (sample.Background, sample.Opacity) = index == 0 ? (Theme.Mark(Section.Cpu), 1) : (Theme.Muted, 0.75);
+            key.Set(row.Key);
+            value.Set(row.Value);
+        }
     }
 
     sealed class LimitView : IView<LimitRow>
     {
-        readonly TextBlock title = Ui.Text("", 12.5), left = Ui.Semi("", 12.5).Right(), note = Ui.Text("", 12.5, Theme.Muted).Right();
-        readonly Bar bar = new(8);
+        readonly TextBlock title = Ui.Text("", 12), left = Ui.Semi("", 12).Right(), note = Ui.Text("", 12, Theme.Muted).Right();
+        readonly PaceBar bar = new(6);
         public FrameworkElement Element { get; }
-        public LimitView() => Element = Ui.Columns("84,*,62,70", 8, title, bar.Element, left, note);
+        public LimitView() => Element = Ui.Columns("84,*,64,68", 8, title, bar.Element, left, note);
 
         public void Update(LimitRow row, int index)
         {
             title.Set(row.Title);
-            left.Set(row.Left);
+            left.Set(row.Value);
             note.Set(row.Note);
             left.Foreground = Theme.Value(row.Level, Theme.Ink);
-            bar.Set(row.LeftFraction, Theme.Value(row.Level, Theme.Colour(Section.Ai)));
+            bar.Set(row.Fraction, row.Pace, Theme.Value(row.Level, Theme.Mark(Section.Ai)));
         }
     }
 }
@@ -184,11 +237,10 @@ sealed class CardView : IView<Card>
 sealed class PanelView
 {
     public const double Width = 320;
-    public static readonly TimeSpan Span = TimeSpan.FromMinutes(10);
 
     readonly IHeronModel model;
     readonly Border tile = new();
-    readonly TextBlock title = Ui.Display("", 16), subtitle = Ui.Text("", 12, Theme.Muted);
+    readonly TextBlock title = Ui.Display("", 18), subtitle = Ui.Text("", 11, Theme.Muted);
     readonly TextBlock hero = Ui.Display("", 32), heroNote = Ui.Text("", 13, Theme.Muted);
     readonly ChartView chart;
     readonly StackPanel rows = Ui.Column(0);
@@ -199,6 +251,7 @@ sealed class PanelView
     readonly Grid rings = new Grid { ColumnSpacing = 8, RowSpacing = 8 }.Quiet();
     readonly List<RingView> ringViews = [];
     readonly StackPanel processes = Ui.Column(0);
+    readonly TextBlock processTitle = Ui.Label("Top processes");
     readonly List<ProcessView> processViews = [];
     readonly Button openButton;
     Section? section;
@@ -208,14 +261,14 @@ sealed class PanelView
     public PanelView(IHeronModel model, bool twelveHour, Action<Section> openPage)
     {
         this.model = model;
-        chart = new ChartView(52, scale: false, twelveHour);
+        chart = new ChartView(84, scale: true, twelveHour);
         var header = Ui.Columns("Auto,*", 10, tile, Ui.Column(0, title, subtitle)).Margin(2, 2, 2, 2);
         heroNote.VerticalAlignment = VerticalAlignment.Bottom;
         heroNote.Margin(0, 0, 0, 5);
-        var main = Ui.Sheet(Ui.Column(8, Ui.Columns("Auto,*", 8, hero, heroNote), chart.Element, rows), 14, 14);
+        var main = Ui.Sheet(Ui.Column(8, Ui.Columns("Auto,*", 8, hero, heroNote), chart.Element, chart.Names, rows), 14, 14);
         adviceSheet = Ui.Sheet(advice, 14, 12);
         ringSheet = Ui.Sheet(Ui.Column(10, Ui.Columns("*,Auto", 8, Ui.Label("Logical processors"), ringNote), rings), 14, 12);
-        processSheet = Ui.Sheet(Ui.Column(2, Ui.Label("Top processes"), processes), 14, 12);
+        processSheet = Ui.Sheet(Ui.Column(2, processTitle, processes), 14, 12);
         openButton = Ui.Link("Open in Heron", () => { if (section is { } s) openPage(s); }).Left();
         Element = Ui.Column(10, header, main, ringSheet, adviceSheet, processSheet, openButton);
         Element.Width = Width;
@@ -228,19 +281,19 @@ sealed class PanelView
     /// <summary>False when this PC no longer gives the reading.</summary>
     public bool Update(Section wanted)
     {
-        if (model.Detail(wanted, Span) is not { } detail) return false;
+        if (model.Detail(wanted, model.Settings.GraphTime) is not { } detail) return false;
         var colour = Theme.Colour(wanted);
         if (section != wanted)
         {
             section = wanted;
-            tile.Child = Icons.Tile(wanted).Quiet();
+            tile.Child = Icons.Tile(wanted, 32).Quiet();
         }
         title.Set(detail.Title);
         subtitle.Show(detail.Subtitle);
         hero.Show(detail.Hero is { } figure ? figure.Value + figure.Unit : null);
         hero.Foreground = Theme.Value(detail.Level, colour);
         heroNote.Show(detail.HeroNote);
-        chart.Update(detail.Chart, detail.Title, colour);
+        chart.Update(detail.Chart, detail.Title, Theme.Mark(wanted));
         rows.Sync(rowViews, detail.Rows, () => new KeyValueView());
         var said = wanted == Section.Ai ? model.Ai.Strips.FirstOrDefault(s => s.Advice is not null)?.Advice : null;
         advice.Set(said);
@@ -256,8 +309,11 @@ sealed class PanelView
         rings.Sync(ringViews, processors, () => new RingView());
         for (var i = 0; i < ringViews.Count; i++) ringViews[i].Element.At(column: i % perRow, row: i / perRow);
         processSheet.Visible(detail.Processes.Count > 0);
+        var list = wanted == Section.Memory ? "Largest apps" : "Top processes";
+        processTitle.Set(list.ToUpperInvariant());
+        processTitle.Named(list);
         processes.Sync(processViews, detail.Processes, () => new ProcessView());
-        foreach (var view in processViews) view.Colour(colour);
+        foreach (var view in processViews) view.Colour(Theme.Mark(wanted));
         return true;
     }
 

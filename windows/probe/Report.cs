@@ -7,6 +7,7 @@ public sealed record Readings
 {
     public string? CpuName { get; init; }
     public double? CpuLoad { get; init; }
+    public (double User, double System)? CpuParts { get; init; }
     public IReadOnlyList<double> CoreLoads { get; init; } = [];
     public IReadOnlyList<Gpu> Gpus { get; init; } = [];
     public (ulong Total, ulong Used)? Memory { get; init; }
@@ -41,6 +42,7 @@ public static class Report
 
         Add("CPU name", r.CpuName is { } cpu ? $"CPU: {cpu}" : null);
         Add("CPU load", r.CpuLoad is { } load ? $"CPU load: {Percent(load)}" : null);
+        Add("CPU load parts", r.CpuParts is { } parts ? $"CPU load parts: user {Percent(parts.User)}, system {Percent(parts.System)}" : null);
         Add("load of each core", r.CoreLoads.Count > 0
             ? "Load of each core: " + string.Join(" ", r.CoreLoads.Select((c, i) => $"{i}={c.ToString("0", Invariant)}%")) : null);
 

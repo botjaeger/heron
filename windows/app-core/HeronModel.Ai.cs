@@ -2,7 +2,19 @@ namespace Heron.Core;
 
 /// <summary>One limit of one account, ready to show. Id is "account/key", as in the core.</summary>
 internal sealed record AiLine(
-    string Id, Account Account, Metric Metric, string Name, string Short, double Left, string Value, string? OutIn, string? Resets, Level Level, string? Initials);
+    string Id, Account Account, Metric Metric, string Name, string Short, double Left, string Value, string? OutIn, string? Resets, Level Level, string? Initials)
+{
+    /// <summary>The share that Value says: what is left, or what is used.</summary>
+    public double Shown { get; init; }
+    /// <summary>Where an even use would be by now, as a share of the same bar.</summary>
+    public double? Pace { get; init; }
+    /// <summary>Why the limit needs a look, as the core says it; null when it needs none.</summary>
+    public string? Reason { get; init; }
+    /// <summary>It is used up in this time, at the pace of now.</summary>
+    public string? RunsOutIn { get; init; }
+    /// <summary>The core calls it critical.</summary>
+    public bool Critical { get; init; }
+}
 
 // What the surfaces show of the AI accounts.
 public sealed partial class HeronModel
@@ -11,9 +23,20 @@ public sealed partial class HeronModel
 
     private (IReadOnlyList<AiLine> Lines, double At)? _aiLines;
 
-    /// <summary>In % left: where a limit is low, and where it is critical. The ranking, the alerts and the Alerts page all use these.</summary>
-    public sealed record Levels(int Warning, int Critical);
-    public static Levels AiLevels { get; } = HeronCoreLibrary.Call<Levels>("ai.thresholds", new { warning = 30, critical = 10 })!;
+    private (int, int) _levelsOf;
+    private Levels? _levels;
+
+    /// <summary>The ranking, the alerts and the Alerts page all use these. The core keeps them in their ranges.</summary>
+    public Levels AiLevels
+    {
+        get
+        {
+            var wanted = (_settings.AiLowAt, _settings.AiCriticalAt);
+            if (_levels is null || wanted != _levelsOf)
+                (_levels, _levelsOf) = (HeronCoreLibrary.Call<Levels>("ai.thresholds", new { warning = wanted.AiLowAt, critical = wanted.AiCriticalAt })!, wanted);
+            return _levels;
+        }
+    }
 
     private static object CoreAccount(Account a, IEnumerable<string>? pinned = null) =>
         new { id = a.Id, provider = a.Provider.Key(), label = a.Label, pinned = pinned ?? [] };
@@ -63,11 +86,28 @@ public sealed partial class HeronModel
             var initials = several.Contains(l.Account.Provider) ? Initials(l.Account.Label) : null;
             var who = l.Account.Provider.Name() + (initials is null ? "" : $" {initials}");
             var brief = l.Metric.Key switch { "session" => "5 h", "weekly" => "week", _ => l.Metric.Title };
-            return new AiLine(id, l.Account, l.Metric, $"{who} {l.Metric.Title}", $"{who} {brief}", left, $"{Text.Percent(left * 100)} left",
-                burning ? entry.Note : null, Text.Clock(l.Metric.Value.ResetsAt, now, style),
-                burning || entry.Severity == "critical" ? Level.Warning : entry.Severity == "warning" ? Level.Caution : Level.Normal, initials);
+            var v = l.Metric.Value;
+            var shown = _settings.AiShowUsed ? 1 - left : left;
+            var elapsed = _settings.AiPaceMarks
+                ? HeronCoreLibrary.Call<PaceNow>("ai.pace", new { used = v.Used, limit = v.Limit, resetsAt = v.ResetsAt, period = v.Period, now })?.Share : null;
+            return new AiLine(id, l.Account, l.Metric, $"{who} {l.Metric.Title}", $"{who} {brief}", left, $"{Text.Percent(shown * 100)} {Word}",
+                burning ? entry.Note : null, ResetTime(v.ResetsAt, now, style),
+                burning || entry.Severity == "critical" ? Level.Warning : entry.Severity == "warning" ? Level.Caution : Level.Normal, initials)
+            {
+                Critical = entry.Severity == "critical", Shown = shown, Pace = elapsed is { } share ? _settings.AiShowUsed ? share : 1 - share : null, Reason = entry.Reason?.Type,
+                RunsOutIn = entry.Reason?.Runway is { } runway && double.IsFinite(runway) ? Text.Duration(now, now + runway, style) : null,
+            };
         }).OrderBy(l => rank.GetValueOrDefault(l.Id, int.MaxValue))];
     }
+
+    private sealed record PaceNow(double Share);
+    private string Word => _settings.AiShowUsed ? "used" : "left";
+
+    /// <summary>"Thu 17:38", or "2d 3h" when the user wants the time left.</summary>
+    private string? ResetTime(double? at, double now, Style style) => _settings.AiTimeLeft ? Text.Countdown(at, now, style) : Text.Clock(at, now, style);
+
+    /// <summary>"Resets Thu 17:38", "Resets in 2d 3h", "Resets soon".</summary>
+    private string? Resets(string? time) => time is null ? null : _settings.AiTimeLeft && time != "soon" ? $"Resets in {time}" : $"Resets {time}";
 
     /// <summary>For accounts of one provider: "Personal" is P, "Work 2" is W2, "jane@example.com" is JE.</summary>
     private static string Initials(string label)
@@ -102,10 +142,42 @@ public sealed partial class HeronModel
         }
         var problem = _ai.Accounts.Select(a => (Account: a, _ai.Readings.GetValueOrDefault(a.Id)?.Problem)).FirstOrDefault(p => p.Problem is not null);
         var more = AiLines.Select(l => l.Account.Id).Distinct().Count() - shown.Select(l => l.Account.Id).Distinct().Count();
+        int running = AiLines.Count(l => l.Reason is "low" or "burningFast"), gone = AiLines.Count(l => l.Reason == "usedUp");
         return new(Section.Ai, Title(Section.Ai), null, null, null,
-            problem.Problem is { } p ? $"{problem.Account.Provider.Name()}: {Message(problem.Account, p)}" : shown.Count == 0 ? "No account has reported yet." : null,
-            more > 0 ? $"{Count(more, "more account")}" : null,
-            [.. shown.Select(l => new LimitRow(l.Short, l.Left, l.Value, l.Resets ?? "", l.Level))], LevelOf(Section.Ai));
+            Join(problem.Problem is { } p ? $"{problem.Account.Provider.Name()}: {Message(problem.Account, p)}" : shown.Count == 0 ? "No account has reported yet." : null,
+                more > 0 ? $"{Count(more, "more account")}" : null), LevelOf(Section.Ai))
+        {
+            Limits = [.. shown.Select(l => new LimitRow(l.Account.Provider, l.Short, l.Shown, l.Value, l.Resets ?? "", l.Level, l.Pace))],
+            Pill = Join(running > 0 ? $"{running} running out" : null, gone > 0 ? $"{gone} used up" : null), PillLevel = LevelOf(Section.Ai),
+        };
+    }
+
+    private Tile? AiTile() => AiLines.FirstOrDefault() is not { } first ? null
+        : new(Section.Ai, Title(Section.Ai), first.Value, $"{first.Account.Provider.Name()}{(first.Initials is { } i ? $" {i}" : "")}, {first.Metric.Title.ToLowerInvariant()}",
+            first.Level, Flat(first.Shown));
+
+    /// <summary>The limits that need a look, for the Overview page. The last one says how many more there are.</summary>
+    private IReadOnlyList<Concern> AiConcerns()
+    {
+        const int most = 3;
+        var all = AiLines.Where(l => l.Reason is not null).ToList();
+        List<Concern> shown = [.. all.Take(most).Select(l =>
+        {
+            // "Claude Weekly runs low": the name of a limit starts with a capital, as on the AI Usage page.
+            var title = l.Reason switch
+            {
+                "usedUp" => "is used up",
+                "burningFast" => "runs out before it resets",
+                "useItOrLoseIt" => $"resets with {Text.Percent(l.Left * 100)} left",
+                _ => l.Critical ? "is nearly used up" : "runs low",
+            };
+            string?[] parts = [l.Reason is "usedUp" or "useItOrLoseIt" ? null : $"{l.Value}.", l.RunsOutIn is { } time ? $"Runs out in {time} at this pace." : null,
+                Resets(l.Resets) is { } resets ? $"{resets}." : null];
+            return new Concern(Section.Ai, $"{l.Name} {title}", string.Join(' ', parts.OfType<string>()), l.Reason == "useItOrLoseIt" ? Level.Caution : l.Level);
+        })];
+        if (all.Count - shown.Count is > 0 and var more)
+            shown[^1] = shown[^1] with { Text = $"{shown[^1].Text} {(more == 1 ? "1 more limit needs a look." : $"{more} more limits need a look.")}" };
+        return shown;
     }
 
     private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
@@ -126,9 +198,13 @@ public sealed partial class HeronModel
         // The date of a limit is in its row, so only the free resets are here.
         rows.AddRange(Strips().SelectMany(s => s.Dates.Where(d => d.Key.Contains("free", StringComparison.OrdinalIgnoreCase))).Take(DetailRows));
         return new(Section.Ai, Title(Section.Ai), Count(_ai.Accounts.Count, "account"),
-            first is null ? null : Text.Figure(Text.Percent(first.Left * 100)), first is null ? null : $"left of {first.Short}",
-            first is null ? null : ShareChart(span, first.Short, Graph.Ai(first)), rows, [], LevelOf(Section.Ai));
+            first is null ? null : Text.Figure(Text.Percent(first.Shown * 100)), first is null ? null : $"{Word} of {first.Short}",
+            first is null ? null : AiChart(span, first), rows, [], LevelOf(Section.Ai));
     }
+
+    /// <summary>The history has what is left; the chart says what the text says.</summary>
+    private Chart? AiChart(TimeSpan span, AiLine line) => ShareChart(span, line.Short, Graph.Ai(line)) is not { } chart ? null : !_settings.AiShowUsed ? chart
+        : chart with { Series = [.. chart.Series.Select(s => s with { Points = [.. s.Points.Select(p => p with { Value = 1 - p.Value })] })] };
 
     // MARK: AI usage page
 
@@ -141,8 +217,8 @@ public sealed partial class HeronModel
             // The strip shows these with their dates.
             .Where(m => m.Key != "resets" || reading!.Grants.Count == 0)
             .Select(m => AiLines.FirstOrDefault(l => l.Id == $"{a.Id}/{m.Key}") is { } l
-                ? new AiLimit(m.Key, m.Title, l.Left, l.Value, l.OutIn ?? (l.Resets is null ? null : $"Resets {l.Resets}"), l.Level)
-                : new AiLimit(m.Key, m.Title, null, Amount(m.Value), Text.Clock(m.Value.ResetsAt, Now, Style) is { } at ? $"Resets {at}" : null, Level.Normal));
+                ? new AiLimit(m.Key, m.Title, l.Shown, l.Value, Join(l.OutIn, Resets(l.Resets)), l.Level, l.Pace)
+                : new AiLimit(m.Key, m.Title, null, Amount(m.Value), Resets(ResetTime(m.Value.ResetsAt, Now, Style)), Level.Normal));
         var problem = reading?.Problem;
         return new(a.Id, a.Provider, a.Provider.Name(), a.Label, reading?.Plan, [.. limits], problem is null ? null : Message(a, problem),
             problem?.Kind == ProblemKind.SignInExpired, a.Borrowed, _ai.IsRefreshing(a.Id), Updated(reading));

@@ -18,7 +18,7 @@ static class Program
 {
     public static int Failed = 1;
 
-    /// <summary>dotnet run --project windows/snap [folder]. The exit code is 1 when a screen cannot be drawn.</summary>
+    /// <summary>dotnet run --project windows/snap [folder] [light|dark]. Without a mode it draws both. The exit code is 1 when a screen cannot be drawn.</summary>
     [STAThread]
     static int Main(string[] args)
     {
@@ -28,14 +28,14 @@ static class Program
         Application.Start(start =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new SnapApp(folder);
+            _ = new SnapApp(folder, args.ElementAtOrDefault(1));
         });
         return Failed;
     }
 }
 
 /// <summary>The windows are those of the app, but far outside every screen, and they never take the focus.</summary>
-sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider, IShell
+sealed partial class SnapApp(string folder, string? only) : Application, IXamlMetadataProvider, IShell
 {
     const int Outside = -20000, Width = 1240, Height = 1300;
 
@@ -94,7 +94,7 @@ sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider
             var wave = Math.Sin(i / 9.0) * 0.5 + 0.5;
             world.Read(World.Full with
             {
-                Cpu = new(loads.Average(), "Fast CPU 12-Thread Processor", 12, null, null, [.. loads]),
+                Cpu = new(loads.Average(), "Fast CPU 12-Thread Processor", 12, null, null, [.. loads], loads.Average() * 0.7, loads.Average() * 0.3),
                 Gpu = World.Full.Gpu! with { Percent = 12 + 30 * wave },
                 Network = World.Full.Network! with { DownPerSecond = 4_200_000 * wave * random.NextDouble(), UpPerSecond = 310_000 * random.NextDouble() },
                 Disk = World.Full.Disk! with { ReadPerSecond = 8_500_000 * random.NextDouble(), WritePerSecond = 2_000_000 * wave },
@@ -107,7 +107,7 @@ sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider
 
     async Task Draw()
     {
-        var overview = new OverviewView(world.Model, Version, _ => { }, _ => { }, () => { }, () => { }, () => { });
+        var overview = new OverviewView(world.Model, _ => { }, _ => { }, () => { }, () => { }, () => { });
         var panel = new PanelView(world.Model, twelveHour: false, _ => { });
         FlyoutWindow overviewWindow = new("Heron snap overview", overview.Element), panelWindow = new("Heron snap details", panel.Element);
         main = new MainWindow(this);
@@ -119,7 +119,8 @@ sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider
         overview.Update();
         overviewWindow.Show(height => new(Outside, Outside, OverviewView.Width, height), activate: false);
 
-        foreach (var look in new[] { Appearance.Light, Appearance.Dark })
+        var looks = new[] { Appearance.Light, Appearance.Dark }.Where(l => only is null || l.ToString().Equals(only, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var look in looks)
         {
             Theme.Apply(look);
             main.SetTheme(Theme.Element);
@@ -146,7 +147,7 @@ sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider
                 await Save(main.Handle, $"page-taskbar-{name}-{mode}");
             }
             world.Model.Settings = plain;
-            foreach (var page in (PageId[])[PageId.Home, .. PageId.Hardware, PageId.Ai, PageId.Taskbar, PageId.Alerts, PageId.Settings, PageId.About])
+            foreach (var page in (PageId[])[PageId.Home, .. PageId.Hardware, PageId.Ai, .. PageId.Settings])
             {
                 main.Go(page);
                 await Save(main.Handle, $"page-{page.Name}-{mode}");
@@ -158,7 +159,92 @@ sealed partial class SnapApp(string folder) : Application, IXamlMetadataProvider
                 Point(main.Root.Content, double.NaN);
                 // The next picture has no rest of an animation in it.
                 await Task.Delay(500);
+                if (page == PageId.Home)
+                {
+                    var home = (HomePage)main.Page;
+                    world.Model.Settings = plain with { HiddenTiles = [Section.Gpu] };
+                    home.Edit(true);
+                    await Save(main.Handle, $"page-overview-{mode}-edit");
+                    world.Model.Settings = plain;
+                    home.Edit(false);
+                }
+                if (page.Section == Section.Cpu)
+                {
+                    ((HardwarePage)main.Page).PickCore(4);
+                    await Save(main.Handle, $"page-processor-{mode}-core");
+                    ((HardwarePage)main.Page).PickCore(4);
+                }
             }
+        }
+        await DrawTrouble(overview, overviewWindow, looks);
+    }
+
+    /// <summary>The surfaces that change when the PC needs a look.</summary>
+    async Task DrawTrouble(OverviewView overview, FlyoutWindow overviewWindow, List<Appearance> looks)
+    {
+        Trouble();
+        foreach (var look in looks)
+        {
+            Theme.Apply(look);
+            main.SetTheme(Theme.Element);
+            overviewWindow.Root.RequestedTheme = Theme.Element;
+            var mode = look.ToString().ToLowerInvariant();
+            overview.Update();
+            await Save(overviewWindow.Handle, $"overview-{mode}-trouble");
+            main.Go(PageId.Home);
+            await Save(main.Handle, $"page-overview-{mode}-trouble");
+            main.Go(PageId.Alerts);
+            await Save(main.Handle, $"page-alerts-{mode}-trouble");
+        }
+        // The smallest window, and the search.
+        var window = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(main.Handle));
+        window.MoveAndResize(new(Outside, Outside, 760, 900));
+        foreach (var page in new[] { PageId.Home, PageId.Hardware[0], PageId.Ai, PageId.Taskbar })
+        {
+            main.Go(page);
+            await Save(main.Handle, $"small-{page.Name}-{looks[^1]}");
+        }
+        main.Go(PageId.General);
+        main.Search("read");
+        await Save(main.Handle, $"small-search-{looks[^1]}");
+        await Many(looks[^1]);
+    }
+
+    /// <summary>Another PC: four accounts, two of them with free resets of a limit, and 32 processors.</summary>
+    async Task Many(Appearance look)
+    {
+        world.Dispose();
+        world = new World();
+        world.SaveAccounts(("one", Provider.Claude, "Personal", false), ("two", Provider.Claude, "Work", false), ("three", Provider.OpenCode, "Side project", false), ("four", Provider.Claude, "A studio with a very long name", false));
+        world.ClaudeWorks(grants: () => world.ClaudeGrants(world.Grant("first", 6.5), world.Grant("second", 15.4, left: 2)));
+        world.Read(World.Full with { Cpu = World.Full.Cpu! with { Logical = 32, Loads = [.. Enumerable.Range(0, 32).Select(i => i * 37 % 101.0)] } });
+        world.Model.RefreshAi();
+        for (var i = 0; i < 100 && (i < 5 || world.Model.Ai.Accounts.Any(a => a.Refreshing)); i++) await Task.Delay(50);
+        main = new MainWindow(this);
+        main.SetTheme(Theme.Element);
+        var window = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(main.Handle));
+        window.IsShownInSwitchers = false;
+        window.MoveAndResize(new(Outside, Outside, Width, Height));
+        window.Show(activateWindow: false);
+        foreach (var page in new[] { PageId.Home, PageId.Hardware[0], PageId.Ai, PageId.Accounts })
+        {
+            main.Go(page);
+            await Save(main.Handle, $"many-{page.Name}-{look}");
+        }
+    }
+
+    /// <summary>A PC that needs a look: the CPU busy for a minute, the drive nearly full, the battery low.</summary>
+    void Trouble()
+    {
+        for (var i = 0; i < 16; i++)
+        {
+            world.Pass(5);
+            world.Read(World.Full with
+            {
+                Cpu = new(97, "Fast CPU 12-Thread Processor", 12, null, null, [.. Enumerable.Repeat(97.0, 12)], 82, 15),
+                Disk = World.Full.Disk! with { Volumes = [new("C:", "Windows", World.Full.Disk!.Volumes[0].Total, 6UL << 30)] },
+                Battery = World.Full.Battery! with { Percent = 12, Charging = false, PluggedIn = false },
+            });
         }
     }
 

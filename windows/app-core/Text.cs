@@ -90,6 +90,16 @@ internal static class Text
     /// <summary>From this share on, for a whole minute, a processor is busy.</summary>
     public static double BusyLoad { get; } = HeronCoreLibrary.Call("warnings.thresholds", new { })!["busyLoad"]!.GetValue<double>();
 
+    /// <summary>Below this share of its charge, with no charger, a battery is low.</summary>
+    public static double LowBattery { get; } = HeronCoreLibrary.Call("warnings.thresholds", new { })!["lowBattery"]!.GetValue<double>();
+
+    /// <summary>The free space under which this drive is nearly full: see <see cref="IsNearlyFull"/>.</summary>
+    public static ulong NearlyFullUnder(VolumeReading v)
+    {
+        var total = (ulong)((UInt128)v.Total * 1_000_000_000 / DiskGigabyte);
+        return (ulong)Math.Round((1 - HeronCoreLibrary.Call<double>("warnings.nearlyFullFraction", new { total })) * v.Total);
+    }
+
     private static bool Is(string op, object input) => HeronCoreLibrary.Call<bool>(op, input);
 
     /// <summary>"2d 3h"; null when the time is past.</summary>
@@ -99,6 +109,10 @@ internal static class Text
     /// <summary>"16:40", "Thu 17:38", "Jan 6" or "soon".</summary>
     public static string? Clock(double? at, double now, Style style) => at is null ? null :
         HeronCoreLibrary.Call<string>("ai.resetTime", new { at, absolute = true, now, zone = style.Zone, clock = style.Clock, dates = style.Dates });
+
+    /// <summary>"in 2d 3h", or "soon".</summary>
+    public static string? Countdown(double? at, double now, Style style) => at is null ? null
+        : HeronCoreLibrary.Call<string>("ai.resetTime", new { at, absolute = false, now, zone = style.Zone, clock = style.Clock, dates = style.Dates });
 
     /// <summary>"Thu 17:38 · 2d 3h".</summary>
     public static string When(double at, double now, Style style)

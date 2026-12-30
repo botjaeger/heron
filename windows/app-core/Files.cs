@@ -75,6 +75,8 @@ internal static class SettingsFile
         // A section that an older version did not know comes last.
         Order = [.. s.Order.Concat(Enum.GetValues<Section>()).Distinct()],
         Hidden = [.. s.Hidden.Distinct()],
+        HiddenTiles = [.. s.HiddenTiles.Distinct()],
+        GraphSeconds = Settings.GraphTimes.Contains(s.GraphSeconds) ? s.GraphSeconds : 600,
         Tooltip = [.. s.Tooltip.Distinct()],
         Strip = s.Strip.Clean(),
         // A list in a file can hold a null.

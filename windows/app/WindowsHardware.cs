@@ -60,16 +60,18 @@ public sealed class WindowsHardware : IHardwareSource
         // One that is missing would give the others a wrong number.
         if (loads?.Count != processors) loads = null;
         double? load;
+        (double User, double System)? parts = null;
         // GetSystemTimes covers one group of 64 processors.
         if (processors > 64) load = loads?.Average();
         else
         {
             var now = Sampler.CpuTimes();
             load = cpuBefore is { } before && now is { } after ? ProbeMath.CpuLoad(before, after) : null;
+            parts = cpuBefore is { } b && now is { } a ? ProbeMath.CpuParts(b, a) : null;
             cpuBefore = now;
         }
         // The probe does not read the number of cores and the clock, so Heron does not show them.
-        return load is { } percent ? new(percent, cpuName, processors, null, null, loads) : null;
+        return load is { } percent ? new(percent, cpuName, processors, null, null, loads, parts?.User, parts?.System) : null;
     }
 
     GpuReading? Gpu()

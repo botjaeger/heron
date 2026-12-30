@@ -37,6 +37,8 @@ static class Cases
 
     static readonly (string Name, Tone Tone)[] sections =
         [("Cpu", Palette.Cpu), ("Gpu", Palette.Gpu), ("Memory", Palette.Memory), ("Network", Palette.Network), ("Disk", Palette.Disk), ("Ai", Palette.Ai)];
+    /// <summary>Colours that are never the colour of a text.</summary>
+    static readonly (string, Tone)[] marks = [("Battery", Palette.Battery)];
 
     static void Reaches(double least, string name, uint over, uint under, bool dark)
     {
@@ -80,7 +82,7 @@ static class Cases
 
     public static void MarksReach3() => Each(dark =>
     {
-        foreach (var (name, tone) in sections.Append(("Warning", Palette.Warning)).Append(("Caution", Palette.Caution)))
+        foreach (var (name, tone) in sections.Concat(marks).Append(("Warning", Palette.Warning)).Append(("Caution", Palette.Caution)))
         {
             Reaches(3, $"{name} bar on Track", tone.In(dark), Palette.Track.In(dark), dark);
             Reaches(3, $"{name} icon on its tile", tone.In(dark), Palette.Mix(Palette.Sheet.In(dark), tone.In(dark), Palette.TintAlpha(dark)), dark);
@@ -399,8 +401,36 @@ static class Cases
 
     public static void ProcessorsStandInFullRows()
     {
-        foreach (var (count, row) in new[] { (12, 6), (24, 6), (20, 5), (10, 5), (8, 4), (16, 4), (4, 4), (32, 4), (14, 5), (0, 6) })
+        foreach (var (count, row) in new[] { (0, 1), (4, 4), (12, 12), (16, 16), (20, 10), (24, 12), (31, 16) })
             Same(row, ChartMath.PerRow(count), $"{count}");
+    }
+
+    public static void AWaveGoesThroughItsValuesAndTheFaintOneStaysAboveIt()
+    {
+        double[] values = [0, 1, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.9, 0.1];
+        var (start, pieces) = ChartMath.Wave(values, 90, 32);
+        Same((0.0, 30.0), start, "the start");
+        Same(9, pieces.Count, "one piece between two values");
+        Same((10.0, 10.0), pieces[0].End, "the highest value has room above it");
+        Same((90.0, 28.0), pieces[^1].End, "the end is the right edge");
+        var faint = ChartMath.Envelope(values);
+        Same(values.Length, faint.Length, "as many");
+        for (var i = 0; i < values.Length; i++) Check(faint[i] >= values[i] && faint[i] <= 1, $"{i}: {faint[i]} under {values[i]}");
+        Same(0.32, Math.Round(faint[4], 2), "a little above the highest value near it");
+        Same(2, ChartMath.Wave([0.5, 0.5], 10, 32).Pieces.Count + 1, "a level is a line");
+    }
+
+    public static void TheSearchFindsAPageByItsNameAndByWhatIsOnIt()
+    {
+        Section[] all = [Section.Cpu, Section.Memory, Section.Disk];
+        string Found(string text) => string.Join("; ", PageSearch.Find(text, all).Select(m => m.Term is null ? m.Page.Name : $"{m.Page.Name}: {m.Term}"));
+        Same("Processor", Found("processor").Split("; ")[0], "its name says enough");
+        Same("Memory: Cached", Found(" CACHED "), "an option, in any case");
+        Same("AI Accounts: Remove account", Found("remove acc"), "a setting");
+        Same("", Found("battery health"), "this PC has no battery");
+        Same("", Found("  "), "no text");
+        Same("", Found("zebra"), "nothing");
+        foreach (var page in (PageId[])[PageId.Home, PageId.Ai, .. PageId.Settings]) Check(PageSearch.Find(page.Name, all).Any(m => m.Page == page && m.Term is null), page.Name);
     }
 
     public static void RingsStandInFullRowsAndFillWithTheClock()

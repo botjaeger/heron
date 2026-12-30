@@ -30,7 +30,7 @@ sealed class Flyouts
     {
         (this.model, this.tray) = (model, tray);
         void Then(Action act) { Close(); act(); }
-        overview = new OverviewView(model, version, Pick, Enter, () => Then(taskManager), () => Then(openHeron), quit);
+        overview = new OverviewView(model, Pick, Enter, () => Then(taskManager), () => Then(openHeron), quit);
         panel = new PanelView(model, twelveHour, section => Then(() => openPage(section)));
         overviewWindow = new FlyoutWindow("Heron overview", overview.Element);
         panelWindow = new FlyoutWindow("Heron details", panel.Element);

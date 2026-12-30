@@ -55,6 +55,9 @@ internal sealed class History
         {
             points.AddRange(t.Fine.Where(p => p.At >= start.ToUnixTimeMilliseconds())
                 .Select(p => new ChartPoint(DateTimeOffset.FromUnixTimeMilliseconds(p.At), double.IsNaN(p.Value) ? null : p.Value)));
+            // A reading stands until the next one: with one each minute, a chart of a minute would have a single point.
+            var before = t.Fine.LastOrDefault(p => p.At < start.ToUnixTimeMilliseconds(), (0, double.NaN));
+            if (points.Count > 0 && points[0].Value is not null && points[0].At > start && !double.IsNaN(before.Item2)) points.Insert(0, new(start, before.Item2));
         }
         else
         {
@@ -89,23 +92,26 @@ internal sealed class History
         return null;
     }
 
-    /// <summary>The last minute as bars of two seconds, 0 to 1; 0 where there was no reading.</summary>
-    public IReadOnlyList<double> Bars(string name, DateTimeOffset now)
+    /// <summary>A span as parts of the same length, each the average of its readings, the newest at the end. Null where there
+    /// was no reading.</summary>
+    public IReadOnlyList<double?> Parts(string name, TimeSpan span, int count, DateTimeOffset now)
     {
-        const int count = 30, width = 2000;
-        var bars = new double[count];
-        if (!_tracks.TryGetValue(name, out var t)) return bars;
-        // The places are fixed in time, so a bar moves to the left and does not change.
+        var parts = new double?[count];
+        if (!_tracks.TryGetValue(name, out var t)) return parts;
+        IEnumerable<(long At, double Value)> readings = span <= Fine ? t.Fine : t.Coarse.Select(p => (p.Minute * 60_000, p.Sum / p.Count));
+        var width = (long)span.TotalMilliseconds / count;
+        // The places are fixed in time, so a part moves to the left and does not change.
         var first = now.ToUnixTimeMilliseconds() / width - count + 1;
-        var values = t.Fine.Where(p => p.At / width >= first).ToLookup(p => p.At / width, p => p.Value);
-        var last = t.Fine.LastOrDefault(p => p.At / width < first, (0, double.NaN)).Value;
+        var values = readings.Where(p => p.At / width >= first).ToLookup(p => p.At / width);
+        var last = readings.LastOrDefault(p => p.At / width < first, (0, double.NaN));
         for (var i = 0; i < count; i++)
         {
-            // Readings can be further apart than a bar is wide: the last one stays until the next.
-            if (values.Contains(first + i)) last = values[first + i].Any(double.IsNaN) ? double.NaN : values[first + i].Average();
-            bars[i] = double.IsNaN(last) ? 0 : last / 100;
+            // Readings can be further apart than a part is long: the last one stays until the next, but not over a pause.
+            if (values.Contains(first + i)) last = values[first + i].Any(p => double.IsNaN(p.Value)) ? (0, double.NaN) : (values[first + i].Last().At, values[first + i].Average(p => p.Value));
+            else if ((first + i) * width - last.Item1 > 150_000) last = (0, double.NaN);
+            parts[i] = double.IsNaN(last.Item2) ? null : last.Item2;
         }
-        return bars;
+        return parts;
     }
 
     public byte[] Encode()

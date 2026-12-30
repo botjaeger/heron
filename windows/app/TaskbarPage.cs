@@ -23,7 +23,9 @@ sealed class TaskbarPage : IPage
     readonly TextBlock count = PageParts.About();
     readonly TextBlock noRoom = PageParts.About("The taskbar has no room for these items now, so only the tray icon shows. Close some apps or turn an item off.").Wrapped();
     readonly Option icon, colour, red, labels;
-    readonly Switch iconSwitch, redSwitch, start;
+    readonly Switch iconSwitch, redSwitch;
+    readonly StackPanel cards = Ui.Column(0);
+    readonly List<(Section Section, Tick Tick)> cardTicks = [];
     readonly Segments<StripSpacing> spacing;
     readonly ItemList items;
     readonly ContentControl detail = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
@@ -56,9 +58,8 @@ sealed class TaskbarPage : IPage
         var look = Ui.Sheet(Ui.Column(0, icon.Element, colour.Element,
             new Option("Spacing", "Room between items", spacing.Element, below: true).Element, red.Element, labels.Element), 20, 4);
 
-        shows = new("Icon shows", [(TrayIcon.Heron, "Heron"), (TrayIcon.Cpu, "CPU %"), (TrayIcon.Memory, "Memory %"), (TrayIcon.Ai, "AI % left")],
+        shows = new("Icon shows", [(TrayIcon.Heron, "Heron"), (TrayIcon.Cpu, "CPU %"), (TrayIcon.Memory, "Memory %"), (TrayIcon.Ai, "AI %")],
             choice => Change(s => s with { TrayIcon = choice }));
-        start = new("Start with Windows", on => { shell.System.StartsWithWindows = on; Update(); });
         var chips = new Flow();
         foreach (var section in tips)
         {
@@ -73,23 +74,48 @@ sealed class TaskbarPage : IPage
         var tray = Ui.Sheet(Ui.Column(0, Ui.Label("Tray icon").Margin(0, 10, 0, 0),
             new Option("Icon shows", "The one icon beside the clock. Windows gives it no room for text", shows.Element, below: true, first: true).Element,
             new Option("In the tooltip", null, chips, below: true).Element,
-            new Option("Start with Windows", null, start.Element).Element,
             PageParts.About("Windows hides new icons. Open the hidden icons (the arrow beside the clock) and drag Heron to the taskbar to keep it in view.")
                 .Wrapped().Margin(0, 0, 0, 12)), 20, 4);
 
         items = new ItemList(section => { selected = section; Update(); }, ChangeStrip);
         var list = Ui.Sheet(Ui.Column(8, Ui.Columns("*,Auto", 8, Ui.Label("Items · in taskbar order"), count).Margin(6, 0, 6, 0), items.Element), 14, 14);
         var head = Ui.Columns("*,Auto,Auto", 10, Ui.Label("In your taskbar"), load.Element, ground.Element);
-        Element = PageParts.Page(
-            PageParts.Head(Ui.Label("Customize"), "Taskbar"),
+        var overview = Ui.Sheet(Ui.Column(0, Ui.Label("Cards of the overview").Margin(0, 10, 0, 2),
+            PageParts.About("What opens from the tray icon. The order is that of the Overview page.").Wrapped().Margin(0, 0, 0, 6), cards), 20, 6);
+        Element = PageParts.Page(PageParts.Widest,
             Ui.Sheet(Ui.Column(12, head, preview.Element, noRoom), 20, 14),
-            PageParts.Pair(Ui.Column(16, look, tray), Ui.Column(16, list, Ui.Sheet(detail, 20, 14))));
+            new BalancedPanel { Children = { Ui.Column(16, look, tray), Ui.Column(16, list, Ui.Sheet(detail, 20, 14), overview) } });
+    }
+
+    /// <summary>A check mark for each card. The last one stays: an empty overview would show nothing.</summary>
+    void ShowCards(Settings settings, IReadOnlyList<Section> parts)
+    {
+        if (!cardTicks.Select(c => c.Section).SequenceEqual(parts))
+        {
+            cardTicks.Clear();
+            cards.Children.Clear();
+            foreach (var section in parts)
+            {
+                var tick = new Tick($"Show the card {Name(section)}", Name(section), Ui.Text(), on => Change(s => s with
+                {
+                    Hidden = on ? [.. s.Hidden.Where(h => h != section)] : [.. s.Hidden, section],
+                }));
+                cardTicks.Add((section, tick));
+                cards.Children.Add(tick.Element);
+            }
+        }
+        var shown = parts.Count(p => !settings.Hidden.Contains(p));
+        foreach (var (section, tick) in cardTicks)
+        {
+            tick.Set(!settings.Hidden.Contains(section));
+            ((Control)tick.Element).IsEnabled = shown > 1 || settings.Hidden.Contains(section);
+        }
     }
 
     /// <summary>For windows/snap.</summary>
     public void Show(Section section, bool atWork, bool onDark) { (selected, busy, dark) = (section, atWork, onDark); Update(); }
 
-    internal static string Name(Section section) => section switch { Section.Cpu => "CPU", Section.Gpu => "GPU", Section.Ai => "AI usage", _ => section.ToString() };
+    internal static string Name(Section section) => section switch { Section.Cpu => "CPU", Section.Gpu => "GPU", Section.Ai => "AI Usage", _ => section.ToString() };
 
     void Change(Func<Settings, Settings> change) => shell.Model.Settings = change(shell.Model.Settings);
     void ChangeStrip(Func<StripSettings, StripSettings> change) => Change(s => s with { Strip = change(s.Strip) });
@@ -105,7 +131,7 @@ sealed class TaskbarPage : IPage
         noRoom.Visible(shell.StripHasNoRoom);
 
         // A part that this PC does not have is not in the list.
-        var known = model.Home.Tiles.Select(t => t.Section).ToHashSet();
+        var known = model.Parts;
         List<StripItem> there = [.. strip.Items.Where(i => i.Section == Section.Ai || !model.HasReadings || known.Contains(i.Section))];
         if (there.All(i => i.Section != selected)) selected = there[0].Section;
         var one = strip.Of(selected);
@@ -142,7 +168,7 @@ sealed class TaskbarPage : IPage
         open.Update(one, strip);
 
         shows.Set(settings.TrayIcon);
-        start.Set(shell.System.StartsWithWindows);
+        ShowCards(settings, known);
         foreach (var (section, chip) in tooltip)
         {
             chip.Set(settings.Tooltip.Contains(section));
@@ -452,7 +478,7 @@ sealed class ItemDetail
                 Background = Theme.Stock, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = new(4), Padding = new(12, 4, 12, 8), Child = list,
             },
         };
-        var none = PageParts.About("Add an account in AI usage to choose its limits.").Wrapped();
+        var none = PageParts.About("Add an account in AI Accounts to choose its limits.").Wrapped();
         column.Children.Add(Ui.Columns("*,Auto", 8, Ui.Label("Limits in the taskbar"), count).Margin(0, 6, 0, 4));
         column.Children.Add(none);
         column.Children.Add(well.Margin(0, 0, 0, 8));

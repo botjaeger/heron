@@ -25,7 +25,8 @@ internal sealed class AlertEngine
     public bool WantsProcesses => _since.Keys.Any(id => _rules[id].Metric is RuleMetric.CpuLoad or RuleMetric.MemoryUsed);
 
     /// <param name="gap">After a longer pause (sleep), "for 1 min" starts again.</param>
-    public IReadOnlyList<FiredAlert> Evaluate(IReadOnlyList<Rule> rules, Snapshot s, TimeSpan gap)
+    /// <param name="cooldown">False: a rule fires each time its value goes over the limit again.</param>
+    public IReadOnlyList<FiredAlert> Evaluate(IReadOnlyList<Rule> rules, Snapshot s, TimeSpan gap, bool cooldown = true)
     {
         var now = s.At;
         if (_last is { } last && (now - last > gap || now < last)) _since.Clear();
@@ -47,7 +48,7 @@ internal sealed class AlertEngine
             _since.TryAdd(rule.Id, now);
             var ready = !_fired.TryGetValue(rule.Id, out var before)
                 // Before now: the clock was set back, so the time that passed is not known.
-                || _armed.Contains(rule.Id) && (now - before >= Cooldown || now < before);
+                || _armed.Contains(rule.Id) && (!cooldown || now - before >= Cooldown || now < before);
             if (!ready || now - _since[rule.Id] < TimeSpan.FromSeconds(rule.Seconds)) continue;
             _fired[rule.Id] = now;
             _armed.Remove(rule.Id);
@@ -93,6 +94,10 @@ internal sealed class AlertEngine
             _ => $"{Name(rule.Metric)} above {Number(rule.Threshold)}%{held}",
         };
     }
+
+    /// <summary>The reading of a rule: "45%", "341 GB free".</summary>
+    public static string? Now(Rule rule, Snapshot s) => Value(rule, s) is not { } value ? null
+        : rule.Metric == RuleMetric.DiskFree ? $"{Text.DiskBytes(Drive(rule, s)!.Free)} free" : Text.Percent(value);
 
     private static string Name(RuleMetric m) => m switch
     {

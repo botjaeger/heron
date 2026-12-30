@@ -41,6 +41,16 @@ public static class ProbeMath
         return Percent(all - idle, all);
     }
 
+    /// The two parts of the CPU load: the programs, and Windows itself.
+    public static (double User, double System)? CpuParts(
+        (ulong Idle, ulong Kernel, ulong User) before, (ulong Idle, ulong Kernel, ulong User) after)
+    {
+        if (Delta(before.Idle, after.Idle) is not { } idle || Delta(before.Kernel, after.Kernel) is not { } kernel
+            || Delta(before.User, after.User) is not { } user) return null;
+        double all = (double)kernel + user;
+        return Percent(user, all) is { } programs && Percent((double)kernel - idle, all) is { } system ? (programs, system) : null;
+    }
+
     /// The loads of the single processors, in order. Instances are "group,number"; "_Total" rows are sums.
     public static IReadOnlyList<double> CoreLoads(IEnumerable<KeyValuePair<string, double>> instances)
     {

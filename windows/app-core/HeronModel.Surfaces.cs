@@ -3,7 +3,8 @@ namespace Heron.Core;
 /// <summary>The names of the graphs in the history.</summary>
 internal static class Graph
 {
-    public const string Cpu = "cpu", Gpu = "gpu", Memory = "memory", Download = "download", Upload = "upload",
+    public const string Cpu = "cpu", CpuUser = "cpuUser", CpuSystem = "cpuSystem", Gpu = "gpu", GpuMemory = "gpuMemory", Memory = "memory",
+        Cached = "memoryCached", Committed = "memoryCommitted", Download = "download", Upload = "upload",
         DiskRead = "diskRead", DiskWrite = "diskWrite", Battery = "battery";
     public static string Processor(int number) => $"cpu:{number}";
     public static string Ai(AiLine line) => $"ai:{line.Id}";
@@ -23,6 +24,9 @@ public sealed partial class HeronModel
 
     private string? Uptime => _snapshot?.Uptime is { } up ? $"up {Text.Uptime(up)}" : null;
 
+    /// <summary>The time that the graphs of the overview show.</summary>
+    private const int CardBars = 60;
+
     public PcSummary Pc => new(_pcName, Join(
         _snapshot?.Cpu is { } c ? $"{c.Logical} threads" : null, _snapshot?.Memory is { } m ? Text.Bytes(m.Total) : null), Uptime);
 
@@ -40,31 +44,15 @@ public sealed partial class HeronModel
         _ => Level.Normal,
     };
 
-    /// <summary>What needs a look, the worst first. A hidden section does not count: the user cannot see it.</summary>
-    private List<(string Text, Level Level)> Problems()
-    {
-        List<(string, Level)> found = [];
-        foreach (var section in _settings.Order.Except(_settings.Hidden))
+    /// <summary>The parts of this PC that need a look. A hidden section does not count: the user cannot see it.</summary>
+    private List<(Section Section, string Text)> Problems(IReadOnlyList<Section> hidden) => [.. _settings.Order.Except(hidden)
+        .Where(s => s != Section.Ai && LevelOf(s) > Level.Normal).Select(s => (s, s switch
         {
-            if (LevelOf(section) is not (> Level.Normal and var level)) continue;
-            if (section == Section.Ai) found.AddRange(AiLines.Where(l => l.Level > Level.Normal).Select(l => ($"{l.Short} {l.Value}", l.Level)));
-            else found.Add((section switch
-            {
-                Section.Cpu => "CPU is busy",
-                Section.Gpu => "GPU is busy",
-                Section.Disk => $"{_snapshot!.Disk!.System()!.Name} is nearly full",
-                _ => "Battery is low",
-            }, level));
-        }
-        return [.. found.OrderByDescending(p => p.Item2)];
-    }
-
-    private (string Text, Level Level) Status() => Problems() switch
-    {
-        [] => (HasReadings ? "All good" : "", Level.Normal),
-        [var one] => one,
-        var all => ($"{all.Count} need a look", all[0].Level),
-    };
+            Section.Cpu => "CPU busy for a minute",
+            Section.Gpu => "GPU busy for a minute",
+            Section.Disk => "Disk nearly full",
+            _ => "Battery low",
+        }))];
 
     // MARK: Overview
 
@@ -72,31 +60,82 @@ public sealed partial class HeronModel
     {
         get
         {
-            var (status, level) = Status();
-            return new(_pcName, Uptime, status, level, HasReadings
+            // The AI limits have their own pill, on their card.
+            var problems = Problems(_settings.Hidden);
+            var status = !HasReadings ? "" : problems.Count == 0 ? AllNormal : problems[0].Text;
+            return new(_pcName, Uptime, status, Math.Max(0, problems.Count - 1), problems.Count > 0 ? Level.Warning : Level.Normal, HasReadings
                 ? [.. _settings.Order.Except(_settings.Hidden).Select(Card).OfType<Card>()] : []);
         }
     }
+
+    private const string AllNormal = "All normal";
 
     private Card? Card(Section section)
     {
         if (section == Section.Ai) return AiCard();
         if (Numbers(section) is not { } n) return null;
-        return new(section, Title(section), n.Card, n.Fraction, section == Section.Cpu ? _history.Bars(Graph.Cpu, _snapshot!.At) : null,
-            n.FootLeft, n.FootRight, [], LevelOf(section));
+        var s = _snapshot!;
+        var card = new Card(section, Title(section), Text.Figure(n.Hero), n.Fraction, null, null, LevelOf(section));
+        var span = _settings.GraphTime;
+        switch (section)
+        {
+            case Section.Cpu:
+                var now = _time.GetUtcNow();
+                var system = _history.Parts(Graph.CpuSystem, span, CardBars, now);
+                return card with
+                {
+                    Fraction = null,
+                    Bars = [.. _history.Parts(Graph.Cpu, span, CardBars, now).Select((all, i) => ((all ?? 0) / 100, Math.Min(all ?? 0, system[i] ?? 0) / 100))],
+                    Parts = s.Cpu is { User: { } user, System: { } windows } ? [new("User", Text.Percent(user)), new("System", Text.Percent(windows))] : [],
+                    Foot = s.Cpu!.User is null ? Threads(s.Cpu) : null,
+                };
+            case Section.Gpu:
+                return card with { Fraction = null, Note = GpuMemory(s.Gpu!), Spark = ShareChart(span, "GPU", Graph.Gpu) };
+            case Section.Memory:
+                var m = s.Memory!;
+                var (used, total) = (Text.Bytes(m.Used), Text.Bytes(m.Total));
+                var figure = Text.Of(used, total);
+                var end = figure.IndexOf(" of ", StringComparison.Ordinal);
+                return card with { Figure = new(figure[..end], figure[end..]), Parts = MemoryParts(m) };
+            case Section.Network:
+                var (down, up) = (NetRate(s.Network!.DownPerSecond), NetRate(s.Network.UpPerSecond));
+                return card with { Figure = new($"↓ {down}"), Second = $"↑ {up}", Spark = RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload)) };
+            case Section.Disk:
+                var (d, v) = (s.Disk!, s.Disk!.System()!);
+                return card with
+                {
+                    Figure = new(Text.DiskBytes(v.Free), $" free of {Text.DiskBytes(v.Total)}"),
+                    Foot = Join(d.ReadPerSecond is { } r ? $"Read {Text.Rate(r)}" : null, d.WritePerSecond is { } w ? $"Write {Text.Rate(w)}" : null),
+                };
+            default:
+                var b = s.Battery!;
+                return card with { Note = Left(b) is { } left ? $"About {left} left" : Power(b) };
+        }
+    }
+
+    /// <summary>What is in the memory. Windows does not always give the cached part: then the rest is one part.</summary>
+    private static List<Row> MemoryParts(MemoryReading m)
+    {
+        List<Row> rows = [new("In use", Text.Bytes(m.Used))];
+        if (m.Cached is { } cached && cached <= m.Total - m.Used)
+        {
+            rows.Add(new("Cached", Text.Bytes(cached)));
+            rows.Add(new("Free", Text.Bytes(m.Total - m.Used - cached)));
+        }
+        else rows.Add(new("Available", Text.Bytes(m.Total - m.Used)));
+        return rows;
     }
 
     private static string Title(Section section) => section switch
     {
         Section.Cpu => "CPU",
         Section.Gpu => "GPU",
-        Section.Ai => "AI usage",
+        Section.Ai => "AI Usage",
         _ => section.ToString(),
     };
 
     /// <summary>Hero is the one number of the section; Short is it with its name, for the tooltip.</summary>
-    private sealed record Texts(
-        Figure Card, double? Fraction, string? FootLeft, string? FootRight, string Hero, string HeroNote, string? Tile, string Short);
+    private sealed record Texts(double? Fraction, string Hero, string HeroNote, string? Tile, string Short);
 
     private Texts? Numbers(Section section)
     {
@@ -105,36 +144,30 @@ public sealed partial class HeronModel
         {
             case Section.Cpu when s?.Cpu is { } c:
                 var cpu = Text.Percent(c.Percent);
-                return new(Text.Figure(cpu), c.Percent / 100, $"{c.Logical} logical processors", c.Ghz is { } ghz ? Text.Gigahertz(ghz) : null,
-                    cpu, "all cores", Threads(c), $"CPU {cpu}");
+                return new(c.Percent / 100, cpu, "all cores", UserAndSystem(c) ?? Threads(c), $"CPU {cpu}");
             case Section.Gpu when s?.Gpu is { } g:
                 var gpu = Text.Percent(g.Percent);
-                var used = GpuMemory(g);
-                return new(Text.Figure(gpu), g.Percent / 100, g.Name, used, gpu, "busiest engine", used is null ? g.Name : $"{used} memory", $"GPU {gpu}");
+                return new(g.Percent / 100, gpu, "busiest engine", GpuMemory(g) is { } used ? $"{used} memory" : g.Name, $"GPU {gpu}");
             case Section.Memory when s?.Memory is { } m:
                 var share = Text.Percent(Share(m));
                 var (inUse, total) = (Text.Bytes(m.Used), Text.Bytes(m.Total));
-                return new(Text.Figure(Text.Of(inUse, total, " / ")), Share(m) / 100, Committed(m) is { } committed ? $"Committed {committed}" : null, $"{share} used",
-                    share, Text.Of(inUse, total), Text.Of(inUse, total), $"Memory {share}");
+                return new(Share(m) / 100, share, Text.Of(inUse, total), $"{share} of {total}", $"Memory {share}");
             case Section.Network when s?.Network is { } n:
                 var (down, up) = (NetRate(n.DownPerSecond), NetRate(n.UpPerSecond));
-                var figure = Text.Figure(down);
-                return new(figure with { Value = $"↓ {figure.Value}" }, null, n.Name, $"↑ {up}", down, "download", $"↑ {up} · {n.Name}", $"↓ {down} ↑ {up}");
-            case Section.Disk when s?.Disk is { } d && d.System() is { } v:
-                var (taken, size, free) = (Text.DiskBytes(v.Total - v.Free), Text.DiskBytes(v.Total), Text.DiskBytes(v.Free));
-                return new(Text.Figure(Text.Of(taken, size)), Share(v) / 100,
-                    Join(d.ReadPerSecond is { } r ? $"Read {Text.Rate(r)}" : null, d.WritePerSecond is { } w ? $"Write {Text.Rate(w)}" : null),
-                    $"{free} free", free, $"free on {v.Name}", $"free of {size}", $"{v.Name} {free} free");
+                return new(null, down, "download", $"Upload {up}", $"↓ {down} ↑ {up}");
+            case Section.Disk when s?.Disk?.System() is { } v:
+                var free = Text.DiskBytes(v.Free);
+                return new(Share(v) / 100, free, $"free on {v.Name}", $"Free of {Text.DiskBytes(v.Total)}", $"{v.Name} {free} free");
             case Section.Battery when s?.Battery is { } b:
-                var charge = Text.Percent(b.Percent);
-                var left = Left(b);
-                var health = b.HealthPercent is { } h ? Text.Percent(h) : null;
-                return new(Text.Figure(charge), b.Percent / 100, left is null ? Power(b) : $"About {left} left", health is null ? null : $"Health {health}",
-                    charge, left is null ? Power(b).ToLowerInvariant() : $"{left} left",
-                    Join(left is null ? Power(b) : $"{left} left", health is null ? null : $"health {health}"), $"Battery {charge}");
+                var (charge, left) = (Text.Percent(b.Percent), Left(b));
+                return new(b.Percent / 100, charge, left is null ? Power(b).ToLowerInvariant() : $"{left} left",
+                    left is null ? Power(b) : $"{Power(b)}, {left} left", $"Battery {charge}");
             default: return null;
         }
     }
+
+    private static string? UserAndSystem(CpuReading c) =>
+        c is { User: { } user, System: { } system } ? $"User {Text.Percent(user)}, system {Text.Percent(system)}" : null;
 
     private string NetRate(double bytesPerSecond) => Text.Rate(bytesPerSecond, _settings.NetworkInBits);
 
@@ -174,25 +207,25 @@ public sealed partial class HeronModel
                 subtitle = Threads(s.Cpu!);
                 chart = ShareChart(span, "CPU", Graph.Cpu);
                 Row("Processor", s.Cpu!.Name);
-                Row("Speed", n.FootRight);
-                processors = [.. (s.Cpu.Loads ?? []).Select((load, i) =>
+                Row("User", s.Cpu.User is { } user ? Text.Percent(user) : null);
+                Row("System", s.Cpu.System is { } system ? Text.Percent(system) : null);
+                Row("Speed", s.Cpu.Ghz is { } ghz ? Text.Gigahertz(ghz) : null);
+                if (_settings.ShowCores) processors = [.. (s.Cpu.Loads ?? []).Select((load, i) =>
                     new ProcessorView($"CPU {i}", Text.Percent(load), load / 100, ShareChart(span, $"CPU {i}", Graph.Processor(i))))];
-                processes = Top(p => p.CpuPercent is >= 0.5 and var c ? c : null, Text.Percent);
+                if (_settings.ShowCpuProcesses) processes = Top(p => p.CpuPercent is >= 0.5 and var c ? c : null, Text.Percent);
                 break;
             case Section.Gpu:
                 subtitle = s.Gpu!.Name ?? "Graphics card";
                 chart = ShareChart(span, "GPU", Graph.Gpu);
-                Row("Dedicated memory", n.FootRight);
+                Row("Dedicated memory", GpuMemory(s.Gpu));
                 break;
             case Section.Memory:
                 var m = s.Memory!;
                 subtitle = $"{Text.Bytes(m.Total)} installed";
                 chart = ShareChart(span, "Memory", Graph.Memory);
-                Row("In use", Text.Bytes(m.Used));
-                Row("Cached", m.Cached is { } cached ? Text.Bytes(cached) : null);
-                Row("Free", m.Cached <= m.Total - m.Used ? Text.Bytes(m.Total - m.Used - m.Cached.Value) : null);
+                rows.AddRange(MemoryParts(m));
                 Row("Committed", Committed(m));
-                processes = Top(p => p.Bytes > 0 ? p.Bytes : null, v => Text.Bytes((ulong)v));
+                if (_settings.ShowMemoryProcesses) processes = Top(p => p.Bytes > 0 ? p.Bytes : null, v => Text.Bytes((ulong)v));
                 break;
             case Section.Network:
                 var net = s.Network!;
@@ -224,7 +257,10 @@ public sealed partial class HeronModel
                 Row("Charge cycles", b.Cycles?.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
         }
-        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, LevelOf(section)) { Processors = processors };
+        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, LevelOf(section))
+        {
+            Processors = processors, About = About(section), Readings = Readings(section, span), Groups = Groups(section, processes),
+        };
     }
 
     /// <summary>The five programs that use the most; the first one fills the bar.</summary>
@@ -249,7 +285,10 @@ public sealed partial class HeronModel
             .Where(s => s.Points.Count > 0).ToList();
         if (series.Count == 0) return null;
         var start = span < TimeSpan.FromHours(1) ? $"{span.TotalMinutes:0} min ago" : $"{span.TotalHours:0} h ago";
-        return new(series, top(series.Max(s => s.Points.Max(p => p.Value ?? 0))), start, "Now", text);
+        return new(series, top(series.Max(s => s.Points.Max(p => p.Value ?? 0))), start, "Now", text)
+        {
+            MiddleLabel = span < TimeSpan.FromMinutes(2) ? $"{span.TotalSeconds / 2:0} s" : span <= TimeSpan.FromHours(1) ? $"{span.TotalMinutes / 2:0} min" : $"{span.TotalHours / 2:0.#} h",
+        };
     }
 
     /// <summary>1, 2 or 5 and zeros, above the highest rate. Not under 100 KB/s: noise is no peak.</summary>
@@ -260,43 +299,185 @@ public sealed partial class HeronModel
         return top;
     }
 
+    // MARK: The page of a section
+
+    /// <summary>What this PC has, over the title of its page.</summary>
+    private string? About(Section section) => section switch
+    {
+        Section.Cpu => _snapshot!.Cpu!.Name is { } name ? $"{name}, {_snapshot.Cpu.Logical} threads" : Threads(_snapshot.Cpu),
+        Section.Gpu => _snapshot!.Gpu!.Name,
+        Section.Memory => $"{Text.Bytes(_snapshot!.Memory!.Total)} installed",
+        Section.Disk when _snapshot!.Disk!.System() is { } v => $"{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
+        Section.Network => _snapshot!.Network!.Name,
+        Section.Battery => Power(_snapshot!.Battery!),
+        _ => null,
+    };
+
+    /// <summary>The readings that have a history, the main one first.</summary>
+    private IReadOnlyList<PageReading> Readings(Section section, TimeSpan span)
+    {
+        var s = _snapshot!;
+        List<PageReading> all = [];
+        void Add(string key, string? value, string? note, Chart? chart) { if (value is not null) all.Add(new(key, value, note, all.Count == 0 && section != Section.Disk ? LevelOf(section) : Level.Normal, chart)); }
+        // A disk that is nearly full is no slow disk: its volumes have the warning.
+        // The top of the chart is all the memory there is, so it reads in bytes.
+        Chart? Bytes(string name, string graph, ulong whole) => Chart(span, [(name, graph)], whole / 100.0, _ => whole, v => Text.Bytes((ulong)v));
+        switch (section)
+        {
+            case Section.Cpu:
+                Add("All Cores", Text.Percent(s.Cpu!.Percent), UserAndSystem(s.Cpu), ShareChart(span, "All Cores", Graph.Cpu));
+                Add("User", s.Cpu.User is { } user ? Text.Percent(user) : null, "Your programs", ShareChart(span, "User", Graph.CpuUser));
+                Add("System", s.Cpu.System is { } system ? Text.Percent(system) : null, "Windows itself", ShareChart(span, "System", Graph.CpuSystem));
+                break;
+            case Section.Gpu:
+                Add("Usage", Text.Percent(s.Gpu!.Percent), "The busiest engine", ShareChart(span, "Usage", Graph.Gpu));
+                if (s.Gpu is { MemoryUsed: { } used, MemoryTotal: { } total })
+                    Add("Memory", Text.Bytes(used), $"Of {Text.Bytes(total)}", Bytes("Memory", Graph.GpuMemory, total));
+                break;
+            case Section.Memory:
+                var m = s.Memory!;
+                Add("Used", Text.Bytes(m.Used), $"Of {Text.Bytes(m.Total)}", Bytes("Used", Graph.Memory, m.Total));
+                Add("Cached", m.Cached is { } cached ? Text.Bytes(cached) : null, "Given back when needed", Bytes("Cached", Graph.Cached, m.Total));
+                if (m is { CommitUsed: { } promised, CommitLimit: { } limit })
+                    Add("Committed", Text.Bytes(promised), $"Of {Text.Bytes(limit)}, with the page file", Bytes("Committed", Graph.Committed, limit));
+                break;
+            case Section.Disk:
+                Add("Read", s.Disk!.ReadPerSecond is { } read ? Text.Rate(read) : null, null, RateChart(span, v => Text.Rate(v), ("Read", Graph.DiskRead), ("Write", Graph.DiskWrite)));
+                Add("Write", s.Disk.WritePerSecond is { } write ? Text.Rate(write) : null, null, RateChart(span, v => Text.Rate(v), ("Write", Graph.DiskWrite), ("Read", Graph.DiskRead)));
+                break;
+            case Section.Network:
+                Add("Download", NetRate(s.Network!.DownPerSecond), null, RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload)));
+                Add("Upload", NetRate(s.Network.UpPerSecond), null, RateChart(span, NetRate, ("Upload", Graph.Upload), ("Download", Graph.Download)));
+                break;
+            case Section.Battery:
+                Add("Charge", Text.Percent(s.Battery!.Percent), Numbers(section)!.Tile, ShareChart(span, "Charge", Graph.Battery));
+                break;
+        }
+        return all;
+    }
+
+    private IReadOnlyList<PageGroup> Groups(Section section, IReadOnlyList<ProcessRow> processes)
+    {
+        var s = _snapshot!;
+        List<PageGroup> groups = [];
+        void Add(string title, string? note, IEnumerable<PageRow?> rows) { if (rows.OfType<PageRow>().ToList() is { Count: > 0 } there) groups.Add(new(title, note, there)); }
+        static PageRow? Fact(string key, string? value) => value is null ? null : new(key, value);
+        var programs = processes.Select(p => new PageRow(p.Name, p.Value, null, p.Fraction));
+        switch (section)
+        {
+            case Section.Cpu: Add("Top Processes", "Of the whole PC", programs); break;
+            case Section.Memory:
+                var m = s.Memory!;
+                double Part(ulong bytes) => (double)bytes / m.Total;
+                var rest = m.Total - m.Used;
+                Add("What Fills It", Text.Bytes(m.Total), m.Cached is { } cached && cached <= rest
+                    ? [new("In use", Text.Bytes(m.Used), null, Part(m.Used)), new("Cached", Text.Bytes(cached), null, Part(cached)), new("Free", Text.Bytes(rest - cached), null, Part(rest - cached))]
+                    : [new("In use", Text.Bytes(m.Used), null, Part(m.Used)), new("Available", Text.Bytes(rest), null, Part(rest))]);
+                Add("Largest Apps", null, programs);
+                break;
+            case Section.Disk:
+                Add("Volumes", s.Disk!.Volumes.Count > 1 ? $"{s.Disk.Volumes.Count} volumes" : null, s.Disk.Volumes.Select(v => new PageRow(
+                    v.Label is { } label ? $"{label} ({v.Name})" : v.Name, $"{Text.Of(Text.DiskBytes(v.Total - v.Free), Text.DiskBytes(v.Total))} used", null, Share(v) / 100,
+                    Text.IsNearlyFull(v) ? Level.Warning : Level.Normal)));
+                Add("Since Heron Started", null, [Fact("Read", s.Disk.ReadPerSecond is null ? null : Text.Bytes((ulong)_diskRead)),
+                    Fact("Written", s.Disk.WritePerSecond is null ? null : Text.Bytes((ulong)_diskWritten))]);
+                break;
+            case Section.Network:
+                Add("Connection", null, [Fact("Interface", s.Network!.Name), Fact("Adapter", s.Network.Adapter)]);
+                Add("Since Heron Started", null, [Fact("Downloaded", Text.Bytes((ulong)_received)), Fact("Uploaded", Text.Bytes((ulong)_sent))]);
+                break;
+            case Section.Battery:
+                var b = s.Battery!;
+                Add("Battery", null, [Fact("Health", b.HealthPercent is { } health ? Text.Percent(health) : null),
+                    Fact("Charge cycles", b.Cycles?.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+                Add("Power", null, [Fact("Power", Power(b)), Fact("Time left", Left(b))]);
+                break;
+        }
+        return groups;
+    }
+
     // MARK: Home and tray
+
+    private const int CrestParts = 24, TileParts = 16;
+    private static readonly TimeSpan BatteryWave = TimeSpan.FromHours(3);
 
     public Home Home
     {
         get
         {
-            var (status, level) = Status();
+            var concerns = Problems(_settings.HiddenTiles).Select(p => (p.Section, Said: Say(p.Section))).ToList();
+            List<Concern> also = [.. concerns.Skip(1).Select(c => c.Said.Concern), .. _settings.HiddenTiles.Contains(Section.Ai) ? [] : AiConcerns()];
+            var tiles = Tiles.Where(t => !_settings.HiddenTiles.Contains(t.Section)).ToList();
+            if (concerns.Count > 0)
+            {
+                var (section, (concern, chips, graph, span)) = concerns[0];
+                return new(concern.Title, concern.Text, Level.Warning, section, graph is null ? null : ShareChart(span, Title(section), graph),
+                    graph is null ? Flat(Numbers(section)!.Fraction ?? 0) : Wave(graph, span, CrestParts, 100), chips, also, tiles);
+            }
             var cpu = Numbers(Section.Cpu);
             var sentence = Join(cpu is null ? null : $"CPU at {cpu.Hero}",
                 _snapshot?.Memory is { } m ? $"{Text.Bytes(m.Total - m.Used)} of memory free" : null,
                 Numbers(Section.Disk) is { } disk ? $"{disk.Hero} {disk.HeroNote}" : null) ?? "";
-            Section[] tiles = [Section.Cpu, Section.Gpu, Section.Memory, Section.Disk, Section.Network, Section.Battery];
-            return new(status, sentence, level, cpu is null ? null : ShareChart(History.Fine, "CPU", Graph.Cpu),
-                cpu is null ? [] : [$"CPU {cpu.Hero} now", "Last 10 min"], [.. tiles.Select(Tile).OfType<Card>()]);
+            return new(HasReadings ? AllNormal : "", sentence, Level.Normal, null, cpu is null ? null : ShareChart(History.Fine, "CPU", Graph.Cpu),
+                cpu is null ? [] : Wave(Graph.Cpu, History.Fine, CrestParts, 100), cpu is null ? [] : [$"CPU {cpu.Hero} now", "Last 10 min"], also, tiles);
         }
     }
 
-    private Card? Tile(Section section)
+    /// <summary>What the page says about a part that needs a look. A graph of null has no history.</summary>
+    private (Concern Concern, IReadOnlyList<string> Chips, string? Graph, TimeSpan Span) Say(Section section)
     {
+        var n = Numbers(section)!;
+        Concern Make(string title, string text) => new(section, title, text, Level.Warning);
+        switch (section)
+        {
+            case Section.Cpu or Section.Gpu:
+                var top = section == Section.Cpu ? _snapshot!.Processes.Where(p => p.CpuPercent > 0).MaxBy(p => p.CpuPercent) : null;
+                return (Make($"{Title(section)} busy", $"The {Title(section)} is at {n.Hero}. It was busy for the whole last minute."
+                        + (top is null ? "" : $" {top.Name} uses {Text.Percent(top.CpuPercent!.Value)} of the CPU.")),
+                    [$"{Title(section)} {n.Hero} now", $"Busy from {Text.Percent(Text.BusyLoad * 100)} for a minute", "Last 10 min"],
+                    section == Section.Cpu ? Graph.Cpu : Graph.Gpu, History.Fine);
+            case Section.Disk:
+                var v = _snapshot!.Disk!.System()!;
+                return (Make("Disk nearly full", $"{(v.Label is { } label ? $"{label} ({v.Name})" : v.Name)} has {n.Hero} free of {Text.DiskBytes(v.Total)}."),
+                    [$"Used {Text.Percent(Share(v))} now", $"Nearly full under {Text.DiskBytes(Text.NearlyFullUnder(v))} free"], null, default);
+            default:
+                return (Make("Low battery", $"{n.Hero} left. The PC is not plugged in."),
+                    [$"Charge {n.Hero} now", $"Low under {Text.Percent(Text.LowBattery * 100)}", "Last 3 hours"], Graph.Battery, BatteryWave);
+        }
+    }
+
+    /// <summary>The wave of a graph, 0 to 1. With no full scale the busiest time reaches two thirds up, so the wave has room.
+    /// It has only the times that were read: a pause, or the time before the first reading, is not a zero.</summary>
+    private IReadOnlyList<double> Wave(string graph, TimeSpan span, int count, double? top)
+    {
+        var read = _history.Parts(graph, span, count, _time.GetUtcNow()).OfType<double>().ToList();
+        if (read.Count == 0) return [];
+        var full = top ?? Math.Max(0.0001, read.Max() * 1.5);
+        List<double> wave = [.. read.Select(p => Math.Clamp(p / full, 0, 1))];
+        return wave.Count == 1 ? Flat(wave[0]) : wave;
+    }
+
+    private static IReadOnlyList<double> Flat(double level) => [level, level];
+
+    public IReadOnlyList<Section> Parts => [.. _settings.Order.Where(s => s == Section.Ai ? _ai.Accounts.Count > 0 : Numbers(s) is not null)];
+
+    public IReadOnlyList<Tile> Tiles => HasReadings ? [.. _settings.Order.Select(Tile).OfType<Tile>()] : [];
+
+    private Tile? Tile(Section section)
+    {
+        if (section == Section.Ai) return AiTile();
         if (Numbers(section) is not { } n) return null;
         var title = section switch { Section.Cpu => "Processor", Section.Gpu => "Graphics", Section.Disk => "Storage", _ => Title(section) };
-        // The network has no full scale: its bar is a part of the highest rate in the last 10 minutes.
-        var fraction = section == Section.Network && RateChart(History.Fine, NetRate, ("Download", Graph.Download)) is { } chart
-            ? _snapshot!.Network!.DownPerSecond / chart.Max : n.Fraction;
-        return new(section, title, Text.Figure(n.Hero), fraction, null, n.Tile, null, [], LevelOf(section))
+        IReadOnlyList<double> Now(string graph, double? top) => Wave(graph, History.Fine, TileParts, top);
+        return new(section, title, section == Section.Memory ? Text.Bytes(_snapshot!.Memory!.Used) : n.Hero, n.Tile, LevelOf(section), section switch
         {
-            // The bar of a disk is its used space, and that has no history.
-            Spark = section switch
-            {
-                Section.Cpu => ShareChart(History.Fine, title, Graph.Cpu),
-                Section.Gpu => ShareChart(History.Fine, title, Graph.Gpu),
-                Section.Memory => ShareChart(History.Fine, title, Graph.Memory),
-                Section.Network => RateChart(History.Fine, NetRate, ("Download", Graph.Download)),
-                Section.Battery => ShareChart(History.Fine, title, Graph.Battery),
-                _ => null,
-            },
-        };
+            Section.Cpu => Now(Graph.Cpu, 100),
+            Section.Gpu => Now(Graph.Gpu, 100),
+            Section.Memory => Now(Graph.Memory, 100),
+            Section.Network => Now(Graph.Download, null),
+            Section.Disk => Now(Graph.DiskRead, null),
+            _ => Now(Graph.Battery, 100),
+        });
     }
 
     public Tray Tray
@@ -308,11 +489,11 @@ public sealed partial class HeronModel
             {
                 TrayIcon.Cpu => (Numbers(Section.Cpu)?.Hero, LevelOf(Section.Cpu)),
                 TrayIcon.Memory => (Numbers(Section.Memory)?.Hero, LevelOf(Section.Memory)),
-                TrayIcon.Ai => (first is null ? null : Text.Percent(first.Left * 100), first?.Level ?? Level.Normal),
+                TrayIcon.Ai => (first is null ? null : Text.Percent(first.Shown * 100), first?.Level ?? Level.Normal),
                 _ => (null, Level.Normal),
             };
             // The Heron icon stands for all of them.
-            if (text is null) level = Status().Level;
+            if (text is null) level = Problems(_settings.Hidden).Count > 0 ? Level.Warning : _settings.Hidden.Contains(Section.Ai) ? Level.Normal : LevelOf(Section.Ai);
             // Windows cuts a tooltip after 127 characters: leave out the last parts whole.
             var tooltip = "Heron";
             foreach (var part in _settings.Tooltip.Select(s => s == Section.Ai ? first is null ? null : $"{first.Short} {first.Value}" : Numbers(s)?.Short))

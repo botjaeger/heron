@@ -16,7 +16,7 @@ This file holds the rules for changing it.
 | `heron-probe` | Prints every reading once. Prove a new data source here before any UI uses it |
 | `heron-snap` | Renders every screen to PNG in light and dark (the Heron window's pages in `PageSnaps`; the website's frames in `SiteSnaps`) |
 | `core/` | Rust, for the Windows app: `heron-core` (pure logic behind one JSON `call`), `heron-core-ffi` (C interface), `fixtures/` (cases that the Swift and the Rust tests both run), `csharp-tests/`. The Mac app does not use it |
-| `windows/` | C#, .NET 10: `app/` (the Windows app: WinUI 3, C# only, no `.xaml`), `app/tests/`, `app-core/` (its logic with no UI and no Windows call; `Contracts.cs` holds the interfaces), `app-core-tests/`, `probe/` (prints every Windows reading once; the app compiles the same files), `probe-tests/`, `snap/` (draws every screen to PNG, with no window on the screen). Not yet run on a Windows PC |
+| `windows/` | C#, .NET 10: `app/` (the Windows app: WinUI 3, C# only, no `.xaml`), `app/tests/`, `app-core/` (its logic with no UI and no Windows call; `Contracts.cs` holds the interfaces), `app-core-tests/`, `probe/` (prints every Windows reading once; the app compiles the same files), `probe-tests/`, `snap/` (draws every screen to PNG, with no window on the screen) |
 | `site/` | The website: one static `index.html`; its overview, panels and AI card are real `heron-snap` renders in `site/img` (WebP frames that loop, from `scripts/site-images.sh`), the menu bar item above them is drawn in HTML with the same readings; published to GitHub Pages by `.github/workflows/pages.yml` |
 
 ## Commands
@@ -55,6 +55,7 @@ packaging/install.sh                          # last: installs /Applications/Her
 packaging/make-dmg.sh                         # dist/Heron.dmg: Heron.app plus a link to Applications
 scripts/site-images.sh <snap folder>          # the website's renders and cards.json into site/img, from heron-snap's site-* files
 scripts/release.sh <version> [--dry-run]      # only when asked to release: builds, signs and publishes from this Mac
+scripts/package-windows.ps1                   # on Windows: dist/Heron-Windows.zip; the tag windows-v<version> publishes it (docs.md › Distribution)
 ```
 
 Every release goes out through `scripts/release.sh`, on the maintainer's Mac: it signs Heron.app

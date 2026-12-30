@@ -7,26 +7,41 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Heron.App;
 
-/// <summary>The line icons, in a 24 x 24 square with lines 2 wide.</summary>
+/// <summary>The line icons, in a 24 x 24 square with lines 1.8 wide.</summary>
 static class Icons
 {
-    public const string Home = "M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z";
-    public const string Tray = "M3 5h18v14H3zM3 15h18M16 17h2";
-    public const string Bell = "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4";
-    public const string Gear = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2";
+    // The icons of the Mac: HeronIcon in Icons.swift.
+    public const string Home = "M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z";
+    /// <summary>The menu bar of the Mac, at the foot of the screen.</summary>
+    public const string Tray = "M3 14.5h18v4H3zM15 16.5h3M3 6.5h18M3 10.5h11";
+    public const string Bell = "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4";
+    public const string Gear = "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1";
+    public const string Info = "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 7.8v.2";
+    public const string Search = "M10.5 17a6.5 6.5 0 1 0 0-13a6.5 6.5 0 1 0 0 13M15.5 15.5 20 20";
+    public const string Sidebar = "M3 5h18v14H3zM9 5v14";
+    public const string ViewOptions = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
+    public const string PopUp = "M8 9.5L12 5.5l4 4M8 14.5l4 4 4-4";
+    public const string Plus = "M12 5v14M5 12h14";
+    public const string Minus = "M5 12h14";
+    public const string Check = "M5 12.6l4.6 4.4L19 7";
+    public const string Alert = "M12 4L2.5 20h19zM12 10v4.5M12 17.3v.2";
+    public const string Grip = "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01";
     public const string ChevronRight = "M9 6l6 6-6 6";
     public const string ChevronUp = "M4 15l8-8 8 8";
 
     public static string Of(Section section) => section switch
     {
-        Section.Cpu => "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4",
-        Section.Gpu => "M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4M6 13l4-4 3 3 5-5",
-        Section.Memory => "M3.5 7h17A1.5 1.5 0 0 1 22 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 15.5v-7A1.5 1.5 0 0 1 3.5 7zM6 11v2M10 11v2M14 11v2M18 11v2M5 17v3M19 17v3",
-        Section.Network => "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
-        Section.Disk => "M4 13h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM5 13l2.5-8h9L19 13M6 17h.01M10 17h.01",
-        Section.Battery => "M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2M6 10v4M9.5 10v4",
-        _ => "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16v4M17 18h4",
+        Section.Cpu => "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10.5 9.5h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1zM9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3",
+        Section.Gpu => "M5 6h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-14a2.5 2.5 0 0 1-2.5-2.5v-7a2.5 2.5 0 0 1 2.5-2.5zM12.5 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M6 10h4M6 14h4",
+        Section.Memory => "M4 7h16a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-16a1.5 1.5 0 0 1-1.5-1.5v-6a1.5 1.5 0 0 1 1.5-1.5zM6.5 10.5v2M10 10.5v2M14 10.5v2M17.5 10.5v2M5.5 16v2.5M18.5 16v2.5",
+        Section.Network => "M8 19V5M8 5 4.5 8.5M8 5l3.5 3.5M16 5v14M16 19l-3.5-3.5M16 19l3.5-3.5",
+        Section.Disk => "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-12a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zM3 13h18M16.4 16a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0-1.2 0",
+        Section.Battery => "M2.5 7.5h16v9h-16zM21 10.5v3M5 10h7v4H5z",
+        _ => "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
     };
+
+    public static string Of(PageId page) => page.Section is { } section ? Of(section) : page == PageId.Home ? Home : page == PageId.General ? Gear
+        : page == PageId.Taskbar ? Tray : page == PageId.Alerts ? Bell : page == PageId.Accounts ? Of(Section.Ai) : Info;
 
     /// <summary>XAML's own reader of path data. A geometry belongs to one shape, so each shape gets its own.</summary>
     static Geometry Parse(string data) => (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data);
@@ -51,17 +66,27 @@ static class Icons
         return canvas;
     }
 
-    public static FrameworkElement Icon(string data, double size, Brush brush) => Square(size, Line(data, size / 24, brush, 2));
+    public static FrameworkElement Icon(string data, double size, Brush brush) => Square(size, Line(data, size / 24, brush, 1.8 * Math.Max(1, size / 24)));
 
     /// <summary>The coloured square with a section's icon.</summary>
-    public static FrameworkElement Tile(Section section) => new Border
+    public static FrameworkElement Tile(Section section, double size = 26) => Square(Of(section), Theme.Mark(section), Theme.Tint(section), size);
+
+    /// <summary>The square of something that needs a look: red, or amber when it can wait.</summary>
+    public static FrameworkElement Warns(Level level, double size = 26) =>
+        level == Level.Warning ? Square(Alert, Theme.Warning, Theme.WarningTint, size) : Square(Alert, Theme.Caution, Theme.CautionTint, size);
+
+    static Border Square(string icon, Brush ink, Brush tint, double size) => new()
     {
-        Width = 28,
-        Height = 28,
-        CornerRadius = new(7),
-        Background = Theme.Tint(section),
-        Child = Icon(Of(section), 16, Theme.Colour(section)),
+        Width = size, Height = size, CornerRadius = new(size / 4), Background = tint, Child = Icon(icon, Math.Round(size * 0.6), ink),
     };
+
+    /// <summary>The mark of a provider in the colour of the text.</summary>
+    public static FrameworkElement Provider(Provider provider, double size)
+    {
+        var mark = Shape("F0 " + ProviderMarks.Data(provider), size / 24);
+        mark.Fill = Theme.Ink;
+        return Square(size, mark);
+    }
 
     /// <summary>The app's mark on its midnight tile. Its colours are the same in both modes.</summary>
     public static FrameworkElement Mark(double size)

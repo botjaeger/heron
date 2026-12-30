@@ -47,6 +47,7 @@ and during a large copy or download. Rates and loads move all the time, so look 
 |---|---|---|---|
 | [ ] | `CPU` | Performance > CPU, name at the top right | same name |
 | [ ] | `CPU load` | Performance > CPU > Utilization | within about 5 points at rest. Under load, a Windows version that weighs the load by the clock can show more |
+| [ ] | `CPU load parts` | Performance > CPU, right click on the chart > Show kernel times | user and system together are the `CPU load` line |
 | [ ] | `Load of each core` | Performance > CPU, right click the graph > Change graph to > Logical processors | same number of processors, the same ones are busy |
 | [ ] | `GPU` | Performance > GPU, name at the top right | one `GPU` for each GPU there, same names |
 | [ ] | `GPU load` | Performance > GPU, percent in the left list | within about 5 points |

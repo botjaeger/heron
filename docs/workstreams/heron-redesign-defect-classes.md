@@ -140,6 +140,7 @@ every class here and there across the whole app. Guards live in
 | A value under its key although it fits | A row leaves out its hint before its value goes to a second line. | `PanelRowsTests.aLongValueStaysOnItsLineWithoutTheHint` | Load Average "95.86 · 44.21 · 29.23" — 2026-12-30 |
 | The website clips a panel | The overview stands beside its text only from 1440 pt, where the well holds the popover and a panel. | none (measured in a browser at 1280 and 1440) | `.try` in `site/index.html`, 1201 to 1439 pt — 2026-12-30 |
 | Code that assumes a fast interval | Every part works at every `AppSettings.intervals` value, 1 minute too: a surface reads as it opens, a reading fills the seconds it stands for, and a load covers the time since the reading before it. | `MonitorStartTests.openingReadsNowWhateverTheInterval`, `TieredHistoryTests.aMinuteBetweenSamplesFillsItsSeconds`, `TieredHistoryTests.aMinuteBetweenSamplesCoversTheLastMinute` | `StatusBarController.showPopover`, `SettingsView` when active again, top apps every second tick, `MetricHistory.record`, `LoadWindow` — 2026-12-30 |
+| A zero drawn for a time with no reading | A wave has only the times that were read; a pause or the time before the first reading is left out. | `R6b_AWaveHasNoZeroForATimeWithNoReading` (`windows/app-core-tests`) | `HeronModel.Wave` of the Windows app: its hero and every tile — 2026-12-31 |
 
 Every guard above was negative-controlled on 2026-11-20: the fix was removed (or the defect put
 back) in place, the guard failed, the file was restored from a copy and compared byte for byte
@@ -153,3 +154,4 @@ Signing put back on the hardened runtime, `label.updateWaiting` removed from the
 failed with `<` left unescaped (after it was made strict enough to notice).
 The rows of 2026-12-30 too, with every new test of the Apple HIG boards: 22 tests, each failed with
 its defect put back, and the sources were restored byte for byte.
+The row of 2026-12-31 (Windows) too: with the zeros put back its test failed.

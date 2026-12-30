@@ -65,7 +65,7 @@ static partial class Cases
         Check.Equal((Level.Warning, "96%"), (m.Strip(busy: true).Parts[0].Level, m.Strip(busy: true).Parts[0].Text), "the preview of a busy PC");
         w.Read(World.Full with { Gpu = new(97, "Fast GPU", null, null) }, 65);
         Check.Sequence([Level.Normal, Level.Warning, Level.Normal], m.Strip().Parts.Select(p => p.Level));
-        Check.Equal(("GPU is busy", Level.Warning), (m.Overview.Status, m.CardOf(Section.Gpu)!.Level));
+        Check.Equal(("GPU busy for a minute", Level.Warning), (m.Overview.Status, m.CardOf(Section.Gpu)!.Level));
         m.Settings = m.Settings with { RedWarnings = false };
         Check.True(m.Strip().Parts.Concat(m.Strip(busy: true).Parts).All(p => p.Level == Level.Normal), "red warnings are off");
     }
@@ -115,7 +115,7 @@ static partial class Cases
         m.Show((Section.Network, Look.Both));
         m.Settings = m.Settings with { NetworkInBits = true, Tooltip = [Section.Network] };
         var chart = m.Detail(Section.Network, TenMinutes)!.Chart!;
-        foreach (var text in new[] { m.Strip().Line(), m.Tray.Tooltip, Whole(m.CardOf(Section.Network)!.Figure), Whole(m.TileOf(Section.Network)!.Figure), m.Detail(Section.Network, TenMinutes).RowOf("Download")!, chart.Text(4_200_000) })
+        foreach (var text in new[] { m.Strip().Line(), m.Tray.Tooltip, Whole(m.CardOf(Section.Network)!.Figure), m.TileOf(Section.Network)!.Value, m.Detail(Section.Network, TenMinutes).RowOf("Download")!, chart.Text(4_200_000) })
             Check.True(text.Contains("34 Mb/s"), text);
         Check.True(m.Detail(Section.Disk, TenMinutes).RowOf("Read")!.EndsWith("MB/s"), "a drive stays in bytes");
     }

@@ -42,9 +42,12 @@ static partial class Cases
         m.Settings = m.Settings with { TrayIcon = TrayIcon.Ai };
         var card = m.CardOf(Section.Ai)!;
         Check.Sequence(["Claude week 24% left Thu 17:38 Warning", "ChatGPT 5 h 81% left 18:05 Normal"],
-            card.Limits.Select(l => $"{l.Title} {l.Left} {l.Note} {l.Level}"));
+            card.Limits.Select(l => $"{l.Title} {l.Value} {l.Note} {l.Level}"));
         Check.Equal(("24", "Heron · CPU 45% · Memory 54% · Claude week 24% left", Level.Warning), (m.Tray.Text, m.Tray.Tooltip, m.Tray.Level));
-        Check.Equal(("Claude week 24% left", "Claude week 24% left"), (m.Overview.Status, m.Home.Headline));
+        // The pill and the headline are about this PC. The limits have their own pill, and a row on the Overview page.
+        Check.Equal(("All normal", "All normal", "1 running out", Level.Warning), (m.Overview.Status, m.Home.Headline, card.Pill, card.PillLevel));
+        Check.Equal("Claude Weekly runs low: 24% left. Runs out in 1d 12h at this pace. Resets Thu 17:38.", string.Join(" | ", m.Home.Also.Select(a => $"{a.Title}: {a.Text}")));
+        Check.Equal(("24% left", "Claude, weekly"), (m.TileOf(Section.Ai)!.Value, m.TileOf(Section.Ai)!.Note));
         var detail = m.Detail(Section.Ai, TenMinutes)!;
         Check.Equal(("24%", "left of Claude week", "2 accounts"), (Whole(detail.Hero), detail.HeroNote, detail.Subtitle));
         Check.Sequence(
@@ -52,7 +55,7 @@ static partial class Cases
             "Claude 5 hours: 62% left · 16:41", "Claude Weekly: 24% left · Thu 17:38", "ChatGPT 5 hours: 81% left · 18:05",
             "ChatGPT Weekly: 58% left · Fri 14:26", "Free weekly reset expires: Jan 7 · 15d 9h",
         ], detail.Rows.Select(r => $"{r.Key}: {r.Value}"));
-        Check.Equal("5 hours 62% left (Resets 16:41) Normal; Weekly 24% left (Out in 1d 12h) Warning", m.Account().Limits());
+        Check.Equal("5 hours 62% left (Resets 16:41) Normal; Weekly 24% left (Out in 1d 12h · Resets Thu 17:38) Warning", m.Account().Limits());
         Check.Equal(("Claude", "Personal", "Max", "Updated just now"), (m.Account().ProviderName, m.Account().Label, m.Account().Plan, m.Account().Updated));
         Check.Equal("Plus", m.Account("b").Plan);
     }
@@ -65,10 +68,10 @@ static partial class Cases
         w.Read();
         w.Refresh();
         var card = w.Model.CardOf(Section.Ai)!;
-        Check.Equal((4, "Claude W0 week", "96 more accounts"), (card.Limits.Count, card.Limits[0].Title, card.FootRight));
+        Check.Equal((4, "Claude W0 week", "96 more accounts"), (card.Limits.Count, card.Limits[0].Title, card.Foot));
         var rows = w.Model.Detail(Section.Ai, TenMinutes)!.Rows;
         Check.Equal((13, "188 limits"), (rows.Count, rows[^1].Value));
-        Check.Equal(("100 need a look", 100), (w.Model.Overview.Status, w.Model.Ai.Accounts.Count));
+        Check.Equal(("100 running out", 3, 100), (card.Pill, w.Model.Home.Also.Count, w.Model.Ai.Accounts.Count));
     }
 
     public static void R6a_NoAccountIsNoCardAndNoReadingSaysSo()
@@ -78,7 +81,7 @@ static partial class Cases
         Check.Equal(null, w.Model.CardOf(Section.Ai), "no account");
         using var one = ClaudeWorld();
         one.Read();
-        Check.Equal(("No account has reported yet.", 0), (one.Model.CardOf(Section.Ai)!.FootLeft, one.Model.CardOf(Section.Ai)!.Limits.Count));
+        Check.Equal(("No account has reported yet.", 0), (one.Model.CardOf(Section.Ai)!.Foot, one.Model.CardOf(Section.Ai)!.Limits.Count));
     }
 
     public static void ValuesWithoutABarAreText()
@@ -87,7 +90,7 @@ static partial class Cases
         w.ClaudeWorks(() => """{"five_hour":{"utilization":100,"resets_at":null},"extra_usage":{"is_enabled":true,"used_credits":1240,"monthly_limit":5000}}""");
         w.Refresh();
         Check.Equal("5 hours 0% left () Warning; Extra usage $12.40 of $50 () Normal", w.Model.Account().Limits());
-        Check.Equal(null, w.Model.Account().Limits[1].LeftFraction);
+        Check.Equal(null, w.Model.Account().Limits[1].Fraction);
     }
 
     // MARK: 6d, refresh
@@ -147,7 +150,7 @@ static partial class Cases
         w.Refresh();
         Check.Equal((good, "Not reachable", "Updated 10m ago"), (w.Model.Account().Limits(), w.Model.Account().Problem, w.Model.Account().Updated));
         w.Read();
-        Check.Equal("Claude: Not reachable", w.Model.CardOf(Section.Ai)!.FootLeft);
+        Check.Equal("Claude: Not reachable", w.Model.CardOf(Section.Ai)!.Foot);
         // An answer that never comes is the same.
         w.Http.Answer = _ => new TaskCompletionSource<HttpResponseMessage>().Task;
         w.Model.RefreshAi();
@@ -625,10 +628,50 @@ static partial class Cases
         Check.Equal("Resets 08:41", odd.Model.Account().Limits[0].Note);
     }
 
+    public static void TheLimitsReadAsTheUserWants()
+    {
+        using var w = ClaudeWorld();
+        w.ClaudeWorks();
+        w.Read();
+        w.Refresh();
+        var left = w.Model.Account().Limits[1];
+        Check.Equal(("24% left", true), (left.Value, left.Pace is > 0 and < 1));
+        w.Model.Settings = w.Model.Settings with { AiShowUsed = true, AiTimeLeft = true };
+        var used = w.Model.Account().Limits[1];
+        Check.Equal(("76% used", "76% used"), (used.Value, w.Model.TileOf(Section.Ai)!.Value));
+        Check.Equal((1.0, 1.0), (Math.Round(left.Fraction!.Value + used.Fraction!.Value, 6), Math.Round(left.Pace!.Value + used.Pace!.Value, 6)), "the bar and its mark turn round");
+        Check.True(used.Note!.Contains("Resets in "), used.Note);
+        w.Model.Settings = w.Model.Settings with { AiPaceMarks = false, AiLowAt = 20, AiCriticalAt = 5 };
+        Check.Equal((null, new Levels(20, 5)), (w.Model.Account().Limits[1].Pace, w.Model.AiLevels));
+    }
+
+    public static void TheTitleOfALimitIsTheLevelOfTheCore()
+    {
+        using var w = ClaudeWorld();
+        // 10.4% left reads as 10%, and the core calls it critical. Its week ends soon, so the pace is no reason.
+        w.ClaudeWorks(() => w.ClaudeUsage(session: 10, weekly: 89.6, weeklyHours: 10));
+        w.Read();
+        w.Refresh();
+        Check.Equal("Claude Weekly is nearly used up", w.Model.Home.Also.Single().Title);
+    }
+
+    public static async Task AnAccountMovesAndStaysThere()
+    {
+        using var w = new World();
+        w.SaveAccounts(("a", Provider.Claude, "A", false), ("b", Provider.Claude, "B", false), ("c", Provider.Claude, "C", false));
+        string Order(HeronModel m) => string.Concat(m.Ai.Accounts.Select(a => a.Id));
+        w.Model.MoveAccount("c", -1);
+        Check.Equal("acb", Order(w.Model));
+        w.Model.MoveAccount("a", -1);
+        w.Model.MoveAccount("nobody", 1);
+        Check.Equal("acb", Order(w.Model), "no place to go");
+        Check.Equal("acb", Order(await w.Restart()));
+    }
+
     // MARK: 6i, AI alerts
 
     /// <summary>The Alerts page shows these. The core refused the question for them when it had no numbers.</summary>
-    public static void R6i_TheLevelsOfTheAlertsAreKnown() => Check.Equal(new HeronModel.Levels(30, 10), HeronModel.AiLevels);
+    public static void R6i_TheLevelsOfTheAlertsAreKnown() => Check.Equal(new Levels(30, 10), new World().Model.AiLevels);
 
     public static async Task R6i_AnAiAlertComesOnceAndNoFileHasItsText()
     {

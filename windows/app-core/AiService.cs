@@ -132,6 +132,18 @@ internal sealed class AiService : IDisposable
         Changed?.Invoke(false);
     }
 
+    public void Move(string id, int step)
+    {
+        var from = Accounts.FindIndex(a => a.Id == id);
+        var to = Math.Clamp(from + step, 0, Accounts.Count - 1);
+        if (from < 0 || from == to) return;
+        var account = Accounts[from];
+        Accounts.RemoveAt(from);
+        Accounts.Insert(to, account);
+        Save();
+        Changed?.Invoke(false);
+    }
+
     public void Remove(string id)
     {
         _secrets.Delete(id);

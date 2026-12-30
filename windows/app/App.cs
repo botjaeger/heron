@@ -163,7 +163,7 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
         switch (messages.Ask(at, "Open Heron", "Settings", null, "Quit"))
         {
             case 0: Open(null); break;
-            case 1: Open(PageId.Settings); break;
+            case 1: Open(PageId.General); break;
             case 3: Quit(); break;
         }
     }

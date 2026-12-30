@@ -66,6 +66,7 @@ var readings = new Readings
     // GetSystemTimes covers one processor group (64 processors). A bigger PC uses the mean of its processors.
     CpuLoad = processors > 64 ? (coreLoads.Count > 0 ? coreLoads.Average() : null)
         : cpuBefore is { } c0 && cpuAfter is { } c1 ? ProbeMath.CpuLoad(c0, c1) : null,
+    CpuParts = processors <= 64 && cpuBefore is { } p0 && cpuAfter is { } p1 ? ProbeMath.CpuParts(p0, p1) : null,
     CoreLoads = coreLoads,
     Gpus = Try("GPU", () => ProbeMath.Gpus(
         Try("GPU adapters", Sampler.GpuAdapters),

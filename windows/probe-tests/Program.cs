@@ -44,7 +44,7 @@ static class Cases
 
     public static void AnEmptyPcPrintsOnlyTheMissingLine() =>
         Check.Sequence(
-            ["Not available on this PC: CPU name, CPU load, load of each core, GPU, memory, committed memory, volumes, disk rate, "
+            ["Not available on this PC: CPU name, CPU load, CPU load parts, load of each core, GPU, memory, committed memory, volumes, disk rate, "
                 + "network, battery, uptime, top programs by CPU, top programs by memory"], Report.Lines(new Readings()));
 
     public static void ADesktopWithoutBatteryHasNoBatteryLine()
@@ -91,7 +91,7 @@ static class Cases
     public static void AFullPcHasNoMissingLineAndNoPlaceholder() =>
         Check.Sequence(
             [
-                "CPU: Chip", "CPU load: 12.3%", "Load of each core: 0=1% 1=99%",
+                "CPU: Chip", "CPU load: 12.3%", "CPU load parts: user 10.0%, system 2.3%", "Load of each core: 0=1% 1=99%",
                 "GPU: Card", "GPU load: 0.0%", "GPU dedicated memory: 1.00 GB used of 8.00 GB",
                 "Memory: 6.00 GB used of 16.00 GB", "Committed memory: 9.00 GB of 20.00 GB",
                 "Volume C: \"Windows\": 100.00 GB free of 500.00 GB",
@@ -108,7 +108,7 @@ static class Cases
         const ulong gb = 1UL << 30;
         return new()
         {
-            CpuName = "Chip", CpuLoad = 12.34, CoreLoads = [1, 99],
+            CpuName = "Chip", CpuLoad = 12.34, CpuParts = (10, 2.34), CoreLoads = [1, 99],
             Gpus = [new("Card", 0, gb, 8 * gb)],
             Memory = (16 * gb, 6 * gb), Commit = (9 * gb, 20 * gb),
             Volumes = [new("C:", "Windows", 500 * gb, 100 * gb)], DiskRates = [new("all disks", 1024, 0)],
@@ -183,6 +183,9 @@ static class Cases
         // Kernel time holds the idle time: 100 of kernel, 80 of it idle, 100 of user. Busy is 120 of 200.
         Check.Near(60, ProbeMath.CpuLoad((0, 0, 0), (80, 100, 100)));
         Check.Near(0, ProbeMath.CpuLoad((0, 0, 0), (101, 100, 0)));
+        // Its two parts: 100 of 200 for the programs, 20 of 200 for Windows. Together they are the load.
+        Check.Equal((50.0, 10.0), ProbeMath.CpuParts((0, 0, 0), (80, 100, 100))!.Value);
+        Check.Equal(null, ProbeMath.CpuParts((100, 200, 50), (110, 300, 40)), "a counter that goes back");
         Check.Equal(null, ProbeMath.Percent(1, 0));
     }
 
