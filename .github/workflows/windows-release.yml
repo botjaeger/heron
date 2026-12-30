@@ -26,6 +26,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # The newest SDK on the machine wins without this file, and .NET 11 has warnings that .NET 10 does not.
+      - name: Build with .NET 10
+        shell: bash
+        run: |
+          echo '{"sdk":{"version":"10.0.100","rollForward":"latestMinor"}}' > global.json
+          dotnet --version | grep '^10\.'
+
       - name: The tag is the version, on main
         if: github.ref_type == 'tag'
         shell: bash
