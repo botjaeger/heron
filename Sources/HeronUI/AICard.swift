@@ -66,22 +66,23 @@ struct AICardModel {
         return (parts.joined(separator: " · "), urgent ? .warning : .caution)
     }
 
-    /// "Pinned and running out first · 8 more in the panel" (the panel lists every limit).
-    var footer: String {
-        let lead: String
+    /// Which limits the card shows, under its title.
+    var lead: String {
         switch source {
-        case .pinned: lead = "Pinned limits"
-        case .chosen: lead = "Your chosen limits"
+        case .pinned: return "Pinned limits"
+        case .chosen: return "Your chosen limits"
         }
-        return more > 0 ? "\(lead) · \(more) more in the panel" : lead
     }
+
+    /// "Pinned limits · 8 more" (the panel lists every limit).
+    var footer: String { more > 0 ? "\(lead) · \(more) more" : lead }
 
     /// What the card says when it has no row to show.
     var emptyText: String {
         if nothingReported { return "No account has reported yet." }
         switch source {
         case .pinned: return "Nothing pinned. Right-click a limit in the panel to pin it."
-        case .chosen: return "No limits chosen. Pick them in AI usage › Settings."
+        case .chosen: return "No limits chosen. Pick them in Settings › AI Accounts."
         }
     }
 
@@ -89,7 +90,7 @@ struct AICardModel {
     var spoken: String { pill.map { $0.text.replacingOccurrences(of: " · ", with: ", ") } ?? (nothingReported ? "no limits reported yet" : "nothing running low") }
 }
 
-/// The card's rows and footer, under the title row `OverviewSection` draws.
+/// The card's rows, under the title row `OverviewSection` draws.
 struct AICardBody: View {
     var model: AICardModel
     @Environment(AppSettings.self) private var settings
@@ -104,7 +105,6 @@ struct AICardBody: View {
             ForEach(rows, id: \.1.id) { entry, row in
                 AILimitRowView(row: row, targets: [entry.line], provider: entry.line.account.provider, initials: model.initials[entry.line.account.id], resetWidth: resetWidth)
             }
-            Text(model.footer).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, 2)
         }
     }
 }

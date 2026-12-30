@@ -283,6 +283,38 @@ import Testing
         #expect(has("q", #selector(NSApplication.terminate(_:))))
     }
 
+    /// The menus of a Mac app, in order, and what Heron adds to them; no shortcut is given twice.
+    @Test func theMenusAreAMacAppsMenus() {
+        let menu = AppMenu.make()
+        #expect(menu.items.map(\.title) == ["Heron", "File", "Edit", "View", "Window", "Help"])
+        func titles(_ name: String) -> [String] { menu.item(withTitle: name)?.submenu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? [] }
+        #expect(titles("File") == ["Add AI Account…", "Add Alert Rule…", "Close Window"])
+        #expect(titles("View").prefix(9) == HeronPage.viewMenu.map(\.title)[...])
+        let items = menu.items.flatMap { $0.submenu?.items ?? [] }.filter { !$0.keyEquivalent.isEmpty }
+        let keys = items.map { "\($0.keyEquivalentModifierMask.rawValue) \($0.keyEquivalent)" }
+        #expect(Set(keys).count == keys.count, "\(keys.sorted())")
+        // Each page's item opens its own page.
+        for (i, item) in (menu.item(withTitle: "View")?.submenu?.items ?? []).prefix(9).enumerated() { #expect(item.tag == i && item.keyEquivalent == "\(i + 1)") }
+        // Without the app behind it, Heron's own items are off, never dead.
+        if let page = menu.item(withTitle: "View")?.submenu?.items.first { #expect((page.target as? NSMenuItemValidation)?.validateMenuItem(page) == false) }
+    }
+
+    /// A page this Mac has no reading for is not in the View menu, as in the sidebar.
+    @Test func theViewMenuHidesPagesWithoutAReading() throws {
+        _ = NSApplication.shared
+        let monitor = Monitor()  // not started: no battery read
+        let menu = AppMenu.make(services: AppServices(), settings: AppSettings(defaults: scratchDefaults("menu")), monitor: monitor)
+        let view = try #require(menu.item(withTitle: "View")?.submenu)
+        func valid(_ title: String) throws -> Bool {
+            let item = try #require(view.item(withTitle: title))
+            let ok = try #require(item.target as? NSMenuItemValidation).validateMenuItem(item)
+            #expect(item.isHidden == !ok)
+            return ok
+        }
+        #expect(try valid("Overview") && valid("Processor") && valid("AI Usage"))
+        #expect(try !valid("Battery"))
+    }
+
     @Test func commandAReachesAFocusedTextField() {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
@@ -332,6 +364,18 @@ import Testing
                 let fill = over(pair.dark, Theme.Tint.alpha, bg)
                 #expect(Theme.contrast(text.dark, fill) >= 4.5, "dark #\(i) on its tint over \(String(bg, radix: 16))")
             }
+        }
+    }
+
+    /// A section's glyph on the square tinted with its own colour reaches 3:1 (WCAG's non-text contrast).
+    @Test func glyphsOnTheirTintAreReadable() {
+        func over(_ top: UInt32, _ alpha: Double, _ bottom: UInt32) -> UInt32 {
+            [16, 8, 0].reduce(0) { r, s in r | UInt32((Double(top >> UInt32(s) & 0xff) * alpha + Double(bottom >> UInt32(s) & 0xff) * (1 - alpha)).rounded()) << UInt32(s) }
+        }
+        let p = Theme.Palette.self
+        for (i, c) in [p.cpu, p.gpu, p.memory, p.network, p.fan, p.battery, p.ai, p.warning, p.caution].enumerated() {
+            #expect(Theme.contrast(c.light, over(c.light, Theme.Tint.glyphAlpha, p.sheet.light)) >= 3, "light #\(i)")
+            #expect(Theme.contrast(c.dark, over(c.dark, Theme.Tint.glyphAlpha, p.sheet.dark)) >= 3, "dark #\(i)")
         }
     }
 

@@ -19,28 +19,22 @@ import Testing
         #expect(about.contains("UpdatesPane.upToDate("), "About decides up to date on its own")
     }
 
-    /// An account name with no spaces (an email) never breaks mid-word: one line, cut in the
-    /// middle; a name of words may take two.
-    @Test func accountLabelBreaksOnlyBetweenWords() {
-        #expect(AIUsagePane.labelLines("you@example.com") == 1)
-        #expect(AIUsagePane.labelLines("Attention Machine 1") == 2)
+    /// An account name with no spaces (an email) never breaks mid-word: one line, cut in the middle.
+    @Test func anAccountNameIsNeverBrokenAcrossLines() {
+        let text = sourceFiles("HeronUI").first { $0.name == "SettingsAIUsage.swift" }?.text ?? ""
+        #expect(text.contains("Text(AIText.accountName(account, among: list)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)"))
     }
 
-    /// The panel history's scale sits at the left edge, where the oldest readings are, never at
-    /// the right, where the newest curve strikes it through.
-    @Test func panelScaleSitsAtTheLeft() {
-        let text = sourceFiles("HeronUI").first { $0.name == "HistoryViews.swift" }?.text ?? ""
-        #expect(!text.contains("scaleWidth"), "a trailing scale column came back")
-        #expect(text.contains("Text(Self.text(top, item.unit, settings)).offset(y: -15)"))
-    }
-
-    /// Side by side, the Overview page's quick cards take the taller one's height. A layout test
-    /// would need a window and the real fonts (ImageRenderer sizes each card on its own), so this
-    /// guards the two modifiers that make it: the row's fixed height and each card's fill.
-    @Test func quickCardsShareTheirHeight() {
-        let text = sourceFiles("HeronUI").first { $0.name == "OverviewPage.swift" }?.text ?? ""
-        #expect(text.contains("{ quickCards(s, showsAI: showsAI) }.fixedSize(horizontal: false, vertical: true)"))
-        #expect(text.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)"))
+    /// A chart's scale stands in room of its own beside the plot, never under the curve, where the
+    /// line struck it through. Every chart over time is the one `TimePlot`.
+    @Test func theScaleStandsBesideThePlot() {
+        let files = sourceFiles("HeronUI")
+        let plot = files.first { $0.name == "TimePlot.swift" }?.text ?? ""
+        #expect(plot.contains(".padding(.trailing, room)"))
+        #expect(plot.contains(".frame(width: room - 7, alignment: .leading).position(x: w + 7 + (room - 7) / 2, y: y)"))
+        for name in ["HistoryViews.swift", "PageUsage.swift", "OverviewSections.swift"] {
+            #expect(files.first { $0.name == name }?.text.contains("TimePlot(") == true, "\(name) draws a chart of its own")
+        }
     }
 
     /// The removed mini window's settings are deleted at launch, once, like every retired key.
@@ -67,6 +61,7 @@ import Testing
         let files = sourceFiles("HeronUI")
         func text(_ name: String) -> String { files.first { $0.name == name }?.text ?? "" }
         #expect(text("AboutView.swift").contains(".onExitCommand(perform: onDone)"))
+        #expect(text("SettingsUpdates.swift").contains(".onExitCommand(perform: done)"))
         #expect(text("UpdateView.swift").contains("services.laterUpdate() }.buttonStyle(PaperButtonStyle()).keyboardShortcut(.cancelAction)"))
     }
 }

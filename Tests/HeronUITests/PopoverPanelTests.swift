@@ -42,8 +42,8 @@ import Testing
         #expect(!OverviewSection.isHot(.memory, in: hot(cpu: 89, pressure: .warning)))  // Warning is amber, not hot
     }
 
-    @Test func theCardMenuOpensItsSectionAndNeverHidesTheLastCard() {
-        #expect(CardMenu.route(.disk).page == .section(.disk) && CardMenu.route(.disk).edits)
+    @Test func theCardMenuOpensItsSettingsAndNeverHidesTheLastCard() {
+        #expect(CardMenu.route(.disk).page == .pane(.menuBar))
         #expect(CardMenu.route(.ai) == .aiUsageSettings)
         #expect(CardMenu.canHide(.cpu, shown: [.cpu, .gpu]))
         #expect(!CardMenu.canHide(.cpu, shown: [.cpu]))
@@ -60,10 +60,12 @@ import Testing
         #expect(SensorSummary.hottestLabel(Sensor(id: "y", name: "SSD 2", group: .ssd, celsius: 50, isKnown: true)) == "SSD 2")
     }
 
-    @Test func historyStatsAndThePointerIndex() {
-        let stats = HistoryView.stats([4, 1, 7, 0])
-        #expect(stats?.low == 0 && stats?.high == 7 && stats?.average == 3)
-        #expect(HistoryView.stats([]) == nil)
+    @Test func theChartsTopAndThePointerIndex() {
+        // A share and a temperature keep their scale; the rest take the next round number.
+        #expect(HistoryView.top([0.2], .percent) == 1 && HistoryView.top([40], .temperature) == Warnings.barScaleCelsius)
+        #expect(HistoryView.top([8.7], .watts) == 10 && HistoryView.top([], .watts) > 0)
+        let gb = 1_073_741_824.0
+        #expect(HistoryView.top([3.2 * gb], .bytes) == 4 * gb)  // round within its own unit
         // Full coverage: the left edge is the first value, the right edge the last.
         #expect(HistoryView.index(at: 0, count: 11, coverage: 1) == 0)
         #expect(HistoryView.index(at: 1, count: 11, coverage: 1) == 10)
@@ -75,6 +77,33 @@ import Testing
         #expect(HistoryView.index(at: 0.5, count: 0, coverage: 1) == nil)
         #expect(HistoryView.secondsAgo(index: 5, count: 11, span: 600) == 300)
         #expect(HistoryView.agoText(240) == "4 min ago" && HistoryView.agoText(24) == "24 s ago" && HistoryView.agoText(7200) == "2 h ago")
+    }
+
+    /// A history names its part once.
+    @Test func aHistorySaysWhoseItIs() {
+        func title(_ part: OverviewPart, _ metric: Metric, _ title: String) -> String {
+            HistoryView.title(HistoryItem(part: part, metric: metric, title: title, unit: .percent, color: Theme.cpu))
+        }
+        #expect(title(.memory, .swapUsed, "Swap used") == "Memory Swap Used")
+        #expect(title(.cpu, .cpuPower, "CPU power") == "CPU Power")
+        #expect(title(.sensors, .sensorSSD, "SSD temperature") == "SSD Temperature")
+    }
+
+    /// Without a percentage the pressure bar fills to the end of the level's zone.
+    @Test func thePressureBarEndsWithItsZone() {
+        let ends = [MemoryReading.Pressure.normal, .warning, .critical].map(PressureBar.end)
+        #expect(ends[0] > 0 && ends[0] < ends[1] && ends[1] < ends[2] && abs(ends[2] - 1) < 1e-9)
+    }
+
+    /// Defect: a process on several cores read "100%" (`Format.percent` stops there).
+    @Test func aProcessGoesPast100Percent() {
+        #expect(ProcessList.percent(1.42) == "142%" && ProcessList.percent(0.034) == "3%")
+        #expect(ProcessList.percent(10.36).filter(\.isNumber) == "1036")
+    }
+
+    /// "36 GB", as Apple writes it, never "36.0 GB".
+    @Test func installedMemoryIsAWholeNumber() {
+        #expect(MemorySummary.installed(36 * 1_073_741_824) == "36 GB" && MemorySummary.installed(8 * 1_073_741_824) == "8 GB")
     }
 
     @Test func theTopProcessesSwitchSplitsIntoOnePerPanel() {

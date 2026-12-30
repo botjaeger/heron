@@ -80,7 +80,7 @@ public struct HoverIntent<Key: Hashable>: Equatable {
 public enum PanelPlacement {
     public enum Side: Equatable, Sendable { case left, right }
     public static let gap: CGFloat = 8
-    public static let headerOffset: CGFloat = 50
+    public static let headerOffset: CGFloat = 57
 
     public static func side(width: CGFloat, popover: CGRect, visible: CGRect) -> Side {
         let left = popover.minX - gap - visible.minX, right = visible.maxX - (popover.maxX + gap)

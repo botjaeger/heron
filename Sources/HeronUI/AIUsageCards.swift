@@ -1,194 +1,171 @@
 import HeronCore
 import SwiftUI
 
-/// The AI usage page's Usage side (Main mockup): a sheet per account, in the accounts' order,
-/// with each limit as a bar (its pace mark where an even pace would be by now) and the note under
-/// it; the account's other readings along the foot; then the limit resets of the next 30 days for
-/// every account that has some. The rows are the panel's (`AIGroupCard.rows`), so a limit reads
-/// the same here, in the panel, on the card and in the menu bar.
-public struct AIUsageCards: View {
-    /// Remove… on a card: the page asks first.
-    var remove: (String) -> Void
-    /// Sign in again… on a card whose sign-in expired.
-    var signIn: (String) -> Void
+/// The AI Usage page (Apple HIG boards): a card per account, in the accounts' order, each limit
+/// with what is left as a big number, a bar and when it resets; then the limit resets of the next
+/// 30 days for every account that has some. The rows are the panel's (`AIGroupCard.rows`), so a
+/// limit reads the same here, in the panel, on the card and in the menu bar.
+public struct AIUsagePage: View {
     /// heron-snap's way to draw every strip's readout for a moment.
     var hover: Date?
     @Environment(AIUsageService.self) private var ai: AIUsageService?
-    @Environment(AppSettings.self) private var settings
+    @Environment(AIAccountActions.self) private var actions: AIAccountActions?
 
     /// Room under the last sheet for its strip's readout, which hangs past the sheet: without it
     /// the end of the page cuts it.
     static let readoutRoom: CGFloat = 90
 
-    public init(remove: @escaping (String) -> Void, signIn: @escaping (String) -> Void, hover: Date? = nil) {
-        self.remove = remove; self.signIn = signIn; self.hover = hover
-    }
+    public init(hover: Date? = nil) { self.hover = hover }
 
     /// A strip's readout hangs over the sheet below it, so each sheet is drawn above the next.
     static func layer(_ index: Int, of count: Int) -> Double { Double(count - index) }
 
     public var body: some View {
-        if let ai, !ai.accounts.isEmpty {
-            VStack(alignment: .leading, spacing: 18) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 18, alignment: .top), GridItem(.flexible(), spacing: 18, alignment: .top)], spacing: 18) {
-                    ForEach(AIAccountGroup.groups(accounts: ai.accounts, readings: ai.readings)) { group in
-                        AIUsageAccountCard(group: group, remove: { remove(group.accounts[0].id) }, signIn: { signIn(group.accounts[0].id) })
-                    }
+        PageScroll { width in
+            if let ai, !ai.accounts.isEmpty {
+                GroupColumns(columns: width >= PageMetrics.sideBySide ? 2 : 1, spacing: PageMetrics.gap) {
+                    ForEach(AIAccountGroup.groups(accounts: ai.accounts, readings: ai.readings)) { AIUsageAccountCard(group: $0) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     let plans = ai.accounts.map { AIResetPlan.make(account: $0, reading: ai.readings[$0.id], soon: Warnings.resetSoon, now: context.date) }
                     // swiftlint:disable:next empty_count - `count` is the reset count, an Int
                     let shown = Array(zip(ai.accounts, plans)).filter { $0.1.count > 0 }
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: PageMetrics.gap) {
                         ForEach(Array(shown.enumerated()), id: \.element.0.id) { index, sheet in
-                            resets(sheet.0, sheet.1).zIndex(Self.layer(index, of: shown.count))
+                            resets(sheet.0, sheet.1, among: ai.accounts).zIndex(Self.layer(index, of: shown.count))
                         }
                     }
                     .padding(.bottom, shown.isEmpty ? 0 : Self.readoutRoom)
                 }
+            } else {
+                PageGroup {
+                    SettingsRow(title: "No accounts", subtitle: "Add a Claude, ChatGPT, OpenCode or Antigravity account to see its limits.", first: true) {
+                        Button("Add Account…") { actions?.add() }.buttonStyle(PaperButtonStyle(primary: true)).fixedSize()
+                    }
+                }
             }
-        } else {
-            Text("No accounts. Add one to see its limits.")
-                .font(.system(size: 13)).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 22).padding(.vertical, 18)
-                .paperSheet(Theme.sheet)
         }
     }
 
-    /// "Limit resets · next 30 days": the account's resets strip, as on its resets page.
-    private func resets(_ account: AIAccount, _ plan: AIResetPlan) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Limit resets · next 30 days").font(Theme.display(20))
-                Spacer(minLength: 8)
-                Text("\(account.provider.name) · \(plan.count) available").font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
+    /// The account's resets strip, as on its resets page. Not a `PageGroup`: that clips the readout.
+    private func resets(_ account: AIAccount, _ plan: AIResetPlan, among accounts: [AIAccount]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            GroupHeading(title: "\(AIText.accountName(account, among: accounts)) Limit Resets", note: "\(plan.count) available, next 30 days")
+            VStack(alignment: .leading, spacing: 12) {
+                // Always under the lines: above them it covers this sheet's title.
+                AIResetStrip(plan: plan, hover: hover, room: 0).zIndex(1)
+                AIResetFacts(plan: plan, size: 13)
+                if let advice = plan.advice {
+                    Text(advice.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(advice.urgent ? Theme.caution : Color.primary)
+                }
             }
-            // Always under the lines: above them it covers this sheet's title.
-            AIResetStrip(plan: plan, hover: hover, room: 0).zIndex(1)
-            AIResetFacts(plan: plan, size: 13)
-            if let advice = plan.advice {
-                Text(advice.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(advice.urgent ? Theme.caution : Color.primary)
-            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paperSheet(Theme.settingsCard, radius: PageMetrics.cardRadius)
         }
-        .padding(.horizontal, 22).padding(.vertical, 18)
-        .paperSheet(Theme.sheet)
     }
 }
 
-/// One account on the Usage side: its mark and name, the plan, Sign in again… (once its sign-in
-/// expired) and Remove…, then each limit.
+/// One account on the AI Usage page: its name and plan over a card, each limit a row of it.
 struct AIUsageAccountCard: View {
     var group: AIAccountGroup
-    var remove: () -> Void
-    var signIn: () -> Void
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(AppSettings.self) private var settings
+    @Environment(AppServices.self) private var services
+    @Environment(AIAccountActions.self) private var actions: AIAccountActions?
 
     var body: some View {
         let account = group.accounts[0]
         let reading = ai?.readings[account.id]
         let rows = AIGroupCard.rows(group, settings: settings.aiUsage)
+        let limits = group.metrics.compactMap { rows[$0.key] }
         let others = group.metrics.filter { metric in
             switch metric.value {
             case .limit(_, _, .percent, _, _), .resets: return false
             default: return true
             }
         }
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                AIProviderBadge(provider: account.provider, initials: ai?.initials(account), size: 22)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(account.provider.name).font(Theme.display(22)).lineLimit(1).minimumScaleFactor(0.7)
-                    // The plan sits with the label, so the provider's name keeps the room.
-                    Text([account.label, reading?.plan].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: 8)
-                // One over the other, as on the account rows: side by side they left the name no room.
-                VStack(alignment: .trailing, spacing: 4) {
-                    if ai?.signInExpired(account.id) == true { AISignInAgainButton(account: account, action: signIn) }
-                    Button(action: remove) {
-                        Text("Remove…").font(.system(size: 12)).foregroundStyle(Theme.warning)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(account.label)")
-                }
-                .fixedSize()
-            }
+        PageGroup(AIText.accountName(account, among: ai?.accounts ?? []), note: AIText.plan(reading?.plan)) {
             if let problem = reading?.problem {
-                Text(problem.message).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
-            } else if reading == nil {
-                Text(ai?.refreshing.contains(account.id) == true ? "Checking…" : "Its limits show here after the first reading.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.muted)
-            }
-            ForEach(group.metrics) { metric in
-                if let row = rows[metric.key] { limit(row) }
-            }
-            if !others.isEmpty {
-                HStack(alignment: .top, spacing: 18) {
-                    ForEach(others) { metric in
-                        VStack(alignment: .leading, spacing: 2) {
-                            SettingsCaption(metric.title)
-                            Text(AIText.value(metric.value, display: settings.aiUsage.display)).font(.system(size: 13, weight: .bold)).monospacedDigit()
-                        }
+                SettingsRow(title: problem.message, subtitle: "The last limits Heron read are below.".unless(group.metrics.isEmpty), first: true) {
+                    if let ai, ai.signInExpired(account.id) {
+                        Button("Sign In Again…") { actions?.signInAgain(account, ai: ai, services: services) }.fixedSize()
+                            .accessibilityLabel("Sign in again to \(account.label)")
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding(.top, 10)
-                .overlay(alignment: .top) { DashedRule() }
+                .foregroundStyle(Theme.warning)
+            } else if reading == nil {
+                SettingsRow(title: ai?.refreshing.contains(account.id) == true ? "Checking…" : "Its limits show here after the first reading.", first: true) {
+                    EmptyView()
+                }
+            }
+            ForEach(Array(limits.enumerated()), id: \.element.id) { i, row in
+                limit(row, targets: ai.map { group.targets(metricKey(row), readings: $0.readings) } ?? [])
+                    .overlay(alignment: .top) { if i > 0 || reading?.problem != nil { DashedRule() } }
+            }
+            ForEach(Array(others.enumerated()), id: \.element.id) { i, metric in
+                SettingsRow(title: AIText.limitName(metric.title), first: i == 0 && limits.isEmpty && reading?.problem == nil) {
+                    Text(AIText.value(metric.value, display: settings.aiUsage.display)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22).padding(.vertical, 18)
-        .paperSheet(Theme.sheet)
-        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(account.provider.name), \(account.label)")
     }
 
-    /// A limit: its name and amount, the paper bar with the pace mark, the reset or pace note.
-    private func limit(_ row: AIRowModel) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(row.title).font(.system(size: 14))
+    private func metricKey(_ row: AIRowModel) -> String { group.metrics.first { AILimitLine(account: group.accounts[0], metric: $0).id == row.id }?.key ?? "" }
+
+    /// A limit: its name and amount, the bar of what the amount says with the pace mark, the reset.
+    private func limit(_ row: AIRowModel, targets: [AILimitLine]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(row.title).font(.system(size: 13))
                 Spacer(minLength: 8)
-                Text(row.value).font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(row.tone.color ?? Color.primary)
+                if let color = row.tone.color { HeronIconView(.warning, size: 15).foregroundStyle(color).accessibilityHidden(true) }
+                Text(row.value).font(Theme.display(16)).lineLimit(1).fixedSize()
             }
-            AIPaperBar(used: row.used, color: row.tone.color ?? Theme.ai, tick: row.tick)
-            if let note = row.reset {
-                Text(note).font(.system(size: 12)).foregroundStyle(Theme.muted).monospacedDigit()
+            AIPaperBar(fill: row.fill, color: row.tone.color ?? Theme.ai, tick: row.fillTick)
+            if let sentence = row.sentence, !sentence.isEmpty {
+                Text(sentence).font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit().padding(.top, 1)
             }
         }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contentShape(Rectangle())
         .help(row.help ?? "")
+        .contextMenu { AILimitMenu(targets: targets) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(row.title), \(row.value)\(row.reset.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(row.title), \(row.value)\(row.sentence.map { ", \($0)" } ?? "")")
     }
 }
 
-/// The Usage side's limit bar: the share used in a pressed-in well, the pace mark standing over it.
+extension String {
+    /// The text, or nil when it does not apply.
+    fileprivate func unless(_ condition: Bool) -> String? { condition ? nil : self }
+}
+
+/// The page's limit bar: the amount in a pressed-in well, the pace mark standing over it.
 struct AIPaperBar: View {
-    var used: Double
+    var fill: Double
     var color: Color
     var tick: Double?
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                PaperWell(radius: 2)
-                RoundedRectangle(cornerRadius: 2).fill(color).frame(width: geo.size.width * min(1, max(0, used)))
+                PaperWell(radius: 2, fill: Theme.track)
+                RoundedRectangle(cornerRadius: 2).fill(color).frame(width: geo.size.width * fill.unitClamped)
             }
             .overlay(alignment: .leading) {
                 if let tick {
                     Rectangle().fill(Color.primary)
-                        .frame(width: 2, height: 20)
+                        .frame(width: 2, height: 13)
                         .offset(x: min(max(0, geo.size.width * tick - 1), geo.size.width - 2))
                         .help("Pace")
                 }
             }
         }
-        .frame(height: 12)
+        .frame(height: 7)
         .accessibilityHidden(true)
     }
 }

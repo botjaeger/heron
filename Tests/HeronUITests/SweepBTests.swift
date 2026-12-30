@@ -40,7 +40,7 @@ import Testing
         #expect(defaults.object(forKey: "copyPicture") == nil)
         #expect(defaults.object(forKey: "cardStyles") == nil)
         #expect(AppSettings.intervals.allSatisfy { !AppSettings.intervalLabel($0).isEmpty })
-        #expect(AppSettings.intervalLabel(60) == "1 min")
+        #expect(AppSettings.intervalLabel(60) == "1 minute")
     }
 
     /// Each core's history stays bounded, whatever the gap between samples.

@@ -57,7 +57,7 @@ import Testing
         let off = AboutView.updateLine(available: false, checking: false, lastCheck: now, foundNothing: true, now: now)
         #expect(off.text == "Updates are off in this build" && !off.upToDate)
         let fresh = AboutView.updateLine(available: true, checking: false, lastCheck: now, foundNothing: true, now: now)
-        #expect(fresh.text == "Heron is up to date · checked just now" && fresh.upToDate)
+        #expect(fresh.text == "Up to date. Checked just now." && fresh.upToDate)
         #expect(!AboutView.updateLine(available: true, checking: true, lastCheck: now, foundNothing: true, now: now).upToDate)
         #expect(!AboutView.updateLine(available: true, checking: false, lastCheck: nil, foundNothing: true, now: now).upToDate)
     }

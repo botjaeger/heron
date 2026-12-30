@@ -5,47 +5,10 @@ import Testing
 @testable import HeronCore
 @testable import HeronUI
 
-// Mirrored bars (Network and Disk "Mirrored"), the Sensors card's temperatures, naming the hottest
+// The Sensors card's temperatures, naming the hottest
 // sensor and the menu bar's "Labels on values".
 
-/// Mirrored bars: 60 one-second slots, newest at the right, one scale with 15% headroom.
-@Suite struct MirroredBarsTests {
-    let size = CGSize(width: 300, height: 34)
-
-    @Test func fewReadingsSitInTheRightMostSlotsHalfASlotWide() {
-        let bars = MirroredBars.bars(up: [1, 2, 3, 4, 5, 6], down: [1, 1, 1, 1, 1, 1], size: size)
-        let step = size.width / 60
-        #expect(bars.count == 6)
-        #expect(abs(bars[0].x - (54 * step + step * 0.25)) < 1e-9)  // slots 0…53 stay empty
-        #expect(abs(bars[5].x + bars[5].width - (size.width - step * 0.25)) < 1e-9)  // the newest ends in the last slot
-        for bar in bars { #expect(abs(bar.width - step * 0.5) < 1e-9) }
-    }
-
-    @Test func moreReadingsThanSlotsKeepTheNewestSixty() {
-        let up = (0..<90).map(Double.init)
-        let bars = MirroredBars.bars(up: up, down: up.map { _ in 0 }, size: size)
-        #expect(bars.count == 60)
-        #expect(abs(bars[0].x - size.width / 60 * 0.25) < 1e-9)
-        let reach = size.height / 2 - 1
-        #expect(abs(bars.last!.up - reach / 1.15) < 1e-9)  // 89, the busiest, at the right
-        #expect(abs(bars.first!.up - 30 / (89 * 1.15) * reach) < 1e-9)  // 30 at the left: 0…29 dropped
-    }
-
-    @Test func bothHalvesShareOneScaleWithHeadroom() {
-        // The busiest second (a write of 20) is 1/1.15 of the half height less the centre line.
-        let bars = MirroredBars.bars(up: [10, 0, 0.0001], down: [2, 20, 0], size: size)
-        let reach = size.height / 2 - 1
-        #expect(abs(bars[1].down - 20 / (20 * 1.15) * reach) < 1e-9)
-        #expect(abs(bars[0].up - 10 / (20 * 1.15) * reach) < 1e-9)  // the read on the write's scale
-        #expect(bars[1].up == 0 && bars[2].down == 0)  // nothing: no bar
-        #expect(bars[2].up == 1)  // a trickle still shows
-        #expect(MirroredBars.bars(up: [], down: [], size: size).isEmpty)
-        // Series of different lengths line up on the newest value.
-        #expect(MirroredBars.bars(up: [5, 5, 5], down: [9], size: size).count == 1)
-    }
-}
-
-/// Sensors & fans › Settings › Dropdown card.
+/// Settings › Menu Bar › Dropdown: the Sensors card.
 @MainActor
 @Suite struct SensorCardTests {
     func snapshot() -> Snapshot {

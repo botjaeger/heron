@@ -13,6 +13,10 @@ public final class AppSettings {
     public enum GraphRange: Int, CaseIterable, Codable {
         case oneMinute = 60, tenMinutes = 600, oneHour = 3600, oneDay = 86_400
         public var label: String { [60: "1 min", 600: "10 min", 3600: "1 h", 86_400: "24 h"][rawValue]! }
+        /// In full, for a pop-up and VoiceOver: "10 minutes".
+        public var name: String { [60: "1 minute", 600: "10 minutes", 3600: "1 hour", 86_400: "24 hours"][rawValue]! }
+        /// For the page header's picker: "10m".
+        public var short: String { [60: "1m", 600: "10m", 3600: "1h", 86_400: "24h"][rawValue]! }
     }
     public enum SensorChoice: String, CaseIterable, Codable { case hottest, cpu, gpu, ssd }
 
@@ -36,8 +40,16 @@ public final class AppSettings {
     // Overview
     /// The overview's sections, top to bottom. Always every section exactly once.
     public private(set) var overviewOrder: [OverviewPart] { didSet { save(overviewOrder.map(\.rawValue), "overviewOrder") } }
-    /// Sections left out of the overview. Never all of them.
+    /// Cards left out of the dropdown. Never all of them. The Overview page has its own list, `hiddenTiles`.
     public private(set) var hiddenSections: Set<OverviewPart> { didSet { save(OverviewPart.allCases.filter(hiddenSections.contains).map(\.rawValue), "hiddenSections") } }
+    /// Tiles left out of the Overview page (its Edit). Never all of them.
+    public private(set) var hiddenTiles: Set<OverviewPart> { didSet { save(OverviewPart.allCases.filter(hiddenTiles.contains).map(\.rawValue), "hiddenTiles") } }
+    /// The Fans tile, which is no section of the dropdown: the section it follows on the Overview
+    /// page ("" is first of all), and whether it is left out.
+    public private(set) var fansTileAfter: String { didSet { save(fansTileAfter, "fansTileAfter") } }
+    public var fansTileHidden: Bool { didSet { save(fansTileHidden, "fansTileHidden") } }
+    /// The Heron window without its sidebar (View › Hide Sidebar).
+    public var sidebarHidden: Bool { didSet { save(sidebarHidden, "sidebarHidden") } }
 
     // Modules
     public var graphRange: GraphRange { didSet { save(graphRange.rawValue, "graphRange") } }
@@ -116,9 +128,16 @@ public final class AppSettings {
         warnRed = get("warnRed", true)
         menuLabelPlacement = MenuLabelPlacement(rawValue: get("menuLabelPlacement", "beside")) ?? .beside
         overviewOrder = OverviewPart.ordered(get("overviewOrder", [String]()))
-        let hidden = Set(get("hiddenSections", [String]()).compactMap(OverviewPart.init(rawValue:)))
-        // An overview with every section hidden would be empty: show them all again.
-        hiddenSections = hidden.count < OverviewPart.allCases.count ? hidden : []
+        // A dropdown or a page with every section hidden would be empty: show them all again.
+        func hidden(_ key: String) -> Set<OverviewPart> {
+            let parts = Set(get(key, [String]()).compactMap(OverviewPart.init(rawValue:)))
+            return parts.count < OverviewPart.allCases.count ? parts : []
+        }
+        hiddenSections = hidden("hiddenSections")
+        hiddenTiles = hidden("hiddenTiles")
+        fansTileAfter = get("fansTileAfter", OverviewPart.sensors.rawValue)
+        fansTileHidden = get("fansTileHidden", false)
+        sidebarHidden = get("sidebarHidden", false)
         graphRange = GraphRange(rawValue: get("graphRange", 600)) ?? .tenMinutes
         // One "showTopProcesses" switch of earlier versions became one per panel: both start from it.
         let legacyTop = defaults.object(forKey: "showTopProcesses") as? Bool
@@ -159,7 +178,8 @@ public final class AppSettings {
         slowOnLowBattery = fresh.slowOnLowBattery; menuItems = fresh.menuItems
         showIcon = fresh.showIcon; colourMode = fresh.colourMode; spacing = fresh.spacing; warnRed = fresh.warnRed
         menuLabelPlacement = fresh.menuLabelPlacement
-        overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections
+        overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections; hiddenTiles = fresh.hiddenTiles
+        fansTileAfter = fresh.fansTileAfter; fansTileHidden = fresh.fansTileHidden; sidebarHidden = fresh.sidebarHidden
         graphRange = fresh.graphRange; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; showCores = fresh.showCores
         networkInBits = fresh.networkInBits
         showPublicIP = fresh.showPublicIP; hideDiskImages = fresh.hideDiskImages; hideUnknownSensors = fresh.hideUnknownSensors
@@ -177,32 +197,28 @@ public final class AppSettings {
     /// Alerts › Recent's Clear.
     public func clearRecentAlerts() { recentAlerts = [] }
 
-    /// Edit overview › Restore defaults: the tiles, their order and every card and panel option (the
-    /// hardware pages' Settings sides, the AI card's) back as Heron ships them; the rest stays, also the
-    /// limits chosen for the AI card.
+    /// Edit Overview › Restore Defaults: which tiles show and their order (the dropdown's too) back
+    /// as Heron ships them; the rest stays.
     public func restoreOverviewDefaults() {
-        for key in HeronPage.pageKeys where key != "interval" { defaults.removeObject(forKey: key) }
+        for key in HeronPage.overviewKeys { defaults.removeObject(forKey: key) }
         let fresh = AppSettings(defaults: defaults)
-        overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections
-        showCores = fresh.showCores; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; networkInBits = fresh.networkInBits
-        showPublicIP = fresh.showPublicIP; hideDiskImages = fresh.hideDiskImages; sensorCard = fresh.sensorCard
-        sensorCardFans = fresh.sensorCardFans; nameHottest = fresh.nameHottest; hideUnknownSensors = fresh.hideUnknownSensors
-        let card = AIUsageSettings()
-        aiUsage.cardShows = card.cardShows; aiUsage.cardRows = card.cardRows; aiUsage.cardPill = card.cardPill
+        overviewOrder = fresh.overviewOrder; hiddenTiles = fresh.hiddenTiles
+        fansTileAfter = fresh.fansTileAfter; fansTileHidden = fresh.fansTileHidden
     }
 
-    /// Sampling intervals offered by the Overview page's Update every (D4).
+    /// Sampling intervals offered by Settings › General's Update every (D4).
     public static let intervals: [Double] = [1, 2, 5, 60]
 
-    /// An interval as Update every names it: "1 s", "5 s", "1 min".
+    /// An interval as Update every names it: "1 second", "5 seconds", "1 minute".
     public static func intervalLabel(_ value: Double) -> String {
-        if value >= 60, value.truncatingRemainder(dividingBy: 60) == 0 { return "\(Int(value / 60)) min" }
-        return (value == value.rounded() ? String(Int(value)) : String(value)) + " s"
+        if value >= 60, value.truncatingRemainder(dividingBy: 60) == 0 { return value == 60 ? "1 minute" : "\(Int(value / 60)) minutes" }
+        return (value == value.rounded() ? String(Int(value)) : String(value)) + (value == 1 ? " second" : " seconds")
     }
 
     static let keys = [
         "appearance", "temperatureUnit", "interval", "slowOnLowBattery", "menuItems",
-        "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "overviewOrder", "hiddenSections", "graphRange",
+        "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "overviewOrder", "hiddenSections", "hiddenTiles",
+        "fansTileAfter", "fansTileHidden", "sidebarHidden", "graphRange",
         "showCPUProcesses", "showMemoryProcesses", "showCores", "networkInBits", "showPublicIP", "hideDiskImages", "hideUnknownSensors",
         "sensorCard", "sensorCardFans", "nameHottest", "alertRules", "alertCooldown", "recentAlerts", "aiUsage", "betaUpdates", "onboardingDone", "lastSeenVersion",
     ]
@@ -236,7 +252,9 @@ public final class AppSettings {
 
     public func isHidden(_ part: OverviewPart) -> Bool { hiddenSections.contains(part) }
 
-    /// Hides or shows an overview section. The last visible section cannot be hidden; returns
+    public func isTileHidden(_ part: OverviewPart) -> Bool { hiddenTiles.contains(part) }
+
+    /// Hides or shows a card of the dropdown. The last visible card cannot be hidden; returns
     /// false when the change was refused.
     @discardableResult
     public func setHidden(_ part: OverviewPart, _ hidden: Bool) -> Bool {
@@ -246,17 +264,33 @@ public final class AppSettings {
         return true
     }
 
+    /// The same for a tile of the Overview page.
+    @discardableResult
+    public func setTileHidden(_ part: OverviewPart, _ hidden: Bool) -> Bool {
+        if !hidden { hiddenTiles.remove(part); return true }
+        guard hiddenTiles.contains(part) || hiddenTiles.count + 1 < OverviewPart.allCases.count else { return false }
+        hiddenTiles.insert(part)
+        return true
+    }
+
     /// Sets the overview order; duplicates are dropped and missing sections added at the end.
     public func setOverviewOrder(_ order: [OverviewPart]) { overviewOrder = OverviewPart.ordered(order.map(\.rawValue)) }
 
-    /// Puts a section among the shown or the hidden ones, before `target` (nil: first of all). The
-    /// last visible section stays shown.
-    public func placeSection(_ part: OverviewPart, before target: OverviewPart?, shown: Bool) {
-        guard part != target, setHidden(part, !shown) else { return }
-        var order = overviewOrder.filter { $0 != part }
-        order.insert(part, at: target.flatMap { order.firstIndex(of: $0) } ?? 0)
-        setOverviewOrder(order)
+    /// The Overview page's tiles in order, hidden ones included: every section, and Fans after the
+    /// section it follows.
+    public var tileOrder: [OverviewTile] {
+        var tiles = overviewOrder.map(OverviewTile.part)
+        tiles.insert(.fans, at: overviewOrder.firstIndex { $0.rawValue == fansTileAfter }.map { $0 + 1 } ?? 0)
+        return tiles
     }
+
+    /// Sets that order; the dropdown's cards follow it.
+    public func setTileOrder(_ order: [OverviewTile]) {
+        setOverviewOrder(order.compactMap(\.part))
+        fansTileAfter = order.firstIndex(of: .fans).flatMap { $0 > 0 ? order[$0 - 1].part?.rawValue : nil } ?? ""
+    }
+
+    public func isTileHidden(_ tile: OverviewTile) -> Bool { tile.part.map { isTileHidden($0) } ?? fansTileHidden }
 
     public func setShown(_ kind: MenuItemKind, _ shown: Bool) {
         guard let i = menuItems.firstIndex(where: { $0.kind == kind }) else { return }
@@ -281,16 +315,6 @@ public final class AppSettings {
         let order = OverviewArrange.move(menuItems.map(\.kind), kind, onto: target)
         menuItems = order.compactMap { k in menuItems.first { $0.kind == k } }
     }
-
-    /// Puts an item in the shown or the hidden group, before `target` (nil: first of all).
-    public func placeItem(_ kind: MenuItemKind, before target: MenuItemKind?, shown: Bool) {
-        var items = menuItems
-        guard kind != target, let i = items.firstIndex(where: { $0.kind == kind }) else { return }
-        var item = items.remove(at: i)
-        item.enabled = shown
-        items.insert(item, at: target.flatMap { t in items.firstIndex { $0.kind == t } } ?? 0)
-        menuItems = items
-    }
 }
 
 public enum MenuItemKind: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -307,7 +331,7 @@ public enum MenuItemKind: String, Codable, CaseIterable, Identifiable, Sendable 
         case .disk: return "Disk"
         case .fans: return "Fans"
         case .battery: return "Battery"
-        case .ai: return "AI usage"
+        case .ai: return "AI Usage"
         }
     }
     public var color: MetricColor {
@@ -349,7 +373,7 @@ public enum MenuItemKind: String, Codable, CaseIterable, Identifiable, Sendable 
         }
     }
 
-    /// The name of a look under its tile in Settings › Menu Bar › Shows as.
+    /// The name of a look in Settings › Menu Bar › Style in menu bar.
     public func title(of style: MenuItemStyle) -> String {
         switch (self, style) {
         case (.ai, _): return "Limits"
@@ -359,11 +383,12 @@ public enum MenuItemKind: String, Codable, CaseIterable, Identifiable, Sendable 
         case (.network, .both): return "Both"
         case (.network, .down): return "Download"
         case (.network, .up): return "Upload"
-        case (.disk, .free): return "Free space"
-        case (.disk, .used): return "Used space"
+        case (.disk, .free): return "Free Space"
+        case (.disk, .used): return "Used Space"
         case (.fans, .rpm): return "Speed"
-        case (.fans, .percent): return "Percent of max"
-        case (.battery, .both): return "Icon and %"
+        case (.fans, .percent): return "Percent of Maximum"
+        case (.battery, .both): return "Icon and Percent"
+        case (.temperature, .hottest): return "Hottest Sensor"
         case (.temperature, .cpu), (.temperature, .gpu), (.temperature, .ssd): return style.rawValue.uppercased()
         default: return style.title
         }
@@ -467,7 +492,7 @@ public struct MenuItemConfig: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// A temperature the overview's Sensors card can show (Sensors & fans › Settings › Dropdown card).
+/// A temperature the overview's Sensors card can show (Settings › Menu Bar › Dropdown).
 /// "Hottest" is the hottest named sensor, the menu bar's ▲; the others are component averages.
 public enum SensorCardItem: String, CaseIterable, Codable, Sendable {
     case hottest, cpu, gpu, ssd, battery, wireless, enclosure
@@ -507,7 +532,7 @@ public enum OverviewPart: String, CaseIterable, Codable, Sendable, Identifiable 
     public var title: String {
         switch self {
         case .cpu, .gpu: return rawValue.uppercased()
-        case .ai: return "AI usage"
+        case .ai: return "AI Usage"
         default: return rawValue.capitalized
         }
     }
@@ -521,16 +546,23 @@ public enum OverviewPart: String, CaseIterable, Codable, Sendable, Identifiable 
     }
 }
 
+/// A tile of the Overview page: a section's, or Fans, which the dropdown shows on its Sensors card.
+public enum OverviewTile: Hashable, Identifiable, Sendable {
+    case part(OverviewPart), fans
+    public var id: String { part?.rawValue ?? "fans" }
+    public var part: OverviewPart? { if case .part(let part) = self { part } else { nil } }
+}
+
 /// Menu bar item colour: one ink like every other menu bar item, or each metric in its colour.
 public enum MenuBarColour: String, CaseIterable, Codable, Sendable {
     case monochrome, metric
-    public var title: String { self == .monochrome ? "Monochrome" : "Metric colours" }
+    public var title: String { self == .monochrome ? "Monochrome" : "Metric Colors" }
 }
 
 /// Where a menu bar value's label sits: beside it, or small and stacked above it (same width kept).
 public enum MenuLabelPlacement: String, CaseIterable, Codable, Sendable {
     case beside, above
-    public var title: String { rawValue.capitalized }
+    public var title: String { self == .beside ? "Beside the Value" : "Above the Value" }
 }
 
 /// Space between the parts of the menu bar item.
@@ -562,7 +594,7 @@ public enum PopoverKind: String, CaseIterable, Identifiable {
         case .network: return "Network"
         case .sensors: return "Sensors"
         case .battery: return "Battery"
-        case .ai: return "AI usage"
+        case .ai: return "AI Usage"
         }
     }
 }

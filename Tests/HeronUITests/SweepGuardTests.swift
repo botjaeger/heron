@@ -352,13 +352,13 @@ extension NoOrphanedTypesTests {
     @Test func everyPerCorePercentHasItsCaption() {
         var found = 0
         for file in sourceFiles("HeronUI") {
-            for use in file.text.ranges(of: ".cpu * 100") {
+            for use in file.text.ranges(of: "ProcessList.percent(") {
                 found += 1
                 let before = file.text[..<use.lowerBound].suffix(300)
-                #expect(before.contains("caption: \"100% = one core\""), "\(file.name): a per-core percent without its caption")
+                #expect(before.contains("caption: \"100% = one core\"") || before.contains("caption: \"100% is one core\""), "\(file.name): a per-core percent without its caption")
             }
         }
-        #expect(found > 0)
+        #expect(found >= 2)  // the panel's list and the page's
     }
 }
 
@@ -399,14 +399,23 @@ extension NoOrphanedTypesTests {
         for file in sourceFiles("HeronUI") {
             // The axis labels: "<range> ago" (a `Text` or an `AxisLabels` entry) and `HistoryView.ago`.
             let axes =
-                file.text.components(separatedBy: "label) ago\"").count - 1 + file.text.components(separatedBy: "Self.ago(range)").count - 1
+                file.text.components(separatedBy: "label) ago\"").count - 1 + file.text.components(separatedBy: "HistoryView.ago(range)").count - 1
                 + file.text.components(separatedBy: "lineSeconds) s ago\"").count - 1
             let covered = file.text.components(separatedBy: "TimeCovered(fraction:").count - 1
             #expect(covered >= axes, "\(file.name): \(axes) time axes, \(covered) covered graphs")
             total += axes
         }
-        #expect(total >= 1)  // the row history (a panel's lead chart has no axis labels)
-
+        #expect(total >= 1)  // `TimePlot`, the one chart with a time axis
+        // Each chart gives `TimePlot` the part it has readings for, never a fixed "all of it".
+        var plots = 0
+        for file in sourceFiles("HeronUI") {
+            let calls = file.text.components(separatedBy: "TimePlot(").count - 1
+            let measured =
+                file.text.components(separatedBy: "coverage: TimeAxis.coverage(").count - 1 + file.text.components(separatedBy: "coverage: PageSeries.coverage(").count - 1
+            #expect(calls == measured, "\(file.name): \(calls) charts, \(measured) with a measured coverage")
+            plots += calls
+        }
+        #expect(plots >= 4)
     }
 }
 

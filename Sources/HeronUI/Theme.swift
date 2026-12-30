@@ -72,12 +72,13 @@ public enum Theme {
         /// A switch's knob when on: paper on the navy well in both modes (in dark, the segment grey
         /// on navy read as a switch turned off or disabled).
         public static let switchKnobOn: (light: UInt32, dark: UInt32) = (0xFFFDF8, 0xF4F1EA)
-        /// A switch that is off: the edge round its well (3:1 on a sheet) and its knob, the muted
-        /// ink (4.5:1 on the well), so off reads as off and not as missing.
+        /// A switch that is off: the edge round its well and its paper knob (3:1 on a sheet), so off
+        /// reads as off and not as missing.
         public static let switchOffEdge: (light: UInt32, dark: UInt32) = (0x8B8478, 0x7D776E)
-        public static let switchKnobOff = muted
         /// The fan colour: the fans' menu bar tile and glyph (never text).
         public static let fan: (light: UInt32, dark: UInt32) = (0x127A85, 0x5FC9D3)
+        /// The battery's green: its glyph, its wave and its bar, and large numbers (never small text).
+        public static let battery: (light: UInt32, dark: UInt32) = (0x2E8B3E, 0x86CF6E)
         /// AI usage: its card title, tile and bars.
         public static let ai: (light: UInt32, dark: UInt32) = (0xA8327A, 0xF08CC8)
         /// Claude's brand mark (a fixed glyph fill, like the Heron tile).
@@ -93,19 +94,15 @@ public enum Theme {
         /// The default process icon's graphite tile (white glyph on it, 3:1).
         public static let processTile: UInt32 = 0x8A8F98
 
-        /// The Overview page's Right now hero (B8): its ground, the sheet tilted behind it, the
-        /// wave, the line, and the ink of its small words. Warm when all is cool, red when the
-        /// Mac needs a look, the AI colour for a limit. Each has a designed dark pair (D1).
+        /// The Overview page's Right now hero: its ground, the wave behind, the wave in front, and
+        /// the ink of its small words. Warm when all is cool, red when the Mac needs a look. Each
+        /// has a designed dark pair (D1).
         public struct Hero: Sendable {
-            public var ground, back, wave, line, label: (light: UInt32, dark: UInt32)
+            public var ground, back, wave, label: (light: UInt32, dark: UInt32)
         }
-        public static let heroWarm = Hero(
-            ground: (0xFFE3D8, 0x3A2219), back: (0xF3C9B8, 0x4A2C20), wave: (0xFF7A59, 0xB4532F), line: (0xE0552F, 0xFF8A66), label: (0x7A2E16, 0xFFC2AD))
-        public static let heroHot = Hero(
-            ground: (0xF9DAD6, 0x3D1F1C), back: (0xEDBDB6, 0x4F2723), wave: (0xD9503F, 0xA23A30), line: (0xBF2C20, 0xFF7E7C), label: (0x8A1F14, 0xFFB8B0))
-        public static let heroAI = Hero(
-            ground: (0xF3DCEA, 0x37202F), back: (0xE4BFD6, 0x47293C), wave: (0xD88AB8, 0x96507A), line: (0xA8327A, 0xF08CC8), label: (0x7A2259, 0xF7C2E2))
-        public static let heroes = [heroWarm, heroHot, heroAI]
+        public static let heroWarm = Hero(ground: (0xFFE3D8, 0x3A2219), back: (0xFFB79E, 0x6B3823), wave: (0xFF7A59, 0xB4532F), label: (0x7A2E16, 0xFFC2AD))
+        public static let heroHot = Hero(ground: (0xF9DAD6, 0x3D1F1C), back: (0xEDA99F, 0x6B2C26), wave: (0xD9503F, 0xA23A30), label: (0x8A1F14, 0xFFB8B0))
+        public static let heroes = [heroWarm, heroHot]
 
         /// The ink text is drawn in on the paper (`Color.primary`), light and dark.
         public static let ink: (light: UInt32, dark: UInt32) = (0x1C1C1F, 0xF5F5F7)
@@ -181,8 +178,8 @@ public enum Theme {
     static let settingsSegment = dynamic(Palette.settingsSegment)
     static let switchKnobOn = dynamic(Palette.switchKnobOn)
     static let switchOffEdge = dynamic(Palette.switchOffEdge)
-    static let switchKnobOff = dynamic(Palette.switchKnobOff)
     static let fan = dynamic(Palette.fan)
+    static let battery = dynamic(Palette.battery)
     public static let ai = dynamic(Palette.ai)
 
     static let stock = dynamic(Palette.stock)
@@ -214,6 +211,10 @@ public enum Theme {
         static let caution = Tint(pair: Palette.caution)
         static let warning = Tint(pair: Palette.warning)
         static let memory = Tint(pair: Palette.memory)
+
+        /// The square behind a section's glyph (`TintedIcon`): a glyph, never text, so 3:1.
+        static let glyphAlpha = 0.14
+        static func behindGlyph(_ color: Color) -> Color { color.opacity(glyphAlpha) }
     }
 
     /// WCAG 2 contrast ratio of two sRGB colours.

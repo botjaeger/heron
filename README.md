@@ -26,19 +26,19 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
   fan speed, battery, AI limits. Labels beside their value or above it, monochrome or metric
   colours, three spacings, red when something runs hot, the CPU or GPU stays busy for a minute,
   the fans near full speed, memory or a disk runs short, or an AI limit runs low. Drag the items
-  into your order on the Menu bar page, which previews the item live on a light or dark bar.
+  into your order in Settings › Menu Bar, which previews the item live on a light or dark bar.
 - **Overview.** Every section as a card, in your order (drag to move); hide the ones you don't
   need. Top processes carry their app's icon.
 - **Detail panels.** Hover, click or use the arrow keys: the reading, its last 10 minutes, then
   the rows. Rest on a row with a history (or click it) and the history opens beside the panel,
   like a submenu.
 - **History that stays.** The graphs keep their last 24 hours across restarts, updates and
-  reinstalls; Settings › General › History clears them.
-- **The Heron window.** Open Heron from the overview: a sidebar of pages. Overview says what
-  matters right now, with the quick readings and every section at a glance, and how often Heron
-  reads (every 1 s, 2 s, 5 s or 1 min). Each part of the Mac has its own page: a chart from
-  1 minute to 24 hours with the time under the pointer, its stats and its details. AI usage, Menu bar,
-  Alerts (with the last notifications sent) and Settings live there too.
+  reinstalls; Settings › General › Clear History… clears them.
+- **The Heron window.** Open Heron from the overview: a sidebar of pages, and a search that finds a
+  page by what is on it. Overview says what matters right now, with a tile for every section. Each
+  part of the Mac has its own page: its readings, a chart from 1 minute to 24 hours with the time
+  under the pointer, and its details. AI Usage and every setting live there too: General (how often
+  Heron reads: every 1 s, 2 s, 5 s or 1 min), Menu Bar, Alerts, AI Accounts and Updates.
 - **Readings most monitors don't show.** Memory pressure as a percentage, the battery charge
   limit, the power adapter's watts, display power, CPU cluster clock speeds, bytes read and written
   since boot.
@@ -50,8 +50,8 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
   either date, spendable after a confirmation; warning and
   critical notifications. Sign in in the browser, with a device code, or borrow the sign-in Claude
   Code, Codex or the Antigravity CLI already has, read-only. `Heron usage --json` prints the last readings.
-- **Alerts.** Notifications for heat, full disks, low battery and more, with a repeat limit; the
-  Alerts page lists the last ones sent, in your local time.
+- **Alerts.** Notifications for heat, full disks, low battery and more, with a repeat limit;
+  Settings › Alerts lists the last ones sent, in your local time.
 - **Updates.** Checks once a day and marks its menu bar icon when a new version is out; installs
   it when you say, or on its own. Signed releases, a beta channel.
 

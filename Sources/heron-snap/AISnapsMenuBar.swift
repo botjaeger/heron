@@ -116,13 +116,13 @@ func renderAIMenuBar() {
     }.padding(8)
     render(strip, "menubar-ai")
 
-    // Settings › Menu Bar with AI usage selected: chosen, names, none ticked, and no accounts yet.
-    let size = CGSize(width: SettingsView.size.width, height: 960)
+    // Settings › Menu Bar with AI usage: chosen, names, hidden, and no accounts yet.
+    let size = CGSize(width: SettingsView.comfortableSize.width, height: 960)
     func settingsRender(_ name: String, ai: AIUsageService, _ configure: (AppSettings) -> Void) {
         let s = AppSettings(defaults: scratch("settings"))
         s.setShown(.ai, true)
         configure(s)
-        render(SettingsView(pane: .menuBar, menuBarItem: .ai).environment(s).environment(ai), "settings-menubar-ai-\(name)", width: size.width, height: size.height)
+        render(SettingsView(pane: .menuBar).environment(s).environment(ai), "settings-menubar-ai-\(name)", width: size.width, height: size.height)
     }
     settingsRender("chosen", ai: twoClaude) { s in
         s.aiUsage.menuChosen = ["claude-p/weekly", "codex/session"]

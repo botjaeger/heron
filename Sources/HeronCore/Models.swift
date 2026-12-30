@@ -136,6 +136,8 @@ public struct GPUReading: Sendable, Equatable {
     public var renderer: Double?
     public var tiler: Double?
     public var name: String?
+    /// How many cores the GPU has (`gpu-core-count`).
+    public var cores: Int?
 }
 
 public struct Sensor: Sendable, Equatable, Identifiable {

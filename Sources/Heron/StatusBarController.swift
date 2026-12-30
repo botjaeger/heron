@@ -89,7 +89,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     /// The global shortcut and a clicked AI notification: opens the popover with the AI usage panel.
     /// `toggle`: a second press closes it.
-    /// With no account yet there is no panel, so Settings › AI Usage opens instead.
+    /// With no account yet there is no panel, so the Heron window's AI Usage page opens instead.
     func showAIPanel(toggle: Bool) {
         guard let popover, let button = item?.button else { return }
         if toggle, popover.isShown { closePopovers(); return }

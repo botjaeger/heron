@@ -20,6 +20,9 @@ public enum HeronIcon: String, CaseIterable, Sendable {
     case ai, pin
     // A process with no icon of its own: a terminal window (DefaultProcessIcon).
     case terminal
+    // The Heron window's header and lists: Hide Sidebar, View Options, a pop-up button, a list's −,
+    // the search's clear, a warning.
+    case sidebar, viewOptions, popUp, minus, close, warning
 
     enum Element {
         case rect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, radius: CGFloat)
@@ -53,7 +56,7 @@ public enum HeronIcon: String, CaseIterable, Sendable {
         case .general:
             return [.path("M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1")]
         case .menuBar: return [.path("M3 5.5h18v4H3zM15 7.5h3M3 13.5h18M3 17.5h11")]
-        case .overview: return [.path("M4 4h16v5H4zM4 11h16v4H4zM4 17h16v3H4z")]
+        case .overview: return [.path("M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z")]
         case .alerts: return [.path("M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4")]
         case .updates: return [.path("M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5")]
         case .battery: return [.path("M2.5 7.5h16v9h-16zM21 10.5v3M5 10h7v4H5z")]
@@ -76,6 +79,12 @@ public enum HeronIcon: String, CaseIterable, Sendable {
         case .ai: return [.path("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z")]
         case .pin: return [.path("M15 3l6 6-3 1-4 4 1 5-2 2-4-5-5 5-1-1 5-5-5-4 2-2 5 1 4-4z")]
         case .terminal: return [.rect(x: 3, y: 4, width: 18, height: 16, radius: 2), .path("M7 9l3 3-3 3M12 15h5")]
+        case .sidebar: return [.path("M3 5h18v14H3zM9 5v14")]
+        case .viewOptions: return [.path("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4")]
+        case .popUp: return [.path("M8 9.500L12 5.500l4 4M8 14.500l4 4 4-4")]
+        case .minus: return [.path("M5 12h14")]
+        case .close: return [.path("M6 6l12 12M18 6L6 18")]
+        case .warning: return [.path("M12 4L2.500 20h19zM12 10v4.500M12 17.300v.2")]
         }
     }
 
@@ -296,15 +305,17 @@ extension OverviewPart {
         }
     }
 
-    /// The section colour: its icon tile and (except battery and disk, which use the text colour) its title.
+    /// The section colour: its icon tile, its title, its chart and its bars. Red is for warnings
+    /// only, so the sensors have the fans' teal.
     var color: Color {
         switch self {
         case .cpu: return Theme.cpu
         case .gpu: return Theme.gpu
-        case .memory, .battery: return Theme.memory
+        case .memory: return Theme.memory
+        case .battery: return Theme.battery
         case .network: return Theme.network
-        case .disk: return .primary
-        case .sensors: return Theme.warning
+        case .disk: return Theme.upload
+        case .sensors: return Theme.fan
         case .ai: return Theme.ai
         }
     }
@@ -466,18 +477,18 @@ struct StatusPill: View {
         let tint = Self.tint(state.level)
         HStack(spacing: 6) {
             Circle().frame(width: 7, height: 7)
-            Text(state.text).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            // A long sensor name gives way; the count after it never does.
+            Text(state.text).font(.system(size: 11, weight: .semibold)).lineLimit(1).truncationMode(.middle)
             if state.more > 0 {
                 // Outlined, not filled again: a second tint under the text fell to 2.7:1.
-                Text("+\(state.more)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 1)
+                Text("+\(state.more)").font(.system(size: 11, weight: .semibold)).monospacedDigit().fixedSize()
+                    .padding(.horizontal, 5)
                     .overlay(Capsule().strokeBorder(tint.text.opacity(0.5), lineWidth: 1))
             }
         }
-        .padding(.horizontal, 10).frame(height: 24)
+        .padding(.horizontal, 9).frame(height: 20)
         .foregroundStyle(tint.text)
         .background(tint.fill, in: Capsule())
-        .fixedSize()
         // "All normal" before Heron has read anything would be a claim with nothing behind it.
         .opacity(snapshot.awaitingReadings ? 0 : 1)
         .accessibilityHidden(snapshot.awaitingReadings)

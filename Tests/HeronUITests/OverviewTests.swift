@@ -11,7 +11,8 @@ import Testing
         for icon in HeronIcon.allCases {
             for case .path(let d) in icon.elements { #expect(SVGPath.parse(d) != nil, "\(icon): cannot parse \(d)") }
             let b = icon.path.boundingBoxOfPath
-            #expect(!b.isNull && b.width > 0 && b.height > 0, "\(icon) is empty")
+            // The minus is one flat line: no height.
+            #expect(!b.isNull && max(b.width, b.height) > 0, "\(icon) is empty")
             #expect(b.minX >= 0 && b.minY >= 0 && b.maxX <= HeronIcon.gridSize && b.maxY <= HeronIcon.gridSize, "\(icon): \(b)")
         }
     }

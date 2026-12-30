@@ -2,14 +2,11 @@ import AppKit
 import HeronCore
 import SwiftUI
 
-// Settings › AI Usage (design: SettingsAIUsage, AIAccounts): the accounts and their sheets, how
-// usage shows, the thresholds, which states notify, Privacy Mode, the global shortcut and the
-// command line.
+// Settings › AI Accounts (Apple HIG boards): the accounts and their sheets, how limits show, the
+// dropdown card, the global shortcut and the command line.
 
 // MARK: - Environment
 
-private struct SettingsAIAccountKey: EnvironmentKey { static let defaultValue: String? = nil }
-private struct SettingsAISignInKey: EnvironmentKey { static let defaultValue = false }
 private struct AICLIPresenceKey: EnvironmentKey { static let defaultValue: AICLIPresence = .live }
 
 /// Whether Claude Code and the Codex CLI have a sign-in on this Mac, and the Antigravity CLI is
@@ -27,16 +24,6 @@ public struct AICLIPresence: Equatable, Sendable {
 }
 
 extension EnvironmentValues {
-    /// The AI account whose sheet Settings › AI Usage opens with (`SettingsRoute.aiUsage(account:)`).
-    var settingsAIAccount: String? {
-        get { self[SettingsAIAccountKey.self] }
-        set { self[SettingsAIAccountKey.self] = newValue }
-    }
-    /// That account's "Sign in again…" starts at once, in place of its sheet (`SettingsRoute.aiSignIn(account:)`).
-    var settingsAISignIn: Bool {
-        get { self[SettingsAISignInKey.self] }
-        set { self[SettingsAISignInKey.self] = newValue }
-    }
     /// Injected by heron-snap and the tests; the app reads the files.
     public var aiCLIPresence: AICLIPresence {
         get { self[AICLIPresenceKey.self] }
@@ -107,182 +94,27 @@ public struct AIShortcut: Equatable, Sendable {
 
 // MARK: - Pane
 
-/// Two columns from the top, the width shared `first` to `second`.
-struct SplitColumns: Layout {
-    var first: CGFloat
-    var second: CGFloat
-    /// `second` while the two share less than 700 pt: the first column needs the room more there.
-    var narrow: CGFloat
-    var spacing: CGFloat
-
-    private func widths(_ width: CGFloat) -> [CGFloat] {
-        let second = width < 700 ? narrow : second
-        let room = max(0, width - spacing), left = (room * first / (first + second)).rounded()
-        return [left, room - left]
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 640, height: 0)).width
-        let heights = zip(subviews, widths(width)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-        return CGSize(width: width, height: heights.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        for (view, width) in zip(subviews, widths(bounds.width)) {
-            view.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
-            x += width + spacing
-        }
-    }
-}
-
-/// Settings › AI Usage.
-struct AIUsagePane: View {
+/// Settings › AI Accounts.
+struct AIAccountsPane: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppServices.self) private var services
-    @Environment(AIUsageService.self) private var ai
-    @Environment(\.settingsAIAccount) private var routedAccount
-    @Environment(\.settingsAISignIn) private var routedSignIn
-    @Environment(\.aiCLIPresence) private var cli
-    @Environment(\.settingsNavigate) private var navigate
-    /// Made on first use (a reference, so the sheets never see it missing: an empty sheet locked the window).
-    @State private var flows = FlowHolder()
-    @State private var adding = false
-    @State private var sheetAccount: AccountID?
+    @Environment(AIUsageService.self) private var ai: AIUsageService?
+    @Environment(AIAccountActions.self) private var actions: AIAccountActions?
+    /// The account the − removes: the last one clicked.
+    @State private var selected: String?
     @State private var dragging: String?
     @State private var over: String?
-    @State private var tab: Tab
-    /// The account whose Remove… asks first.
-    @State private var removing: AIAccount?
-    /// The account signing in again.
-    @State private var renewing: AIAccount?
-    /// The CLI whose sign-in the add sheet is borrowing (its "Try again" borrows again).
-    @State private var borrowing: AIProvider?
-
-    struct AccountID: Identifiable, Hashable { var id: String }
-
-    init(tab: Tab = .usage) { _tab = State(initialValue: tab) }
-
-    /// Holds the sign-in flow, created the first time anything needs it. A class in `@State`, so
-    /// creating it inside `body` or a sheet changes no state and never re-renders.
-    @MainActor final class FlowHolder {
-        private var made: AISignInFlow?
-        func flow(_ ai: AIUsageService, _ services: AppServices) -> AISignInFlow {
-            if let made { return made }
-            let f = AISignInFlow(service: ai, openURL: { [services] in services.openURL($0) })
-            made = f
-            return f
-        }
-        var existing: AISignInFlow? { made }
-    }
-
-    private var flow: AISignInFlow { flows.flow(ai, services) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            PageHeading(label: "Accounts", title: "AI usage") {
-                HStack(spacing: 10) {
-                    CompactSegments(title: "Usage or settings", selection: $tab, options: [(Tab.usage, "Usage"), (.settings, "Settings")], size: 13)
-                    Button("Add account…") {
-                        flow.cancel(); borrowing = nil; adding = true
-                    }
-                }
-            }
-            switch tab {
-            case .usage: AIUsageCards(remove: { id in removing = ai.accounts.first { $0.id == id } }, signIn: { id in ai.accounts.first { $0.id == id }.map(signInAgain) })
-            case .settings: settingsTab
-            }
-        }
-        .sheet(item: $removing) { account in
-            PaperConfirm(
-                title: "Remove \(account.provider.name)?", message: "\(account.label): \(account.removeNote)", action: "Remove Account",
-                confirm: {
-                    settings.aiUsage = settings.aiUsage.forgetting(account: account.id)
-                    ai.remove(account.id)
-                    removing = nil
-                }, cancel: { removing = nil })
-        }
-        .onAppear {
-            if routedSignIn, let account = ai.accounts.first(where: { $0.id == routedAccount }) { signInAgain(account); return }
-            // A route with an account (its sheet, Add account…, Settings) opens the Settings side.
-            if routedAccount != nil { tab = .settings }
-            if routedAccount == SettingsRoute.addAccount { flow.cancel(); borrowing = nil; adding = true }
-            if let id = routedAccount, ai.accounts.contains(where: { $0.id == id }) { sheetAccount = AccountID(id: id) }
-        }
-        .sheet(
-            isPresented: $adding, onDismiss: { flows.existing?.cancel() },
-            content: {
-                AIAddAccountSheet(flow: flow, borrowed: borrowing) { adding = false }
-            }
-        )
-        .sheet(
-            item: $renewing, onDismiss: { flows.existing?.cancel() },
-            content: { account in
-                Group {
-                    if flow.step == .idle {
-                        // Until the browser or the code is ready: never an empty sheet, always a way out.
-                        AISignInStartingView(account: account) { renewing = nil }
-                    } else {
-                        AISignInStepView(step: flow.step, flow: flow, retry: { flow.renew(account) }, done: { renewing = nil })
-                    }
-                }
-                .padding(18)
-                .frame(width: 380)
-            }
-        )
-        .sheet(
-            item: $sheetAccount, onDismiss: { flows.existing?.cancel() },
-            content: { item in
-                AIAccountSheet(accountID: item.id, flow: flow) { sheetAccount = nil }
-            }
-        )
-    }
-
-    /// "Sign in again…" on a card or an account's row: the sign-in starts at once.
-    private func signInAgain(_ account: AIAccount) {
-        flow.renew(account)
-        renewing = account
-    }
-
-    /// The page's Usage | Settings choice; an account routed here opens Settings.
-    enum Tab: Hashable { case usage, settings }
-
-    /// Settings: the accounts in order and the shortcut on the left; the menu bar card, how usage
-    /// shows, the thresholds and the alerts on the right, in the wider column.
-    private var settingsTab: some View {
-        @Bindable var settings = settings
-        return SplitColumns(first: 1, second: 1.3, narrow: 1.1, spacing: 14) {
-            VStack(alignment: .leading, spacing: 0) {
-                accounts
-                AIToolsGroup()
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                AICardOptions()
-                SettingsGroup("Display") {
-                    SettingsRow(title: "Show usage as", subtitle: "Click any amount to flip it", first: true) {
-                        CompactSegments(title: "Show usage as", selection: $settings.aiUsage.display, options: [(.left, "48% left"), (.used, "52% used")])
-                    }
-                    SettingsRow(title: "Reset times", subtitle: "Click any reset to flip it", stacked: true) {
-                        CompactSegments(
-                            title: "Reset times", selection: $settings.aiUsage.resetFormat,
-                            options: [(.countdown, "Resets 3h 25m"), (.clock, "Resets Wed 4:00 PM")])
-                    }
-                    SettingsRow(title: "Pace marks", subtitle: "Where an even pace would be by now") {
-                        SettingsSwitch(title: "Pace marks", isOn: $settings.aiUsage.paceMarks)
-                    }
-                    SettingsRow(title: "Providers as", subtitle: "Here, the card and the panel") {
-                        CompactSegments(title: "Providers as", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")])
-                    }
-                }
-                thresholds
-                alerts
-            }
-        }
+        accounts
+        limits
+        AICardOptions()
+        AIToolsGroup()
     }
 
     // MARK: Accounts
 
-    /// The borrow buttons to offer: only for a CLI signed in on this Mac, and not once its sign-in is added.
+    /// The sign-ins to offer: only of a CLI signed in on this Mac, and not once its sign-in is added.
     static func borrowable(_ cli: AICLIPresence, accounts: [AIAccount]) -> [AIProvider] {
         var out: [AIProvider] = []
         if cli.claudeCode, !accounts.contains(where: { $0.extras["identity"] == "borrowed:claude" }) { out.append(.claude) }
@@ -291,48 +123,22 @@ struct AIUsagePane: View {
         return out
     }
 
-    /// "Accounts · in order": every surface lists the accounts in this order (the overview card,
-    /// the menu bar, the panel); drag a row to move it.
+    /// Every surface lists the accounts in this order (the overview card, the menu bar, the panel);
+    /// drag a row to move it.
     private var accounts: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                SettingsCaption("Accounts · in order")
-                Spacer(minLength: 8)
-                if ai.accounts.count > 1 { Text("Drag to reorder").font(.system(size: 12)).foregroundStyle(Theme.muted) }
+        let list = ai?.accounts ?? []
+        return PageGroup("Accounts") {
+            if list.isEmpty {
+                SettingsRow(title: "No accounts", subtitle: "Add one to see its limits.", first: true) { EmptyView() }
             }
-            .padding(.bottom, 4)
-            if ai.accounts.isEmpty {
-                Text("No accounts. Add one to see its limits.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 14)
-            }
-            ForEach(Array(ai.accounts.enumerated()), id: \.element.id) { index, account in
-                accountRow(account, last: index == ai.accounts.count - 1)
-            }
-            let borrowable = Self.borrowable(cli, accounts: ai.accounts)
-            if !borrowable.isEmpty {
-                // One under the other when they do not fit side by side.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { borrowButtons(borrowable) }
-                    VStack(alignment: .leading, spacing: 8) { borrowButtons(borrowable) }
-                }
-                .padding(.top, 10)
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, account in row(account, among: list, first: index == 0) }
+            AddRemoveBar(addTitle: "Add Account…", removeTitle: "Remove Account…", canRemove: list.contains { $0.id == selected }) {
+                actions?.add()
+            } remove: {
+                actions?.removing = list.first { $0.id == selected }
             }
         }
-        .padding(14)
-        .paperSheet(Theme.sheet)
         .dragReorderList(dragging: $dragging, over: $over)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Accounts")
-    }
-
-    private func borrowButtons(_ providers: [AIProvider]) -> some View {
-        ForEach(providers, id: \.self) { provider in
-            Button("Use \(Self.cliName(provider))’s sign-in") {
-                borrowing = provider; flow.borrow(provider); adding = true
-            }
-            .fixedSize()
-        }
     }
 
     /// The tool whose sign-in is borrowed.
@@ -350,140 +156,113 @@ struct AIUsagePane: View {
         return (IndexSet(integer: i), j > i ? j + 1 : j)
     }
 
-    /// Lines an account's name may take: two for words, one for a single long word.
-    static func labelLines(_ label: String) -> Int { label.contains(" ") ? 2 : 1 }
-
-    private func accountRow(_ account: AIAccount, last: Bool) -> some View {
-        let status = Self.status(ai.readings[account.id], refreshing: ai.refreshing.contains(account.id))
-        return HStack(spacing: 12) {
-            GripDots()
-            Button {
-                sheetAccount = AccountID(id: account.id)
-            } label: {
-                HStack(spacing: 12) {
-                    AIAccountMark(account: account, initials: ai.initials(account), size: 18, asName: settings.aiUsage.providersAs == .name)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .padding(.horizontal, settings.aiUsage.providersAs == .name ? 6 : 0)
-                        .background(PaperWell(radius: 6))
-                    VStack(alignment: .leading, spacing: 1) {
-                        // A name of words wraps; one long word (an email) is shortened in the middle,
-                        // never broken across lines.
-                        Text(account.label).font(.system(size: 14, weight: .semibold))
-                            .lineLimit(Self.labelLines(account.label)).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
-                        // The whole of how it signs in: "(borrowed, read-only)" is never cut.
-                        Text(Self.subtitle(account, plan: ai.readings[account.id]?.plan)).font(.system(size: 12)).foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if status.problem || ai.readings[account.id] == nil {
-                            Text(status.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(status.problem ? Theme.warning : Theme.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 8)
-                }
-                .contentShape(Rectangle())
+    private func row(_ account: AIAccount, among list: [AIAccount], first: Bool) -> some View {
+        let status = Self.status(ai?.readings[account.id], refreshing: ai?.refreshing.contains(account.id) ?? false)
+        let ids = list.map(\.id)
+        return HStack(spacing: 10) {
+            if list.count > 1 { GripDots() }
+            VStack(alignment: .leading, spacing: 1) {
+                // A long name (an email) is shortened in the middle, never broken across lines.
+                Text(AIText.accountName(account, among: list)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                Text(status.map { "\(Self.signedIn(account)). \($0.text)" } ?? Self.signedIn(account)).font(.system(size: 11))
+                    .foregroundStyle(status?.problem == true ? Theme.warning : Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(account.provider.name), \(account.label), \(status.text)")
-            // Text actions, as on the Usage side's cards: the name keeps the room.
-            VStack(alignment: .trailing, spacing: 4) {
-                Button("Manage…") { sheetAccount = AccountID(id: account.id) }
-                    .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navyText)
-                if ai.signInExpired(account.id) { AISignInAgainButton(account: account) { signInAgain(account) } }
-                Button {
-                    removing = account
-                } label: {
-                    Text("Remove…").font(.system(size: 12)).foregroundStyle(Theme.warning)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(account.label)")
+            Spacer(minLength: 8)
+            if let ai, ai.signInExpired(account.id) {
+                Button("Sign In Again…") { actions?.signInAgain(account, ai: ai, services: services) }.fixedSize()
+                    .accessibilityLabel("Sign in again to \(account.label)")
             }
-            .fixedSize()
+            Button("Options…") { actions?.sheetAccount = .init(id: account.id) }.fixedSize()
+                .accessibilityLabel("Options of \(account.provider.name), \(account.label)")
         }
-        .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { if !last { DashedRule() } }
-        .help("Drag to reorder")
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .frame(minHeight: 42)
+        .background { if selected == account.id { Theme.settingsSelection } }
+        .overlay(alignment: .top) { if !first { DashedRule() } }
+        .contentShape(Rectangle())
+        .onTapGesture { selected = selected == account.id ? nil : account.id }
         .dragReorder(account.id, payload: account.id, dragging: $dragging, over: $over) { from, to in
-            if let m = Self.moveTarget(ai.accounts.map(\.id), from: from, onto: to) { ai.move(from: m.from, to: m.to) }
+            if let m = Self.moveTarget(ids, from: from, onto: to) { ai?.move(from: m.from, to: m.to) }
         }
+        .contextMenu {
+            Button("Move Up") { step(account.id, ids, by: -1) }.disabled(first)
+            Button("Move Down") { step(account.id, ids, by: 1) }.disabled(ids.last == account.id)
+            Divider()
+            Button("Remove Account…") { actions?.removing = account }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected == account.id ? .isSelected : [])
+        .accessibilityAction(named: "Select") { selected = account.id }
+        .accessibilityAction(named: "Move up") { step(account.id, ids, by: -1) }
+        .accessibilityAction(named: "Move down") { step(account.id, ids, by: 1) }
     }
 
-    /// "Browser sign-in · Max", "Claude Code’s sign-in (borrowed, read-only) · Pro".
-    static func subtitle(_ a: AIAccount, plan: String?) -> String {
-        let how: String
+    private func step(_ id: String, _ ids: [String], by offset: Int) {
+        guard let i = ids.firstIndex(of: id), ids.indices.contains(i + offset), let m = Self.moveTarget(ids, from: id, onto: ids[i + offset]) else { return }
+        ai?.move(from: m.from, to: m.to)
+    }
+
+    /// "Signed in with Claude Code", "Signed in with Heron", "Read from the agy command".
+    static func signedIn(_ a: AIAccount) -> String {
         switch (a.signIn, a.provider) {
-        case (.borrowed, .claude): how = "Claude Code’s sign-in (borrowed, read-only)"
-        case (.borrowed, .antigravity): how = "Antigravity CLI’s sign-in (borrowed, read-only)"
-        case (.borrowed, _): how = "Codex CLI’s sign-in (borrowed, read-only)"
-        case (.oauth, .opencode): how = "Device code sign-in"
-        case (.oauth, _): how = "Browser sign-in"
+        case (.borrowed, .antigravity): return "Read from the agy command"
+        case (.borrowed, _): return "Signed in with \(cliName(a.provider))"
+        case (.oauth, _): return "Signed in with Heron"
         }
-        return [how, plan].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The row's chip: the problem, "Checking…" before a first answer, otherwise OK.
-    static func status(_ r: AIReading?, refreshing: Bool) -> (text: String, problem: Bool) {
+    /// What the row adds: the problem, or that no answer came yet; nothing once it reads well.
+    static func status(_ r: AIReading?, refreshing: Bool) -> (text: String, problem: Bool)? {
         if let p = r?.problem { return (p.message, true) }
-        if r == nil { return (refreshing ? "Checking…" : "Not read yet", false) }
-        return ("OK", false)
+        return r == nil ? (refreshing ? "Checking…" : "Not read yet", false) : nil
     }
 
-    // MARK: Thresholds
+    // MARK: Limits
 
     static func settingWarning(_ t: AIThresholds, to w: Int) -> AIThresholds { AIThresholds(warning: w, critical: t.critical) }
     static func settingCritical(_ t: AIThresholds, to c: Int) -> AIThresholds { AIThresholds(warning: t.warning, critical: c) }
 
-    private var thresholds: some View {
+    /// The amounts Low at offers, and Critical at, which stays under it.
+    static let lowChoices = Array(stride(from: AIThresholds.warningRange.lowerBound, through: AIThresholds.warningRange.upperBound, by: 5))
+    static func criticalChoices(_ t: AIThresholds) -> [Int] {
+        Array(stride(from: AIThresholds.criticalRange.lowerBound, through: min(AIThresholds.criticalRange.upperBound, t.warning - 5), by: 5))
+    }
+
+    private var limits: some View {
+        @Bindable var settings = settings
         let t = settings.aiUsage.thresholds
-        return SettingsGroup("Thresholds") {
-            SettingsRow(title: "Warning", subtitle: "20% to 70% left", first: true, indent: 12) {
-                stepper("Warning", value: t.warning, range: AIThresholds.warningRange) { settings.aiUsage.thresholds = Self.settingWarning(t, to: $0) }
+        return PageGroup("Limits") {
+            SettingsRow(title: "Show usage as", first: true) {
+                PaperPopUp(title: "Show usage as", selection: $settings.aiUsage.display, options: [(.left, "Amount Left"), (.used, "Amount Used")])
             }
-            .overlay(alignment: .leading) { dot(Theme.caution) }
-            SettingsRow(title: "Critical", subtitle: "5% to 25% left; stays under Warning", indent: 12) {
-                stepper("Critical", value: t.critical, range: AIThresholds.criticalRange.lowerBound...min(AIThresholds.criticalRange.upperBound, t.warning - 5)) {
-                    settings.aiUsage.thresholds = Self.settingCritical(t, to: $0)
-                }
+            SettingsRow(title: "Reset times") {
+                PaperPopUp(title: "Reset times", selection: $settings.aiUsage.resetFormat, options: [(.clock, "Time of Day"), (.countdown, "Time Left")])
             }
-            .overlay(alignment: .leading) { dot(Theme.warning) }
+            SettingsRow(title: "Providers") {
+                PaperPopUp(title: "Providers", selection: $settings.aiUsage.providersAs, options: [(.logo, "Logo"), (.name, "Name")])
+            }
+            SettingsRow(title: "Pace marks", subtitle: "Where an even pace would be by now") {
+                SettingsSwitch(title: "Pace marks", isOn: $settings.aiUsage.paceMarks)
+            }
+            SettingsRow(title: "Low at") {
+                PaperPopUp(
+                    title: "Low at", selection: Binding(get: { t.warning }, set: { settings.aiUsage.thresholds = Self.settingWarning(t, to: $0) }),
+                    options: Self.choices(Self.lowChoices, with: t.warning))
+            }
+            SettingsRow(title: "Critical at") {
+                PaperPopUp(
+                    title: "Critical at", selection: Binding(get: { t.critical }, set: { settings.aiUsage.thresholds = Self.settingCritical(t, to: $0) }),
+                    options: Self.choices(Self.criticalChoices(t), with: t.critical))
+            }
         }
     }
 
-    private func dot(_ color: Color) -> some View {
-        Circle().fill(color).frame(width: 6, height: 6).padding(.leading, 14).accessibilityHidden(true)
+    /// "30% left"; a stored amount between the steps is offered too, so the pop-up is never empty.
+    private static func choices(_ amounts: [Int], with stored: Int) -> [(Int, String)] {
+        Set(amounts + [stored]).sorted().map { ($0, "\($0)% left") }
     }
 
-    private func stepper(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping @MainActor (Int) -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text("\(value)% left").font(.system(size: 13, weight: .medium)).monospacedDigit().fixedSize()
-            Stepper(title, value: Binding(get: { value }, set: { v in MainActor.assumeIsolated { set(v) } }), in: range, step: 5).labelsHidden()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityValue("\(value)% left")
-    }
-
-    // MARK: Alerts
-
-    /// "On: warning, critical." The switches are on the Alerts page.
-    static func alertSummary(_ notify: Set<AIUsageSettings.Alert>) -> String {
-        let names: [(AIUsageSettings.Alert, String)] = [(.warning, "warning"), (.critical, "critical"), (.burningFast, "burning fast"), (.useItOrLoseIt, "use it or lose it")]
-        let on = names.filter { notify.contains($0.0) }.map(\.1)
-        return on.isEmpty ? "All AI limit alerts are off." : "On: \(on.joined(separator: ", "))."
-    }
-
-    private var alerts: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsCaption("Alerts")
-            Text(Self.alertSummary(settings.aiUsage.notify)).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
-            Button("Open Alerts") { navigate?(.alerts) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22).padding(.vertical, 16)
-        .paperSheet(Theme.sheet)
-        .padding(.top, 18)
-    }
-
-    // MARK: Privacy and tools
+    // MARK: Tools
 
     /// The command that prints the readings: the installed app's own binary, quoted when its path has spaces.
     static func command(executable: String) -> String {
@@ -497,29 +276,22 @@ struct AIUsagePane: View {
     }
 }
 
-/// "Tools": the shortcut that opens the AI panel, and the command line. The shortcut's button sits
-/// under its text: beside it, the two are wider than the column in a small window.
+/// "Shortcuts and Tools": the shortcut that opens the AI panel, and the command line.
 struct AIToolsGroup: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         @Bindable var settings = settings
-        let command = AIUsagePane.command(executable: AIUsagePane.executable)
-        return SettingsGroup("Tools") {
-            SettingsRow(title: "Global shortcut", subtitle: "Opens the AI usage panel from any app", first: true, stacked: true) {
-                AIShortcutRecorder(shortcut: $settings.aiUsage.shortcut)
-            }
-            SettingsRow(title: "Command line", subtitle: "Prints the last readings as JSON; never signs in or refreshes", stacked: true) {
-                HStack(spacing: 8) {
-                    Text(command).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineLimit(4).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.settingsPreview, in: RoundedRectangle(cornerRadius: 6))
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(command, forType: .string)
-                    }
+        let command = AIAccountsPane.command(executable: AIAccountsPane.executable)
+        PageGroup("Shortcuts and Tools") {
+            SettingsRow(title: "Open AI Usage from any app", first: true) { AIShortcutRecorder(shortcut: $settings.aiUsage.shortcut).fixedSize() }
+            SettingsRow(title: "Command line", subtitle: "Heron usage --json") {
+                Button("Copy Command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(command, forType: .string)
                 }
+                .fixedSize()
+                .help(command)
             }
         }
     }
@@ -562,7 +334,7 @@ struct AIAccountMark: View {
 
 // MARK: - Shortcut recorder
 
-/// "Record shortcut", then the next key combination typed; Esc cancels, Delete clears.
+/// "Record Shortcut", then the next key combination typed; Esc cancels, Delete clears.
 struct AIShortcutRecorder: View {
     @Binding var shortcut: String?
     @State private var recording = false
@@ -574,11 +346,9 @@ struct AIShortcutRecorder: View {
             Button {
                 recording ? stop() : start()
             } label: {
-                Text(recording ? (refused ? "Add ⌘, ⌃ or ⌥" : "Type a shortcut…") : (shortcut ?? "Record shortcut"))
-                    .font(.system(size: 12, weight: shortcut == nil || recording ? .regular : .semibold)).monospacedDigit()
-                    .frame(minWidth: 110)
+                Text(recording ? (refused ? "Add ⌘, ⌃ or ⌥" : "Type a Shortcut…") : (shortcut ?? "Record Shortcut")).monospacedDigit()
             }
-            .accessibilityLabel(shortcut.map { "Shortcut \($0). Record another" } ?? "Record shortcut")
+            .accessibilityLabel(shortcut.map { "Shortcut \($0). Record another" } ?? "Record Shortcut")
             if shortcut != nil, !recording {
                 Button("Clear") { shortcut = nil }
             }
@@ -645,6 +415,7 @@ public struct AIAccountSheet: View {
                 }.padding(.top, 12)
             }
         }
+        .buttonStyle(PaperButtonStyle())
         .padding(18)
         .frame(width: 380)
         .onAppear { name = ai.accounts.first { $0.id == accountID }?.label ?? "" }
@@ -663,7 +434,7 @@ public struct AIAccountSheet: View {
                         .accessibilityLabel("Account name")
                     Text("✎").font(.system(size: 11)).foregroundStyle(Theme.muted).accessibilityHidden(true)
                 }
-                Text(([account.provider.name] + [reading?.plan].compactMap { $0 } + [AIUsagePane.signInWord(account)]).joined(separator: " · "))
+                Text(([account.provider.name] + [reading?.plan].compactMap { $0 } + [AIAccountsPane.signInWord(account)]).joined(separator: " · "))
                     .font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
         }
@@ -721,8 +492,8 @@ public struct AIAccountSheet: View {
         HStack(spacing: 6) {
             Button(ai.refreshing.contains(account.id) ? "Refreshing…" : "Refresh") { Task { await ai.refresh(account, force: true) } }
                 .disabled(ai.refreshing.contains(account.id))
-            if ai.signInExpired(account.id) { Button("Sign in again…") { signInAgain(account) } }
-            Button("Remove account…", role: .destructive) { confirmRemove = true }.foregroundStyle(Theme.warning)
+            if ai.signInExpired(account.id) { Button("Sign In Again…") { signInAgain(account) } }
+            Button("Remove Account…", role: .destructive) { confirmRemove = true }.foregroundStyle(Theme.warning)
             Spacer(minLength: 0)
         }
         .padding(.top, 12)
@@ -781,19 +552,7 @@ struct AISignInStartingView: View {
     }
 }
 
-/// "Sign in again…" as a text action, beside Remove… (the usage cards, the account rows).
-struct AISignInAgainButton: View {
-    var account: AIAccount
-    var action: () -> Void
-    var body: some View {
-        Button("Sign in again…", action: action)
-            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navyText)
-            .lineLimit(1).fixedSize()
-            .accessibilityLabel("Sign in again to \(account.label)")
-    }
-}
-
-extension AIUsagePane {
+extension AIAccountsPane {
     /// "browser sign-in", "device code", "Claude Code’s sign-in".
     static func signInWord(_ a: AIAccount) -> String {
         switch (a.signIn, a.provider) {
@@ -809,20 +568,24 @@ extension AIUsagePane {
 /// Pick a provider, then follow its sign-in (`AISignInFlow.step`).
 public struct AIAddAccountSheet: View {
     var flow: AISignInFlow
-    /// Set when the sheet shows a borrowed sign-in's outcome.
-    var borrowed: AIProvider?
     var close: () -> Void
     @State private var provider: AIProvider = .claude
+    /// The CLI whose sign-in is being borrowed ("Try Again" borrows again).
+    @State private var borrowed: AIProvider?
+    @Environment(AIUsageService.self) private var ai: AIUsageService?
+    @Environment(\.aiCLIPresence) private var cli
 
-    public init(flow: AISignInFlow, borrowed: AIProvider? = nil, close: @escaping () -> Void) {
-        self.flow = flow; self.borrowed = borrowed; self.close = close
+    public init(flow: AISignInFlow, close: @escaping () -> Void) {
+        self.flow = flow; self.close = close
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if flow.step == .idle {
-                AIProviderPicker { p in
-                    provider = p; flow.start(p)
+                AIProviderPicker(borrowable: AIAccountsPane.borrowable(cli, accounts: ai?.accounts ?? [])) { p in
+                    borrowed = nil; provider = p; flow.start(p)
+                } borrow: { p in
+                    borrowed = p; flow.borrow(p)
                 }
                 HStack {
                     Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
@@ -838,36 +601,44 @@ public struct AIAddAccountSheet: View {
                     })
             }
         }
+        .buttonStyle(PaperButtonStyle())
         .padding(18)
         .frame(width: 380)
     }
 }
 
-/// "Add account": one row per provider and how it signs in.
+/// "Add Account": first the sign-ins already on this Mac, then one row per provider and how it signs in.
 struct AIProviderPicker: View {
+    var borrowable: [AIProvider] = []
     var pick: (AIProvider) -> Void
+    var borrow: (AIProvider) -> Void = { _ in }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Add account").font(.system(size: 13, weight: .bold)).padding(.bottom, 8)
-            ForEach(AIProvider.allCases) { p in
-                Button {
-                    pick(p)
-                } label: {
-                    HStack(spacing: 10) {
-                        ProviderMarkView(p, size: 18)
-                        Text(p.name).font(.system(size: 13))
-                        Spacer()
-                        Text(p.signInKind).font(.system(size: 11)).foregroundStyle(Theme.muted)
-                        HeronIconView(.chevronRight, size: 12, weight: 2).foregroundStyle(Theme.muted)
-                    }
-                    .padding(.vertical, 8).padding(.horizontal, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.settingsLine).frame(height: 1) }
-                .accessibilityLabel("\(p.name), \(p.signInKind)")
+            Text("Add Account").font(Theme.display(18)).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+            if !borrowable.isEmpty {
+                SettingsCaption("Already on this Mac").padding(.bottom, 4)
+                ForEach(borrowable, id: \.self) { p in row(p, "Use \(AIAccountsPane.cliName(p))’s Sign-In", "Read only") { borrow(p) } }
+                SettingsCaption("Sign in").padding(.top, 14).padding(.bottom, 4)
             }
+            ForEach(AIProvider.allCases) { p in row(p, p.name, p.signInKind) { pick(p) } }
         }
+    }
+
+    private func row(_ p: AIProvider, _ title: String, _ kind: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                ProviderMarkView(p, size: 18)
+                Text(title).font(.system(size: 13))
+                Spacer()
+                Text(kind).font(.system(size: 11)).foregroundStyle(Theme.muted)
+                HeronIconView(.chevronRight, size: 12, weight: 2).foregroundStyle(Theme.muted)
+            }
+            .padding(.vertical, 8).padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { DashedRule() }
+        .accessibilityLabel("\(title), \(kind)")
     }
 }
 
@@ -877,7 +648,7 @@ struct AIProviderPicker: View {
 public struct AISignInStepView: View {
     var step: AISignInFlow.Step
     var flow: AISignInFlow?
-    /// "Try again", after a failure or with the browser open: the same sign-in from the start.
+    /// "Try Again", after a failure or with the browser open: the same sign-in from the start.
     var retry: () -> Void
     var done: () -> Void
     @Environment(AppServices.self) private var services
@@ -902,7 +673,7 @@ public struct AISignInStepView: View {
                 HStack(spacing: 6) {
                     Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Try again") {
+                    Button("Try Again") {
                         code = ""; retry()
                     }
                     Button("Continue") { submit() }.keyboardShortcut(.defaultAction).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -914,11 +685,11 @@ public struct AISignInStepView: View {
                     .padding(.vertical, 10)
                     .accessibilityLabel("Code \(dc.userCode.map(String.init).joined(separator: " "))")
                 HStack(spacing: 6) {
-                    Button("Copy code") {
+                    Button("Copy Code") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(dc.userCode, forType: .string)
                     }
-                    Button("Open browser") { services.openURL(dc.verificationURL) }.keyboardShortcut(.defaultAction)
+                    Button("Open Browser") { services.openURL(dc.verificationURL) }.keyboardShortcut(.defaultAction)
                     Spacer()
                     Button("Cancel", action: done).keyboardShortcut(.cancelAction)
                 }
@@ -943,7 +714,7 @@ public struct AISignInStepView: View {
                 HStack(spacing: 6) {
                     Spacer()
                     Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                    Button("Try again", action: retry).keyboardShortcut(.defaultAction)
+                    Button("Try Again", action: retry).keyboardShortcut(.defaultAction)
                 }
                 .padding(.top, 14)
             case .done(let label):

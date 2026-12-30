@@ -60,10 +60,10 @@ extension StatusBarController {
                 click(panel, at: point)
             } else {
                 // SwiftUI builds its accessibility tree only for a real client, so fall back to
-                // the memory panel's "App memory" row: 226 pt below the panel's top, under the
-                // hero and its split bar (heron-snap's panel-memory render shows where).
-                let point = NSPoint(x: 100, y: panel.frame.height - 226)
-                print("SMOKE step: click panel at \(Int(point.x)),\(Int(point.y)) (memory › App row)")
+                // the memory panel's "App Memory" row: 287 pt below the panel's top, under the
+                // chart and the split bar (heron-snap's panel-memory render shows where).
+                let point = NSPoint(x: 100, y: panel.frame.height - 287)
+                print("SMOKE step: click panel at \(Int(point.x)),\(Int(point.y)) (memory › App Memory row)")
                 click(panel, at: point)
             }
         }
@@ -108,8 +108,8 @@ extension StatusBarController {
             }
         }
         steps.append {
-            // The Settings sidebar's empty space under its rows: a click there presses nothing.
-            if let outside { click(outside, at: NSPoint(x: 100, y: 120)) }
+            // The sidebar's empty space under its last row (Updates): a click there presses nothing.
+            if let outside { click(outside, at: NSPoint(x: 100, y: 60)) }
         }
         steps.append { [self] in
             print("SMOKE after outside click: popover shown \(popover?.isShown == true)")

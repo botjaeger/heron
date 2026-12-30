@@ -26,6 +26,14 @@ public final class AppServices {
     /// Whether macOS lets Heron show notifications (`UNUserNotificationCenter`'s authorization).
     public var notificationPermission: NotificationPermission = .allowed
 
+    /// Edit › Find: the Heron window puts the cursor in its search each time this goes up.
+    public var findRequests = 0
+    /// Where a menu or the popover sends the Heron window that is already open; it goes there each
+    /// time `routeRequests` goes up (the same place asked for twice counts twice).
+    public private(set) var routeRequests = 0
+    @ObservationIgnored public private(set) var requestedRoute: SettingsRoute?
+    public func go(to route: SettingsRoute) { requestedRoute = route; routeRequests += 1 }
+
     @ObservationIgnored public var setLaunchAtLogin: (Bool) -> Void = { _ in }
     @ObservationIgnored public var checkForUpdates: () -> Void = {}
     @ObservationIgnored public var setAutomaticChecks: (Bool) -> Void = { _ in }

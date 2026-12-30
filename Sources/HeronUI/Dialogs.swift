@@ -149,6 +149,18 @@ enum AlertPreview {
         rule.subject.isTemperature ? Format.temperature(rule.threshold, unit: unit) : shown(rule.threshold, rule.subject, unit: unit)
     }
 
+    /// The rule as a sentence, its wait in words: "CPU temperature above 95° for 30 seconds".
+    static func sentence(_ rule: AlertRule, unit: Format.TemperatureUnit) -> String {
+        var level = rule
+        level.seconds = 0
+        return level.summary(unit: unit) + (rule.seconds > 0 ? " for \(AlertEngine.spokenDuration(rule.seconds))" : "")
+    }
+
+    /// The reading before "now" in the rule list: "68°", "Normal", "342 GB free", "80%".
+    static func now(_ subject: AlertRule.Subject, in s: Snapshot, unit: Format.TemperatureUnit) -> String? {
+        subject == .memoryPressure ? s.memory?.pressure.rawValue.capitalized : reading(subject, in: s, unit: unit)?.components(separatedBy: " · ").first
+    }
+
     /// "CPU temperature 79°, below 95°. Would not send." — the Alerts pane's "Right now".
     static func nowLine(_ rule: AlertRule, value: Double?, unit: Format.TemperatureUnit, snapshot: Snapshot) -> String {
         guard let value else { return "This Mac gives no reading for \(rule.subject.title), so the rule never sends." }
@@ -251,7 +263,7 @@ public struct AlertRuleEditor: View {
         let value = edited.subject.value(in: monitor.snapshot)
         let sample = AlertPreview.sample(edited)
         VStack(alignment: .leading, spacing: 0) {
-            Text(onDelete == nil ? "New rule" : "Edit rule").font(.system(size: 15, weight: .bold))
+            Text(onDelete == nil ? "New Rule" : "Edit Rule").font(Theme.display(18))
             sentenceView
                 .padding(.top, 14)
             status(edited, value: value)
@@ -271,14 +283,13 @@ public struct AlertRuleEditor: View {
             Spacer(minLength: 12)
             HStack(spacing: 8) {
                 if let onDelete {
-                    Button {
+                    Button("Delete Rule") {
                         onDelete(edited); dismiss()
-                    } label: {
-                        Text("Delete rule").foregroundStyle(Theme.warning)
                     }
+                    .buttonStyle(PaperButtonStyle(destructive: true))
                 }
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(PaperButtonStyle()).keyboardShortcut(.cancelAction)
                 Button("Save") {
                     onSave(edited); dismiss()
                 }
@@ -730,6 +741,55 @@ public struct ChangelogEntry: Identifiable, Sendable {
 public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
+        ChangelogEntry(
+            version: "1.7.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "A new Heron window", "Every page and setting is in one sidebar that you can hide. The window goes up to full screen.",
+                            icon: .overview, color: Theme.network),
+                        ChangelogItem(
+                            "Search", "Type what you look for, such as \"load average\", and open the page that has it.",
+                            icon: .chart, color: Theme.cpu),
+                        ChangelogItem(
+                            "A menu bar for the window", "File, View and Window menus show while a Heron window is open, with a shortcut for each page.",
+                            icon: .menuBar, color: Theme.memory),
+                    ]
+                ),
+                (
+                    "CHANGED",
+                    [
+                        ChangelogItem(
+                            "Overview", "Right Now says what matters most. Under it are the other warnings, the AI limits that need a look, and a tile for each part.",
+                            icon: .overview, color: Theme.network),
+                        ChangelogItem(
+                            "Side panels", "All eight are redrawn. Every chart has its scale beside it.",
+                            icon: .chart, color: Theme.cpu),
+                        ChangelogItem(
+                            "Menu Bar settings", "One table sets what is in the menu bar, what is in the dropdown and how each item looks.",
+                            icon: .menuBar, color: Theme.memory),
+                        ChangelogItem(
+                            "AI Accounts", "The accounts, their warning levels and the AI card are set in Settings › AI Accounts.",
+                            icon: .ai, color: Theme.ai),
+                        ChangelogItem(
+                            "Update every", "How often Heron reads is in Settings › General only.",
+                            icon: .general, color: Theme.cpu),
+                    ]
+                ),
+                (
+                    "FIXED",
+                    [
+                        ChangelogItem(
+                            "Apps on several cores", "A process that uses more than one core no longer stops at 100%.",
+                            icon: .cpu, color: Theme.cpu),
+                        ChangelogItem(
+                            "Charts in Fahrenheit", "The bottom of a temperature chart reads 32°, not 0.",
+                            icon: .sensors, color: Theme.fan),
+                    ]
+                ),
+            ]),
         ChangelogEntry(
             version: "1.6.0", date: "December 2026",
             groups: [

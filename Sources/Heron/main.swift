@@ -39,7 +39,11 @@ MainActor.assumeIsolated {
     let delegate = AppDelegate()
     app.delegate = delegate
     app.setActivationPolicy(.accessory)  // menu bar only; Info.plist also sets LSUIElement
-    app.mainMenu = AppMenu.make()  // never shown, but carries ⌘C/⌘V/⌘W/⌘Q for the windows
+    // Shown while a window is open; it also carries ⌘C/⌘V/⌘W/⌘Q for the windows.
+    let menu = AppMenu.make(services: delegate.services, settings: delegate.settings, monitor: delegate.monitor)
+    app.mainMenu = menu
+    app.windowsMenu = menu.item(withTitle: "Window")?.submenu
+    app.helpMenu = menu.item(withTitle: "Help")?.submenu
     // `delegate` stays alive because app.run() never returns while the app runs.
     withExtendedLifetime(delegate) { app.run() }
 }

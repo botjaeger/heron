@@ -42,8 +42,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func fitHeronWindow() {
-        guard let window = windows["settings"], let screen = window.screen ?? NSScreen.main else { return }
-        let fit = SettingsView.openingSize(on: screen.visibleFrame.size)
+        guard let window = windows["settings"], !window.styleMask.contains(.fullScreen), let screen = window.screen ?? NSScreen.main else { return }
+        let fit = screen.visibleFrame.size
         let size = window.contentRect(forFrameRect: window.frame).size
         if size.width > fit.width || size.height > fit.height {
             window.setContentSize(CGSize(width: min(size.width, fit.width), height: min(size.height, fit.height)))
@@ -52,10 +52,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     func showSettings(_ route: SettingsRoute = SettingsRoute(.general)) {
-        // A new hosting view each time so the requested pane (and Overview section) is selected.
-        windows["settings"]?.close()
-        // Resizable between `SettingsView.size` (the panes' columns) and `comfortableSize` (the
-        // Main mockup's window, where it opens); the pages follow the width. Long pages scroll.
+        // Open already: it goes to the page, keeping its size and place.
+        if windows["settings"] != nil { services.go(to: route) }
+        // Resizable from `SettingsView.size` up, to full screen; it opens at `comfortableSize` (the
+        // mockup's window) and the pages follow the width. Long pages scroll.
         // The Heron window (D8): Overview, the hardware pages and Settings in one window.
         show("settings", title: SettingsView.windowTitle, sidebar: true) { SettingsView(route: route) }
     }
@@ -69,7 +69,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func showUpdate() { show("update", title: "Update Heron") { UpdateView() } }
     func closeUpdate() { windows["update"]?.close() }
 
-    /// `sidebar`: the content runs up under a transparent title bar (Settings, as in the design:
+    /// `sidebar`: the content runs up under a transparent title bar (the Heron window, as in the design:
     /// the sidebar starts at the window's top edge, the traffic lights over it).
     /// `untitled`: the same title bar without the window's title (the first run and About draw
     /// their own heading under the traffic lights).
@@ -81,6 +81,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         // Heron (⌘H) orders windows out, and a second copy made then stacked on the first.
         if let existing = windows[id] {
             if NSApp.isHidden { NSApp.unhide(nil) }
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
             return
@@ -97,9 +98,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
             window.titleVisibility = .hidden
         }
         if sidebar {
-            window.styleMask.insert(.resizable)
+            window.styleMask.formUnion([.resizable, .miniaturizable])
+            window.collectionBehavior.insert(.fullScreenPrimary)
+            // An empty toolbar makes the title bar as tall as the sidebar's top band
+            // (`WindowSidebar.band`), so the traffic lights sit in its middle.
+            window.toolbar = NSToolbar()
+            window.toolbarStyle = .unified
             window.contentMinSize = SettingsView.size
-            window.contentMaxSize = SettingsView.comfortableSize
             window.setContentSize(SettingsView.openingSize(on: NSScreen.main?.visibleFrame.size))
         }
         window.isReleasedWhenClosed = false

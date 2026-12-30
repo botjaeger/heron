@@ -115,19 +115,19 @@ import Testing
         withDefaults { d in
             let s = AppSettings(defaults: d)
             s.showIcon = false; s.colourMode = .metric; s.setLabel(.cpu, false); s.spacing = .wide; s.warnRed = false; s.setLabel(.temperature, false)
-            s.setOverviewOrder([.battery, .cpu]); s.setHidden(.disk, true)
+            s.setOverviewOrder([.battery, .cpu]); s.setHidden(.disk, true); s.setTileHidden(.gpu, true)
             s.setStyle(.memory, .pressure); s.setStyle(.temperature, .ssd); s.setStyle(.fans, .percent)
             let again = AppSettings(defaults: d)
             #expect(
                 !again.showIcon && again.colourMode == .metric && !again.showsLabel(.cpu) && again.spacing == .wide && !again.warnRed && !again.showsLabel(.temperature)
                     && again.showsLabel(.gpu))
-            #expect(again.overviewOrder.prefix(2) == [.battery, .cpu] && again.hiddenSections == [.disk])
+            #expect(again.overviewOrder.prefix(2) == [.battery, .cpu] && again.hiddenSections == [.disk] && again.hiddenTiles == [.gpu])
             #expect(again.style(of: .memory) == .pressure && again.style(of: .temperature) == .ssd && again.style(of: .fans) == .percent)
             #expect(again.menuBarSensor == .ssd)
             s.reset()
             for fresh in [s, AppSettings(defaults: d)] {
                 #expect(fresh.showIcon && fresh.colourMode == .monochrome && fresh.showsLabel(.cpu) && fresh.spacing == .regular && fresh.warnRed && fresh.showsLabel(.temperature))
-                #expect(fresh.overviewOrder == OverviewPart.allCases && fresh.hiddenSections.isEmpty)
+                #expect(fresh.overviewOrder == OverviewPart.allCases && fresh.hiddenSections.isEmpty && fresh.hiddenTiles.isEmpty)
                 #expect(fresh.style(of: .memory) == .bar && fresh.style(of: .temperature) == .hottest)
             }
         }
@@ -140,12 +140,13 @@ import Testing
             d.set("yes", forKey: "showIcon")  // wrong type
             d.set(["disk", "nonsense", "disk", "cpu"], forKey: "overviewOrder")
             d.set(OverviewPart.allCases.map(\.rawValue), forKey: "hiddenSections")  // every section hidden
+            d.set(OverviewPart.allCases.map(\.rawValue), forKey: "hiddenTiles")
             // A style this version does not know, and one the kind does not offer.
             d.set(Data(#"[{"kind":"memory","enabled":true,"style":"sparkle"},{"kind":"cpu","enabled":true,"style":"rpm"}]"#.utf8), forKey: "menuItems")
             let s = AppSettings(defaults: d)
             #expect(s.colourMode == .monochrome && s.spacing == .regular && s.showIcon)
             #expect(s.overviewOrder == [.disk, .cpu, .gpu, .memory, .network, .ai, .sensors, .battery])
-            #expect(s.hiddenSections.isEmpty)
+            #expect(s.hiddenSections.isEmpty && s.hiddenTiles.isEmpty)
             #expect(s.menuItems.prefix(2).map(\.kind) == [.memory, .cpu] && s.isShown(.memory) && s.isShown(.cpu))
             #expect(s.style(of: .memory) == .bar && s.style(of: .cpu) == .bar)
         }

@@ -141,7 +141,7 @@ print(
     "charge limit", b.chargeLimit.map(pct) ?? (b.chargeLimitKnown ? "off" : "unknown (\(ChargeLimitSource.path))"))
 print("== Power adapter", b.adapter?.text ?? "none")
 if let g = gpu.sample() {
-    print("== GPU", g.name ?? "-", "device", pct(g.device), "renderer", g.renderer.map(pct) ?? "-", "tiler", g.tiler.map(pct) ?? "-")
+    print("== GPU", g.name ?? "-", "cores", g.cores.map(String.init) ?? "-", "device", pct(g.device), "renderer", g.renderer.map(pct) ?? "-", "tiler", g.tiler.map(pct) ?? "-")
 } else {
     print("== GPU unavailable")
 }

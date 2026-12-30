@@ -11,8 +11,6 @@ struct OverviewSection: View {
     var only: OverviewPart?
     /// heron-snap: the card drawn hovered with its "…" menu open.
     var debugMenu: OverviewPart?
-    /// Edit overview's preview: a click on a card opens its options instead of its panel.
-    var pick: ((OverviewPart) -> Void)?
     @Environment(Monitor.self) private var monitor
     @Environment(AppSettings.self) private var settings
     @Environment(DetailPanels.self) private var panels: DetailPanels?
@@ -66,7 +64,7 @@ struct OverviewSection: View {
         let aiModel = shown.contains(.ai) ? ai.map { AICardModel(ai: $0, settings: settings.aiUsage) } : nil
         VStack(spacing: 8) {
             if let only {
-                Card(trailingInset: 15, spacing: 10) { card(only, ai: aiModel) }
+                Card(trailingInset: 12, spacing: 8) { card(only, ai: aiModel) }
                     .overlay(alignment: .trailing) { Chevron(color: only.color, hot: Self.isHot(only, in: s)).padding(.trailing, 7) }
                     .overlay { if Self.isHot(only, in: s) { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.warning.opacity(0.45), lineWidth: 1) } }
                     .accessibilityElement(children: .ignore)
@@ -76,7 +74,7 @@ struct OverviewSection: View {
                     OverviewCardFrame(
                         part: part, open: panels?.open == part, focused: panels?.focused == part,
                         hot: Self.isHot(part, in: s), canHide: CardMenu.canHide(part, shown: shown),
-                        spokenValue: spokenValue(part, ai: aiModel), panels: panels, debugMenu: debugMenu == part, pick: pick
+                        spokenValue: spokenValue(part, ai: aiModel), panels: panels, debugMenu: debugMenu == part
                     ) {
                         card(part, ai: aiModel)
                     }
@@ -91,7 +89,7 @@ struct OverviewSection: View {
     /// the numbers arrive. AI usage has readings of its own.
     private func card(_ part: OverviewPart, ai model: AICardModel?) -> some View {
         let waiting = s.awaitingReadings && part != .ai
-        return VStack(alignment: .leading, spacing: 10) { cardContent(part, ai: model) }
+        return VStack(alignment: .leading, spacing: 8) { cardContent(part, ai: model) }
             .opacity(waiting ? 0 : 1)
             .overlayPreferenceValue(CardTitleAnchor.self) { anchor in
                 if waiting, let anchor {
@@ -132,7 +130,7 @@ struct OverviewSection: View {
                 "down \(Format.rate(s.network?.downBytesPerSecond ?? 0, bits: settings.networkInBits)), up \(Format.rate(s.network?.upBytesPerSecond ?? 0, bits: settings.networkInBits))"
         case .disk:
             guard let root = s.rootVolume else { return "–" }
-            return "\(Format.diskBytes(root.used)) used of \(Format.diskBytes(root.total))"
+            return "\(Format.diskBytes(root.available)) free of \(Format.diskBytes(root.total))"
         case .sensors:
             if let t = SensorSummary.cardTemperatures(settings.sensorCard, nameHottest: settings.nameHottest, in: s).first {
                 return "\(t.label) \(Format.temperature(t.celsius, unit: settings.temperatureUnit))"
@@ -145,30 +143,31 @@ struct OverviewSection: View {
 
     // MARK: Pieces
 
-    /// The tile, the title, an optional chip, and the "…" menu while the pointer is on the card.
-    private func title(_ part: OverviewPart, chip: (text: String, tint: Theme.Tint)? = nil) -> some View {
+    /// The tile, the title with an optional line under it, an optional chip, and the "…" menu while
+    /// the pointer is on the card.
+    private func title(_ part: OverviewPart, note: Text? = nil, chip: (text: String, tint: Theme.Tint)? = nil) -> some View {
         HStack(spacing: 8) {
             IconTile(part: part, battery: s.awaitingReadings ? nil : s.battery)
-            Text(part.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(part.titleColor).lineLimit(1)
-            if let chip {
-                Text(chip.text).font(.system(size: 11, weight: .semibold)).foregroundStyle(chip.tint.text)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(chip.tint.fill, in: Capsule())
-                    .fixedSize()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(part.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(part.titleColor).lineLimit(1).fixedSize()
+                    if let chip {
+                        Text(chip.text).font(.system(size: 11, weight: .semibold)).foregroundStyle(chip.tint.text)
+                            .padding(.horizontal, 7).padding(.vertical, 1)
+                            .background(chip.tint.fill, in: Capsule())
+                            .fixedSize()
+                    }
+                    CardMenuButton(part: part)
+                }
+                .frame(height: 17)
+                if let note { note.font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1) }
             }
-            CardMenuButton(part: part)
         }
         .frame(minHeight: 26)
         .anchorPreference(key: CardTitleAnchor.self, value: .bounds) { $0 }
     }
 
-    private func header(_ part: OverviewPart, _ number: String, unit: String = "", chip: (text: String, tint: Theme.Tint)? = nil) -> some View {
-        HStack {
-            title(part, chip: chip)
-            Spacer(minLength: 8)
-            BigNumber(number: number, unit: unit)
-        }
-    }
+    private func percent(_ fraction: Double) -> some View { BigNumber(number: wholePercent(fraction), unit: "%", unitColor: Theme.muted) }
 
     /// A temperature as every card writes it (`temperatureText`), nil without a reading.
     private func temperature(_ celsius: Double?) -> Text? { celsius.map { temperatureText($0, settings) } }
@@ -181,16 +180,7 @@ struct OverviewSection: View {
         return result
     }
 
-    private func sub(_ left: Text?, _ right: Text? = nil) -> some View {
-        HStack {
-            if let left { left.lineLimit(1) }
-            Spacer(minLength: 8)
-            if let right { right.lineLimit(1) }
-        }
-        .font(.system(size: 12)).foregroundStyle(Theme.muted)
-    }
-
-    /// "Top: Xcode · 74% of CPU" under a hot card, over a hairline.
+    /// "Top: Xcode · 74% of CPU" under a hot card, over a dashed rule.
     private func causeLine(_ cause: (name: String, value: String)) -> some View {
         HStack(spacing: 4) {  // a word space, so "Top: node · 16% of CPU" reads as one line
             Text("Top:")
@@ -200,30 +190,54 @@ struct OverviewSection: View {
         }
         .font(.system(size: 12)).foregroundStyle(Theme.muted)
         .padding(.top, 8)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.track).frame(height: 1) }
+        .overlay(alignment: .top) { DashedRule() }
     }
 
-    /// A value in the text colour, for the parts of a note that are numbers.
-    private func strong(_ text: String) -> Text { Text(text).font(Theme.number(12, weight: .medium)).foregroundStyle(Color.primary) }
-
     // MARK: Cards
+
+    /// The last minutes of a history as a small line in a card's title row.
+    private func spark(_ metrics: [(Metric, Color)], width: CGFloat) -> some View {
+        let series = metrics.map { (monitor.history.series(.metric($0.0), seconds: range, points: 60), $0.1) }
+        let share = metrics.first?.0 == .gpu
+        let top = share ? 1 : max(series.flatMap(\.0).max() ?? 0, 0.0001) * 1.1
+        let covered = metrics.first.map { TimeAxis.coverage(recorded: monitor.history.seconds(.metric($0.0)), range: range) } ?? 0
+        return TimeCovered(fraction: covered) {
+            ZStack {
+                ForEach(series.indices.reversed(), id: \.self) { i in
+                    if series[i].0.count > 1 { Sparkline(values: series[i].0, color: series[i].1, fixedMax: top, lineWidth: 1.4, fill: i == 0) }
+                }
+            }
+        }
+        .frame(height: 24)
+        .frame(maxWidth: width)
+    }
 
     @ViewBuilder private var cpuCard: some View {
         let user = s.cpu?.user ?? 0, system = s.cpu?.system ?? 0, total = s.cpu?.total ?? 0
         let trail = joined([temperature(SensorSummary.value(.cpu, in: s)), s.power?.cpu.map { Text(Format.watts($0)) }])
-        header(.cpu, wholePercent(total), unit: "%")
+        HStack {
+            title(.cpu)
+            Spacer(minLength: 8)
+            percent(total)
+        }
         UserSystemBars(
             total: monitor.history.series(.cpu, seconds: range, points: 60),
             system: monitor.history.series(.cpuSystem, seconds: range, points: 60),
-            user: user, systemNow: system, height: 40, trailing: trail, slots: 60)
+            user: user, systemNow: system, height: 36, trailing: trail, slots: 60)
     }
 
     @ViewBuilder private var gpuCard: some View {
-        let note = joined([temperature(SensorSummary.value(.gpu, in: s)), s.power?.gpu.map { Text(Format.watts($0)) }])
-        let fraction = s.gpu?.device ?? 0
-        header(.gpu, wholePercent(fraction), unit: "%")
-        Meter(fraction: fraction, color: Theme.gpu)
-        sub(note)
+        let hot = SensorSummary.value(.gpu, in: s)
+        let note = joined([
+            hot.map { Text(Format.temperature($0, unit: settings.temperatureUnit)).foregroundStyle(Warnings.isHot($0) ? Theme.warning : Theme.muted) },
+            s.power?.gpu.map { Text(Format.watts($0)) },
+        ])
+        HStack(spacing: 12) {
+            title(.gpu, note: note)
+            Spacer(minLength: 0)
+            spark([(.gpu, Theme.gpu)], width: 142)
+            percent(s.gpu?.device ?? 0)
+        }
     }
 
     /// Memory's chip after the title: the pressure level when it is not normal.
@@ -237,31 +251,30 @@ struct OverviewSection: View {
 
     @ViewBuilder private var memoryCard: some View {
         let m = s.memory
-        header(.memory, String(format: "%.1f", Double(m?.used ?? 0) / 1_073_741_824), unit: "/ \(Format.bytes(m?.total ?? 0))", chip: pressureChip)
-        MemoryRings(memory: m)
+        HStack {
+            title(.memory, chip: pressureChip)
+            Spacer(minLength: 8)
+            BigNumber(number: String(format: "%.1f", Double(m?.used ?? 0) / 1_073_741_824), unit: "of \(MemorySummary.installed(m?.total ?? 0))")
+        }
+        MemorySummary(memory: m)
     }
 
-    /// "↓ 31 KB/s  ↑ 8 KB/s" with arrow glyphs: download in the network colour, upload in the
-    /// second rate colour.
-    private func rate(_ icon: HeronIcon, _ text: String, _ color: Color) -> some View {
-        let parts = NumberParts.split(text)
-        return HStack(spacing: 3) {
-            HeronIconView(icon, size: 13, weight: 2.2)
-            BigNumber(number: parts.number, unit: parts.unit, size: 15, color: color, unitColor: color)
-        }
-        .foregroundStyle(color)
+    /// "↓ 31 KB/s" over "↑ 8 KB/s": download in the network colour, upload in the second rate colour.
+    private func rate(_ arrow: String, _ bytes: Double, _ color: Color) -> some View {
+        Text("\(arrow) \(Format.rate(bytes, bits: settings.networkInBits))").font(Theme.number(13, weight: .semibold)).foregroundStyle(color).lineLimit(1).fixedSize()
     }
 
     @ViewBuilder private var networkCard: some View {
-        let down = s.network?.downBytesPerSecond ?? 0, up = s.network?.upBytesPerSecond ?? 0
-        HStack {
+        HStack(spacing: 12) {
             title(.network)
-            Spacer(minLength: 8)
-            HStack(spacing: 8) {
-                rate(.arrowDown, Format.rate(down, bits: settings.networkInBits), Theme.network)
-                rate(.arrowUp, Format.rate(up, bits: settings.networkInBits), Theme.upload)
+            Spacer(minLength: 0)
+            spark([(.networkDown, Theme.network), (.networkUp, Theme.upload)], width: 80)
+            VStack(alignment: .trailing, spacing: 1) {
+                rate("↓", s.network?.downBytesPerSecond ?? 0, Theme.network)
+                rate("↑", s.network?.upBytesPerSecond ?? 0, Theme.upload)
             }
-            .layoutPriority(1)
+            // The rates change width each second: the line beside them keeps its place.
+            .frame(minWidth: 82, alignment: .trailing)
         }
     }
 
@@ -273,19 +286,19 @@ struct OverviewSection: View {
 
     @ViewBuilder private var diskCard: some View {
         let root = s.rootVolume
-        // "Read 388 MB/s · Write 2.2 MB/s": labels muted, numbers in the text colour.
-        let activity = Text("Read ") + strong(Format.rate(s.disk?.readBytesPerSecond ?? 0)) + Text(" · Write ") + strong(Format.rate(s.disk?.writeBytesPerSecond ?? 0))
-        let free = root.map { strong(Format.diskBytes($0.available)) + Text(" free") }
+        let full = root.map(Warnings.isNearlyFull) ?? false
         HStack {
             title(.disk)
             Spacer(minLength: 8)
             if let root {
-                let v = Self.usedOf(root.used, root.total)
-                BigNumber(number: v.number, unit: v.unit)
+                BigNumber(number: Format.diskBytes(root.available), unit: "free of \(Format.diskBytes(root.total))", color: full ? Theme.warning : .primary)
             }
         }
-        if let root { Meter(fraction: root.usedFraction, color: Warnings.color(volume: root)) }
-        sub(activity, free)
+        if let root { Meter(fraction: root.usedFraction, color: full ? Theme.warning : OverviewPart.disk.color) }
+        if let d = s.disk {
+            Text("Read \(Format.rate(d.readBytesPerSecond)) · Write \(Format.rate(d.writeBytesPerSecond))").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                .monospacedDigit().lineLimit(1)
+        }
     }
 
     private func fanSpeeds(_ number: String, unit: String) -> some View {
@@ -299,7 +312,7 @@ struct OverviewSection: View {
         HStack {
             title(.sensors)
             Spacer(minLength: 8)
-            // Sensors & fans › Settings › "Fan speed": each fan in the title row, or not at all.
+            // Settings › Menu Bar › Fans, Dropdown: each fan in the title row, or not at all.
             if settings.sensorCardFans, let rpm = FanSummary.rpm(fans) {
                 HStack(spacing: 4) {
                     SpinningFan(rpm: rpm).foregroundStyle(Theme.fan)
@@ -312,14 +325,14 @@ struct OverviewSection: View {
                 }
             }
         }
-        // Sensors & fans › Settings › Dropdown card: up to five, in the order picked.
+        // Settings › Menu Bar › Dropdown: up to five, in the order picked.
         let temps = SensorSummary.cardTemperatures(settings.sensorCard, nameHottest: settings.nameHottest, in: s)
         if temps.isEmpty {
             Text("This Mac does not report any temperature sensors to Heron.").font(.system(size: 12)).foregroundStyle(Theme.muted)
         } else {
-            HStack(alignment: .bottom, spacing: temps.count > 3 ? 14 : 22) {
+            HStack(alignment: .bottom, spacing: temps.count > 3 ? 14 : 26) {
                 ForEach(temps, id: \.item) { t in
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 1) {
                         // A named hottest sensor ("Hottest · CPU P-core 12") gives way first, and
                         // whole: "Hottest · CPU…" read as a cut-off reading, so it falls back to "Hottest".
                         ViewThatFits(in: .horizontal) {
@@ -327,7 +340,7 @@ struct OverviewSection: View {
                             Text(t.item == .hottest ? "Hottest" : t.label).lineLimit(1)
                         }
                         .font(.system(size: 11)).foregroundStyle(Theme.muted)
-                        Text(Format.temperature(t.celsius, unit: settings.temperatureUnit)).font(Theme.number(20))
+                        Text(Format.temperature(t.celsius, unit: settings.temperatureUnit)).font(Theme.number(19, weight: .semibold))
                             .foregroundStyle(Warnings.color(celsius: t.celsius)).fixedSize()
                     }
                     .layoutPriority(t.item == .hottest && settings.nameHottest ? 0 : 1)
@@ -339,16 +352,23 @@ struct OverviewSection: View {
 
     @ViewBuilder private var batteryCard: some View {
         if let b = s.battery, b.present {
-            header(.battery, wholePercent(b.percent), unit: "%")
+            HStack {
+                title(.battery, note: Text(BatteryStatus.text(b)))
+                Spacer(minLength: 8)
+                percent(b.percent)
+            }
             ChargeMeter(battery: b)
-            sub(Text(BatteryStatus.text(b)), b.maxCapacityFraction.map { Text("Health ") + strong(Format.percent($0)) })
         }
     }
 
-    /// The tile, "AI usage" and the summary pill; the rows and footer from `AICardBody`.
+    /// The tile, "AI Usage" over which limits these are, and the summary pill; the rows from `AICardBody`.
     @ViewBuilder private func aiCard(_ model: AICardModel?) -> some View {
         HStack {
-            title(.ai)
+            // Beside a long pill the count goes, whole: "Your chosen limits…" read as cut off.
+            ViewThatFits(in: .horizontal) {
+                title(.ai, note: model.map { Text($0.footer) })
+                title(.ai, note: model.map { Text($0.lead) })
+            }
             Spacer(minLength: 8)
             if settings.aiUsage.cardPill, let pill = model?.pill { AIPill(text: pill.text, tint: pill.tint) }
         }
@@ -358,9 +378,9 @@ struct OverviewSection: View {
 
 /// What the overview card's "…" menu does, as pure rules.
 enum CardMenu {
-    /// "Customize this card…": the section's page in the Heron window, with its options.
+    /// "Customize Card…": the section's page in the Heron window, with its options.
     static func route(_ part: OverviewPart) -> SettingsRoute { .options(part) }
-    /// "Hide from overview": never the last card the popover shows.
+    /// "Hide from Dropdown": never the last card the popover shows.
     static func canHide(_ part: OverviewPart, shown: [OverviewPart]) -> Bool { shown.contains(part) && shown.count > 1 }
 }
 
@@ -378,7 +398,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The "…" after a card's title: "Customize this card…" and "Hide from overview".
+/// The "…" after a card's title: "Customize Card…" and "Hide from Dropdown".
 struct CardMenuButton: View {
     var part: OverviewPart
     @Environment(\.cardMenu) private var state
@@ -392,12 +412,12 @@ struct CardMenuButton: View {
             Menu {
                 CardMenuItems(part: part, canHide: state.canHide)
             } label: {
-                Image(nsImage: HeronIcon.more.templateImage(size: 16, weight: 2.8))
+                Image(nsImage: HeronIcon.more.templateImage(size: 14, weight: 2.8))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .frame(width: 22, height: 22)
+            .frame(width: 24, height: 17)
             .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
             .foregroundStyle(Color.primary)
             .accessibilityLabel("\(part.title) card options")
@@ -443,9 +463,9 @@ struct CardMenuItems: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
-        Button("Customize this card…") { services.openSettings(CardMenu.route(part)) }
+        Button("Customize Card…") { services.openSettings(CardMenu.route(part)) }
         Divider()
-        Button("Hide from overview") { settings.setHidden(part, true) }.disabled(!canHide)
+        Button("Hide from Dropdown") { settings.setHidden(part, true) }.disabled(!canHide)
     }
 }
 
@@ -464,8 +484,6 @@ struct OverviewCardFrame<Content: View>: View {
     var panels: DetailPanels?
     /// heron-snap: drawn as under the pointer, with its "…" menu open.
     var debugMenu = false
-    /// In a preview: takes the click, and the card has no menu and no live controls.
-    var pick: ((OverviewPart) -> Void)?
     @ViewBuilder var content: Content
     @State private var pointerOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -476,8 +494,7 @@ struct OverviewCardFrame<Content: View>: View {
     static func ringed(hovered: Bool, open: Bool, focused: Bool) -> Bool { hovered || open || focused }
 
     var body: some View {
-        Card(trailingInset: 15, spacing: 10) { content }
-            .allowsHitTesting(pick == nil)
+        Card(trailingInset: 12, spacing: 8) { content }
             .overlay(alignment: .trailing) { Chevron(hovered: hovered, open: open, color: part.color, hot: hot).padding(.trailing, 7) }
             .overlay {
                 // The card under the pointer, the keyboard's or the one whose panel is open: a 2 pt
@@ -496,11 +513,11 @@ struct OverviewCardFrame<Content: View>: View {
             .overlay(alignment: .topLeading) {
                 if debugMenu { DrawnCardMenu(part: part, canHide: canHide).padding(.leading, 60).padding(.top, 46) }
             }
-            .environment(\.cardMenu, CardMenuState(shown: pick == nil && (hovered || focused), canHide: canHide))
+            .environment(\.cardMenu, CardMenuState(shown: hovered || focused, canHide: canHide))
             .contentShape(Rectangle())
             .onHover { pointerOn = $0 }
             .onTapGesture { act() }
-            .contextMenu { if pick == nil { CardMenuItems(part: part, canHide: canHide) } }
+            .contextMenu { CardMenuItems(part: part, canHide: canHide) }
             .background {
                 GeometryReader { geo in
                     // In the popover root's space, not `.global`: global is the popover WINDOW's
@@ -512,12 +529,12 @@ struct OverviewCardFrame<Content: View>: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(part.title), \(spokenValue), \(pick == nil ? "shows details" : "shows its options")")
+            .accessibilityLabel("\(part.title), \(spokenValue), shows details")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { act() }
     }
 
-    private func act() { if let pick { pick(part) } else { panels?.openNow(part) } }
+    private func act() { panels?.openNow(part) }
 }
 
 /// Where a card's title row sits, so a card still waiting for its readings draws the title alone

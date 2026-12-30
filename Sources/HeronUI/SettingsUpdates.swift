@@ -3,20 +3,19 @@ import SwiftUI
 
 // MARK: - Updates
 
-/// Settings › Updates: this version and whether it is the newest, Check Now, then the automatic
-/// update switches (installing needs checking) and the channel, with one line on what happens;
-/// under it What's New.
+/// Settings › Updates (Apple HIG boards): this version and whether it is the newest, Check Now; the
+/// automatic update switches (installing needs checking) and the beta channel; the release notes.
 struct UpdatesPane: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppServices.self) private var services
-    /// The pane's width, as laid out.
-    @State private var width: CGFloat = 0
+    /// The release notes are open over the pane.
+    @Binding var notes: Bool
 
     /// The status line under the version. "Up to date" only when the last check really found
     /// nothing; otherwise it says when Heron last looked.
     static func status(checking: Bool, lastCheck: Date?, foundNothing: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
         if checking { return "Checking for updates…" }
-        guard let lastCheck else { return "Not checked yet" }
+        guard let lastCheck else { return "Not checked yet." }
         let when: String
         if now.timeIntervalSince(lastCheck) < 60 {
             when = "just now"
@@ -27,7 +26,7 @@ struct UpdatesPane: View {
         } else {
             when = "on \(lastCheck.formatted(date: .abbreviated, time: .shortened))"
         }
-        return foundNothing ? "Heron is up to date · checked \(when)" : "Last checked \(when)"
+        return foundNothing ? "Up to date. Checked \(when)." : "Last checked \(when)."
     }
 
     enum Does { case check, install, restart, none }
@@ -50,108 +49,17 @@ struct UpdatesPane: View {
     /// so turning checks off turns installing off too.
     static func switches(settingChecks checks: Bool, installs: Bool) -> (checks: Bool, installs: Bool) { (checks, checks && installs) }
 
-    /// The one line under the switches: what happens when an update comes out.
-    static func flowHint(checks: Bool, installs: Bool) -> String {
-        if !checks { return "Heron will not look for updates. Use Check Now when you want one." }
-        return installs
-            ? "When an update comes out, Heron installs it the next time you quit. What’s New shows what changed."
-            : "When an update comes out, Heron marks its menu bar icon and asks before installing."
-    }
-
     var body: some View {
-        let available = services.updaterAvailable
-        VStack(alignment: .leading, spacing: 18) {
-            if !available {
-                // Without a signing key Sparkle never starts; switches that cannot change anything stay off.
-                Text("Updates are off in this build. It was made without an update feed and signing key.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 14) {
-                version(available: available)
-                DashedRule()
-                automatic.disabled(!available)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 18)
-            .paperSheet(Theme.sheet)
-            WhatsNewSection(narrow: narrow).id(SettingsRoute.whatsNewID)
-        }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = $0
-        }
-    }
-
-    private var narrow: Bool { width > 0 && width < SettingsPaneView.wide }
-
-    /// The green "up to date" mark, here and in About: only when the last check really found
-    /// nothing and no update step (a failed check, a download) has its own line to show.
-    static func upToDate(_ update: UpdateState, checking: Bool, lastCheck: Date?, foundNothing: Bool) -> Bool {
-        update.statusLine == nil && !checking && foundNothing && lastCheck != nil
-    }
-
-    /// The version in the display face and the status line beside the mark, then Check Now (or the
-    /// update's own step) and the waiting version's notes.
-    private func version(available: Bool) -> some View {
-        let update = services.update
-        let upToDate = Self.upToDate(update, checking: services.checkingForUpdates, lastCheck: services.lastUpdateCheck, foundNothing: services.lastCheckFoundNothing)
-        let action = Self.action(update, checking: services.checkingForUpdates)
-        return HStack(spacing: 14) {
-            HeronMark(size: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Heron \(services.appVersion)").font(Theme.display(22)).monospacedDigit().lineLimit(1)
-                    .help("Build \(services.buildNumber)")
-                HStack(spacing: 6) {
-                    Circle().fill(update.offer != nil ? Theme.accent : (upToDate ? Theme.memory : Theme.muted)).frame(width: 7, height: 7).accessibilityHidden(true)
-                    Text(Self.line(services))
-                        .font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                if let progress = update.progress {
-                    ProgressView(value: progress).frame(maxWidth: 360).accessibilityLabel(update.statusLine ?? "Downloading")
-                }
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 10) {
-                if update.offer != nil {
-                    Button("Update…") { services.showUpdate() }
-                }
-                Button(action.title) {
-                    switch action.does {
-                    case .check:
-                        services.checkingForUpdates = true
-                        services.checkForUpdates()
-                    case .install: services.installUpdate()
-                    case .restart: services.restartToUpdate()
-                    case .none: break
-                    }
-                }
-                .buttonStyle(PaperButtonStyle(primary: true))
-                .keyboardShortcut(.defaultAction)
-                .disabled(!available || action.does == .none)
-            }
-            .fixedSize()
-        }
-    }
-
-    /// The update's own step, else when Heron last looked (General says the same).
-    @MainActor static func line(_ services: AppServices) -> String {
-        services.update.statusLine
-            ?? status(checking: services.checkingForUpdates, lastCheck: services.lastUpdateCheck, foundNothing: services.lastCheckFoundNothing)
-    }
-
-    /// Check, Install and Channel, side by side (one under the other in a narrow window), and what
-    /// they mean together.
-    private var automatic: some View {
         @Bindable var settings = settings
+        let available = services.updaterAvailable
         let checks = services.automaticallyChecksForUpdates
         let installs = checks && services.automaticallyDownloadsUpdates
-        let layout = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
-        return VStack(alignment: .leading, spacing: 12) {
-            layout {
-                cell("Check automatically", "Once a day. Updates are signed, so only real ones install.") {
+        PageGroup { version(available: available) }
+        PageGroup("Automatic Updates") {
+            Group {
+                SettingsRow(title: "Check for updates", subtitle: "Once a day", first: true) {
                     SettingsSwitch(
-                        title: "Check automatically",
+                        title: "Check for updates",
                         isOn: Binding(
                             get: { checks },
                             set: { on in
@@ -160,35 +68,88 @@ struct UpdatesPane: View {
                                 if next.installs != services.automaticallyDownloadsUpdates { services.setAutomaticDownloads(next.installs) }
                             }))
                 }
-                DashedRule(vertical: !narrow)
-                // Greyed with its reason while checking is off: installing needs checking.
-                cell("Install automatically", checks ? "Downloads in the background, installs when you quit Heron." : "Needs “Check automatically”.") {
-                    SettingsSwitch(title: "Install automatically", isOn: Binding(get: { installs }, set: { services.setAutomaticDownloads($0) }))
-                        .disabled(!checks)
+                // Greyed while checking is off: installing needs checking.
+                SettingsRow(title: "Install updates", subtitle: "When you quit Heron") {
+                    SettingsSwitch(title: "Install updates", isOn: Binding(get: { installs }, set: { services.setAutomaticDownloads($0) }))
                 }
+                .disabled(!checks)
                 .opacity(checks ? 1 : 0.45)
-                DashedRule(vertical: !narrow)
-                cell("Channel", settings.betaUpdates ? "New features earlier; may have rough edges." : "Tested releases only.") {
-                    SettingsSegments(title: "Channel", selection: $settings.betaUpdates, options: [(false, "Stable"), (true, "Beta")])
-                }
+                SettingsRow(title: "Get beta versions") { SettingsSwitch(title: "Get beta versions", isOn: $settings.betaUpdates) }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Text(Self.flowHint(checks: checks, installs: installs))
-                .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            // Without a signing key Sparkle never starts; switches that cannot change anything stay off.
+            .disabled(!available)
+            .opacity(available ? 1 : 0.45)
+        }
+        PageGroup {
+            SettingsRow(title: "What’s new in Heron", first: true) { Button("Release Notes…") { notes = true }.fixedSize() }
+        }
+        .sheet(isPresented: $notes) { ReleaseNotesSheet { notes = false } }
+    }
+
+    /// The green "up to date" mark, here and in About: only when the last check really found
+    /// nothing and no update step (a failed check, a download) has its own line to show.
+    static func upToDate(_ update: UpdateState, checking: Bool, lastCheck: Date?, foundNothing: Bool) -> Bool {
+        update.statusLine == nil && !checking && foundNothing && lastCheck != nil
+    }
+
+    /// The version and where it stands, then Check Now (or the update's own step) and the waiting
+    /// version's window.
+    private func version(available: Bool) -> some View {
+        let update = services.update
+        let action = Self.action(update, checking: services.checkingForUpdates)
+        return VStack(alignment: .leading, spacing: 0) {
+            SettingsRow(
+                title: "Heron \(services.appVersion)", subtitle: available ? Self.line(services) : "Updates are off in this build. It has no update feed.", first: true
+            ) {
+                HStack(spacing: 10) {
+                    if update.offer != nil { Button("Update…") { services.showUpdate() } }
+                    Button(action.title) {
+                        switch action.does {
+                        case .check:
+                            services.checkingForUpdates = true
+                            services.checkForUpdates()
+                        case .install: services.installUpdate()
+                        case .restart: services.restartToUpdate()
+                        case .none: break
+                        }
+                    }
+                    .buttonStyle(PaperButtonStyle(primary: action.does == .install || action.does == .restart))
+                    .disabled(!available || action.does == .none)
+                }
+                .fixedSize()
+            }
+            .help("Build \(services.buildNumber)")
+            if let progress = update.progress {
+                ProgressView(value: progress).padding(.horizontal, 14).padding(.bottom, 10).accessibilityLabel(update.statusLine ?? "Downloading")
+            }
         }
     }
 
-    private func cell<Control: View>(_ title: String, _ note: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(note).font(.system(size: 12)).foregroundStyle(Theme.muted)
+    /// The update's own step, else when Heron last looked (General says the same).
+    @MainActor static func line(_ services: AppServices) -> String {
+        services.update.statusLine
+            ?? status(checking: services.checkingForUpdates, lastCheck: services.lastUpdateCheck, foundNothing: services.lastCheckFoundNothing)
+    }
+}
+
+/// The release notes over Settings › Updates.
+public struct ReleaseNotesSheet: View {
+    var done: () -> Void
+    public init(done: @escaping () -> Void) { self.done = done }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What’s New in Heron").font(Theme.display(22)).accessibilityAddTraits(.isHeader)
+            WhatsNewSection()
+            HStack {
+                Spacer(minLength: 0)
+                Button("Done", action: done).buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            control().fixedSize()
         }
-        .frame(maxWidth: .infinity)
+        .padding(20)
+        .frame(width: 640)
+        // One button, so Escape closes the sheet as Done does.
+        .onExitCommand(perform: done)
+        .background(Theme.sheet)
     }
 }
 

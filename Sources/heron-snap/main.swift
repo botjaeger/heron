@@ -204,32 +204,25 @@ MainActor.assumeIsolated {
     // The panel while that history is open: its row stays lit, like a menu item with its submenu.
     render(PopoverView(kind: .cpu), "panel-cpu-history-open")
     panels.closeAll()
-    // Settings, every pane at the window's size. Then Overview with a custom order and a hidden
-    // section (the last one moved outlined is not shown: that is per-window state), a search that
-    // filters the sidebar, and one that matches nothing.
-    let settingsSize = SettingsView.size
+    // The Heron window, whole: every page and pane at its opening size and at its smallest, then
+    // the states only one of them has.
+    let sizes: [(String, CGSize)] = [("", SettingsView.comfortableSize), ("-small", SettingsView.size)]
+    @MainActor func window(_ route: SettingsRoute, _ name: String, query: String = "", snapshot: Snapshot? = nil, height: CGFloat? = nil, small: Bool = true) {
+        for (suffix, size) in small ? sizes : [sizes[0]] {
+            render(SettingsView(route: route, query: query, snapshot: snapshot), name + suffix, width: size.width, height: height ?? size.height)
+        }
+    }
     // The design's sample menu bar: three bars, the hottest sensor, free disk space.
     for kind in [MenuItemKind.cpu, .gpu, .memory, .temperature, .disk] { settings.setShown(kind, true) }
+    window(.open(.overview), "page-overview")
+    for part in HeronPage.hardware { window(.open(.section(part)), "page-\(part.rawValue)") }
     for pane in SettingsPane.allCases {
-        render(SettingsView(pane: pane), "settings-\(pane.rawValue)", width: settingsSize.width, height: settingsSize.height)
+        window(SettingsRoute(pane), "settings-\(pane.rawValue)")
+        window(SettingsRoute(pane), "settings-\(pane.rawValue)-whole", height: 1_300, small: false)
     }
-    // The Heron window's pages: Overview and each hardware page at the window's size, and each
-    // page whole (taller than the window, which scrolls); then Sensors & fans with the fans near
-    // full speed and at idle.
-    render(SettingsView(page: .overview), "page-overview", width: settingsSize.width, height: settingsSize.height)
-    for part in HeronPage.hardware {
-        render(SettingsView(page: .section(part)), "page-\(part.rawValue)", width: settingsSize.width, height: settingsSize.height)
-        render(SettingsView(page: .section(part)), "page-\(part.rawValue)-whole", width: settingsSize.width, height: 1300)
-    }
-    // The window at its comfortable (largest, opening) size: the pages follow the width.
-    let wide = SettingsView.comfortableSize
-    render(SettingsView(page: .overview), "page-overview-wide", width: wide.width, height: wide.height)
-    for part in HeronPage.hardware {
-        render(SettingsView(page: .section(part)), "page-\(part.rawValue)-wide", width: wide.width, height: wide.height)
-    }
-    for pane in SettingsPane.allCases {
-        render(SettingsView(pane: pane), "settings-\(pane.rawValue)-wide", width: wide.width, height: wide.height)
-    }
+    settings.sidebarHidden = true
+    window(.open(.overview), "window-sidebar-hidden")
+    settings.sidebarHidden = false
     if let fan = monitor.snapshot.fans.first {
         for (name, share) in [("near-max", 0.95), ("idle", 0.2)] {
             var fans = monitor.snapshot
@@ -238,41 +231,20 @@ MainActor.assumeIsolated {
                 f.id = 200 + i; f.name = i == 0 ? "Left" : "Right"; f.maxRPM = max(f.maxRPM, 6_000); f.rpm = f.maxRPM * share
                 return f
             }
-            render(DetailPage(part: .sensors, snapshot: fans).frame(width: settingsSize.width - SettingsView.sidebarWidth, height: 700), "page-sensors-fans-\(name)")
+            window(.open(.section(.sensors)), "page-sensors-fans-\(name)", snapshot: fans, small: false)
         }
     }
-    // Edit overview, and each hardware page's Settings side, at both window sizes; the page alone and
-    // whole, for what the smallest window scrolls to.
-    let alone = settingsSize.width - SettingsView.sidebarWidth
-    render(HeronOverviewPage(editing: .constant(true)).heronPageAlone().frame(width: alone, height: 1_700), "page-overview-edit-whole")
-    for part in HeronPage.hardware {
-        render(DetailPage(part: part, options: .constant(true)).heronPageAlone().frame(width: alone, height: 2_000), "page-\(part.rawValue)-settings-whole")
-    }
-    render(SettingsPaneView(pane: .general, choose: { _ in }).heronPageAlone().frame(width: alone, height: 1_000), "settings-general-whole")
-    render(SettingsPaneView(pane: .updates, choose: { _ in }).heronPageAlone().frame(width: alone, height: 1_000), "settings-updates-whole")
-    for (name, size) in [("", settingsSize), ("-wide", wide)] {
-        render(SettingsView(page: .overview, editing: true), "page-overview-edit\(name)", width: size.width, height: size.height)
-        for part in HeronPage.hardware {
-            render(SettingsView(page: .section(part), editing: true), "page-\(part.rawValue)-settings\(name)", width: size.width, height: size.height)
-        }
-    }
-    settings.setOverviewOrder([.cpu, .memory, .gpu, .network, .disk, .sensors, .battery])
-    settings.setHidden(.disk, true); settings.setHidden(.gpu, true)
-    render(SettingsView(page: .overview, editing: true), "page-overview-edit-hidden-wide", width: wide.width, height: wide.height)
-    for part in OverviewPart.allCases where part != .cpu { settings.setHidden(part, true) }
-    render(SettingsView(page: .overview, editing: true), "page-overview-edit-last-tile", width: settingsSize.width, height: settingsSize.height)
-    for part in OverviewPart.allCases { settings.setHidden(part, false) }
-    settings.setOverviewOrder(OverviewPart.allCases)
-    // Processor without its cores and processes: both switches change this page and its panel.
+    // Edit overview: every tile, some off, one left.
+    window(.editOverview, "page-overview-edit")
+    settings.setTileHidden(.disk, true); settings.setTileHidden(.gpu, true)
+    window(.editOverview, "page-overview-edit-hidden", small: false)
+    for part in OverviewPart.allCases where part != .cpu { settings.setTileHidden(part, true) }
+    window(.editOverview, "page-overview-edit-last-tile", small: false)
+    for part in OverviewPart.allCases { settings.setTileHidden(part, false) }
+    // Processor without its cores and processes; a chip with 28 cores; a Mac with 20 volumes.
     settings.showCores = false; settings.showCPUProcesses = false
-    render(SettingsView(page: .section(.cpu), editing: true), "page-cpu-settings-off-wide", width: wide.width, height: wide.height)
+    window(.open(.section(.cpu)), "page-cpu-off", small: false)
     settings.showCores = true; settings.showCPUProcesses = true
-    // Its card hidden from the dropdown; the chart on a core; a chip with 28 cores; a Mac with 20 volumes.
-    settings.setHidden(.cpu, true); settings.setShown(.cpu, false)
-    render(SettingsView(page: .section(.cpu), editing: true), "page-cpu-settings-hidden-wide", width: wide.width, height: wide.height)
-    settings.setHidden(.cpu, false); settings.setShown(.cpu, true)
-    let wideAlone = wide.width - SettingsView.sidebarWidth
-    render(DetailPage(part: .cpu, core: 1).heronPageAlone().frame(width: wideAlone, height: wide.height), "page-cpu-core-wide")
     var large = monitor.snapshot
     if let cpu = large.cpu {
         let cores = (0..<28).map { CoreLoad(id: $0, kind: $0 < 8 ? .efficiency : .performance, load: Double(($0 * 37) % 100) / 100) }
@@ -285,45 +257,51 @@ MainActor.assumeIsolated {
             return v
         }
     }
-    for (name, width) in [("", alone), ("-wide", wideAlone)] {
-        render(DetailPage(part: .cpu, snapshot: large).heronPageAlone().frame(width: width, height: wide.height), "page-cpu-many-cores\(name)")
-        render(DetailPage(part: .disk, snapshot: large).heronPageAlone().frame(width: width, height: 1_300), "page-disk-many-volumes\(name)")
-    }
+    window(.open(.section(.cpu)), "page-cpu-many-cores", snapshot: large)
+    window(.open(.section(.disk)), "page-disk-many-volumes", snapshot: large, height: 1_300)
+    render(PopoverView(kind: .cpu, snapshot: large), "panel-cpu-many-cores")
+    render(PopoverView(kind: .disk, snapshot: large), "panel-disk-many-volumes")
+    // Every reading extreme at once.
+    window(.open(.overview), "wild-page-overview", snapshot: wild)
+    window(.open(.section(.network)), "wild-page-network", snapshot: wild)
+    window(.open(.section(.sensors)), "wild-page-sensors", snapshot: wild)
     // The Sensors card with five temperatures, no fan speed and the hottest sensor named.
     settings.sensorCard = Array(SensorSummary.cardItems(in: monitor.snapshot).prefix(SensorCardItem.limit))
     settings.sensorCardFans = false
     settings.nameHottest = true
     render(PopoverView(kind: .overview), "popover-overview-sensors-five-named")
-    render(SettingsView(page: .section(.sensors), editing: true), "page-sensors-settings-five-named", width: settingsSize.width, height: settingsSize.height)
-    // Alerts: notifications turned off, and never asked; a rule that is off selected first.
+    // Alerts: notifications turned off, and never asked; a rule that is off first; no rules.
     services.notificationPermission = .denied
-    render(SettingsView(pane: .alerts), "settings-alerts-denied", width: settingsSize.width, height: settingsSize.height)
+    window(SettingsRoute(.alerts), "settings-alerts-denied", small: false)
     services.notificationPermission = .notAsked
     settings.alertRules = [AlertRule.defaults[4]] + AlertRule.defaults.prefix(4)
-    render(SettingsView(pane: .alerts), "settings-alerts-not-asked-off-rule", width: settingsSize.width, height: settingsSize.height)
-    settings.alertRules = AlertRule.defaults
+    window(SettingsRoute(.alerts), "settings-alerts-not-asked-off-rule", small: false)
+    settings.alertRules = []
     services.notificationPermission = .allowed
+    window(SettingsRoute(.alerts), "settings-alerts-no-rules", small: false)
+    settings.alertRules = AlertRule.defaults
     // Recent: three notifications Heron sent, today, yesterday and days ago (local time).
     settings.recordAlert(title: "Battery at 20%", body: "Plug in soon", at: Date().addingTimeInterval(-86_400 * 3))
     settings.recordAlert(title: "CPU busy for a minute", body: "Above 90% for 60 s", at: Date().addingTimeInterval(-86_400))
     settings.recordAlert(title: "Claude weekly limit runs low", body: "24% left", at: Date().addingTimeInterval(-600))
-    render(SettingsView(pane: .alerts), "settings-alerts-recent", width: settingsSize.width, height: 1100)
+    window(SettingsRoute(.alerts), "settings-alerts-recent", height: 1_100)
     settings.clearRecentAlerts()
     render(PaperConfirm(title: "Reset all settings?", message: "Menu bar items, alerts and every other setting go back to their defaults.", action: "Reset"), "dialog-reset")
     // Updates: checks off (installing off and disabled), checking now, and a build without Sparkle.
+    let updates = SettingsRoute(.updates)
     services.automaticallyChecksForUpdates = false
-    render(SettingsView(pane: .updates), "settings-updates-checks-off", width: settingsSize.width, height: settingsSize.height)
+    window(updates, "settings-updates-checks-off", small: false)
     services.automaticallyChecksForUpdates = true
     services.automaticallyDownloadsUpdates = true
     services.checkingForUpdates = true
-    render(SettingsView(pane: .updates), "settings-updates-checking-installs", width: settingsSize.width, height: settingsSize.height)
+    window(updates, "settings-updates-checking-installs", small: false)
     services.checkingForUpdates = false
     services.automaticallyDownloadsUpdates = false
     services.lastCheckFoundNothing = false
     services.lastUpdateCheck = Date().addingTimeInterval(-86_400 * 3)
-    render(SettingsView(pane: .updates), "settings-updates-last-checked", width: settingsSize.width, height: settingsSize.height)
+    window(updates, "settings-updates-last-checked", small: false)
     services.updaterAvailable = false
-    render(SettingsView(pane: .updates), "settings-updates-off-in-build", width: settingsSize.width, height: settingsSize.height)
+    window(updates, "settings-updates-off-in-build", small: false)
     services.updaterAvailable = true
     services.lastCheckFoundNothing = true
     services.lastUpdateCheck = Date()
@@ -339,35 +317,29 @@ MainActor.assumeIsolated {
     ]
     for (name, state) in updateStates {
         services.update = state
-        render(SettingsView(pane: .updates), "settings-updates-\(name)", width: settingsSize.width, height: settingsSize.height)
-        render(SettingsView(pane: .updates), "settings-updates-\(name)-wide", width: wide.width, height: wide.height)
+        window(updates, "settings-updates-\(name)")
         if state.offer != nil { render(UpdateView(), "update-window-\(name)") }
     }
     services.update = .available(offer)
     render(PopoverView(kind: .overview), "popover-overview-update")
-    render(SettingsView(about: true), "about-update", width: settingsSize.width, height: settingsSize.height)
+    window(.aboutPage, "about-update", small: false)
     render(MenuBarRow(settings: settings, snapshot: monitor.snapshot, history: monitor.history, updateWaiting: true).padding(6), "menubar-update")
     services.update = .ready(offer)
     render(PopoverView(kind: .overview), "popover-overview-update-ready")
     services.update = .idle
-    // Settings › Menu Bar with each item selected (Temperature: the design's second board); then
-    // CPU without its label, a hidden item selected, and metric colours.
-    for kind in MenuItemKind.allCases where kind != .cpu {
-        render(SettingsView(pane: .menuBar, menuBarItem: kind), "settings-menubar-\(kind.rawValue)", width: settingsSize.width, height: settingsSize.height)
-    }
-    settings.setLabel(.cpu, false)
-    render(SettingsView(pane: .menuBar), "settings-menubar-cpu-no-label", width: settingsSize.width, height: settingsSize.height)
-    settings.setLabel(.cpu, true)
-    settings.colourMode = .metric
-    render(SettingsView(pane: .menuBar, menuBarItem: .fans), "settings-menubar-fans-hidden-metric", width: settingsSize.width, height: settingsSize.height)
-    settings.colourMode = .monochrome
     settings.sensorCard = SensorCardItem.defaults; settings.sensorCardFans = true; settings.nameHottest = false
-    render(SettingsView(pane: .menuBar, query: "spac"), "settings-search-spacing", width: settingsSize.width, height: settingsSize.height)
-    render(SettingsView(pane: .general, query: "zzz"), "settings-search-none", width: settingsSize.width, height: settingsSize.height)
-    // Larger than the minimum, and °F with red on (the Menu Bar caption names the unit).
+    // The menu bar's items: none shown, metric colours; the search with results and without.
+    let shown = settings.menuItems
+    for kind in MenuItemKind.allCases { settings.setShown(kind, false) }
+    window(SettingsRoute(.menuBar), "settings-menuBar-none", small: false)
+    for item in shown { settings.setShown(item.kind, item.enabled) }
+    settings.colourMode = .metric
+    window(SettingsRoute(.menuBar), "settings-menuBar-metric", small: false)
+    settings.colourMode = .monochrome
+    window(SettingsRoute(.menuBar), "settings-search-spacing", query: "spac", small: false)
+    window(.open(.overview), "settings-search-none", query: "zzz", small: false)
     settings.temperatureUnit = .fahrenheit
-    render(SettingsView(pane: .menuBar), "settings-menubar-large-fahrenheit", width: 1200, height: 900)
-    render(SettingsView(pane: .general), "settings-general-fahrenheit", width: settingsSize.width, height: settingsSize.height)
+    window(SettingsRoute(.general), "settings-general-fahrenheit", small: false)
     settings.temperatureUnit = .celsius
     // The first run: welcome; the items all ticked (as "Continue" leaves them), the design's
     // sample, an item wide enough for the notch advice, and none (the icon alone); the alerts with
@@ -390,18 +362,12 @@ MainActor.assumeIsolated {
     }
     render(OnboardingView(step: 2), "onboarding-alerts-off")
     settings.alertRules = AlertRule.defaults
-    render(SettingsView(pane: .updates, whatsNew: true), "settings-whats-new", width: settingsSize.width, height: settingsSize.height)
-    // About: up to date (checked just now), last checked days ago, a build without Sparkle; and
-    // its Acknowledgements sheet.
-    render(SettingsView(about: true), "about", width: settingsSize.width, height: settingsSize.height)
-    services.lastCheckFoundNothing = false
-    services.lastUpdateCheck = Date().addingTimeInterval(-86_400 * 3)
-    render(SettingsView(about: true), "about-last-checked", width: settingsSize.width, height: settingsSize.height)
+    render(ReleaseNotesSheet {}, "sheet-release-notes")
+    // About: up to date (checked just now), a build without Sparkle; and its Acknowledgements sheet.
+    window(.aboutPage, "about")
     services.updaterAvailable = false
-    render(SettingsView(about: true), "about-updates-off", width: settingsSize.width, height: settingsSize.height)
+    window(.aboutPage, "about-updates-off", small: false)
     services.updaterAvailable = true
-    services.lastCheckFoundNothing = true
-    services.lastUpdateCheck = Date()
     render(AboutView(noticesOnly: true), "about-acknowledgements")
     // The card's "…" menu drawn open; the CPU panel with every core at 100% (the legend keeps
     // "10 Performance 100%" whole); the new histories: GPU renderer and swap.

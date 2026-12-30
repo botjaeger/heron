@@ -5,12 +5,11 @@ import Testing
 @testable import HeronCore
 @testable import HeronUI
 
-/// Settings › AI Usage: its pane, thresholds, the borrow buttons, the shortcut, the command line.
+/// Settings › AI Accounts: its pane, thresholds, the borrow buttons, the shortcut, the command line.
 @Suite struct SettingsAIUsageTests {
-    @Test func thePaneIsListedAfterMenuBarAndOwnsTheSetting() {
-        #expect(SettingsPane.sidebar.firstIndex(of: .aiUsage) == SettingsPane.sidebar.firstIndex(of: .menuBar).map { $0 + 1 })
+    @Test func thePaneOwnsTheSetting() {
         #expect(SettingsPane.aiUsage.keys.contains("aiUsage"))
-        #expect(SettingsPane.aiUsage.title == "AI Usage")
+        #expect(SettingsPane.aiUsage.title == "AI Accounts")
         #expect(SettingsPane.matching("privacy mode") == [.general])  // covers every window, not only AI
         #expect(SettingsPane.matching("device code").isEmpty == false)
         #expect(SettingsRoute.aiUsage(account: "x").pane == .aiUsage && SettingsRoute.aiUsage(account: "x").account == "x")
@@ -51,45 +50,58 @@ import Testing
                 let start = AIThresholds(warning: w, critical: c)
                 #expect(valid(start))
                 for step in [-5, 5] {
-                    #expect(valid(AIUsagePane.settingWarning(start, to: start.warning + step)), "\(start) warning \(step)")
-                    #expect(valid(AIUsagePane.settingCritical(start, to: start.critical + step)), "\(start) critical \(step)")
+                    #expect(valid(AIAccountsPane.settingWarning(start, to: start.warning + step)), "\(start) warning \(step)")
+                    #expect(valid(AIAccountsPane.settingCritical(start, to: start.critical + step)), "\(start) critical \(step)")
                 }
             }
         }
         // Lowering Warning to 20 pulls Critical under it.
-        #expect(AIUsagePane.settingWarning(AIThresholds(warning: 30, critical: 25), to: 20) == AIThresholds(warning: 20, critical: 15))
+        #expect(AIAccountsPane.settingWarning(AIThresholds(warning: 30, critical: 25), to: 20) == AIThresholds(warning: 20, critical: 15))
+    }
+
+    /// Critical at offers only amounts under Low at, and every one it offers is kept as picked.
+    @Test func criticalOffersOnlyAmountsUnderLow() {
+        for low in AIAccountsPane.lowChoices {
+            let t = AIThresholds(warning: low, critical: 5)
+            let offered = AIAccountsPane.criticalChoices(t)
+            #expect(!offered.isEmpty && offered.allSatisfy { $0 < low }, "\(low): \(offered)")
+            for c in offered {
+                #expect(AIAccountsPane.settingCritical(t, to: c) == AIThresholds(warning: low, critical: c) && AIAccountsPane.settingCritical(t, to: c).critical == c)
+            }
+        }
+        #expect(AIAccountsPane.lowChoices.first == AIThresholds.warningRange.lowerBound && AIAccountsPane.lowChoices.last == AIThresholds.warningRange.upperBound)
     }
 
     @Test func borrowButtonsShowOnlyForACLISignedInHereAndNotYetAdded() {
         let none = AICLIPresence(claudeCode: false, codex: false), both = AICLIPresence(claudeCode: true, codex: true)
-        #expect(AIUsagePane.borrowable(none, accounts: []).isEmpty)
-        #expect(AIUsagePane.borrowable(AICLIPresence(claudeCode: true, codex: false), accounts: []) == [.claude])
-        #expect(AIUsagePane.borrowable(AICLIPresence(claudeCode: false, codex: true), accounts: []) == [.codex])
-        #expect(AIUsagePane.borrowable(both, accounts: []) == [.claude, .codex])
+        #expect(AIAccountsPane.borrowable(none, accounts: []).isEmpty)
+        #expect(AIAccountsPane.borrowable(AICLIPresence(claudeCode: true, codex: false), accounts: []) == [.claude])
+        #expect(AIAccountsPane.borrowable(AICLIPresence(claudeCode: false, codex: true), accounts: []) == [.codex])
+        #expect(AIAccountsPane.borrowable(both, accounts: []) == [.claude, .codex])
         let borrowed = AIAccount(provider: .claude, label: "Claude Code", signIn: .borrowed, extras: ["identity": "borrowed:claude"])
-        #expect(AIUsagePane.borrowable(both, accounts: [borrowed]) == [.codex])
+        #expect(AIAccountsPane.borrowable(both, accounts: [borrowed]) == [.codex])
         let codex = AIAccount(provider: .codex, label: "Codex", signIn: .borrowed, extras: ["identity": "borrowed:codex"])
-        #expect(AIUsagePane.borrowable(both, accounts: [codex]) == [.claude])
+        #expect(AIAccountsPane.borrowable(both, accounts: [codex]) == [.claude])
         let all = AICLIPresence(claudeCode: true, codex: true, antigravity: true)
-        #expect(AIUsagePane.borrowable(all, accounts: []) == [.claude, .codex, .antigravity])
+        #expect(AIAccountsPane.borrowable(all, accounts: []) == [.claude, .codex, .antigravity])
         let antigravity = AIAccount(provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed, extras: ["identity": "borrowed:antigravity"])
-        #expect(AIUsagePane.borrowable(all, accounts: [antigravity]) == [.claude, .codex])
+        #expect(AIAccountsPane.borrowable(all, accounts: [antigravity]) == [.claude, .codex])
         // Heron's own Claude sign-in does not hide the borrow button.
         let own = AIAccount(provider: .claude, label: "me@example.com", signIn: .oauth, extras: ["identity": "u/o"])
-        #expect(AIUsagePane.borrowable(both, accounts: [own]) == [.claude, .codex])
+        #expect(AIAccountsPane.borrowable(both, accounts: [own]) == [.claude, .codex])
     }
 
     @Test func accountRowsSayHowTheySignInAndTheirState() {
-        let claude = AIAccount(provider: .claude, label: "Personal", signIn: .oauth)
-        #expect(AIUsagePane.subtitle(claude, plan: "Max") == "Browser sign-in · Max")
-        #expect(AIUsagePane.subtitle(AIAccount(provider: .opencode, label: "Acme", signIn: .oauth), plan: nil) == "Device code sign-in")
-        #expect(AIUsagePane.subtitle(AIAccount(provider: .codex, label: "Codex", signIn: .borrowed), plan: "Plus") == "Codex CLI’s sign-in (borrowed, read-only) · Plus")
+        #expect(AIAccountsPane.signedIn(AIAccount(provider: .claude, label: "Personal", signIn: .oauth)) == "Signed in with Heron")
+        #expect(AIAccountsPane.signedIn(AIAccount(provider: .claude, label: "Personal", signIn: .borrowed)) == "Signed in with Claude Code")
+        #expect(AIAccountsPane.signedIn(AIAccount(provider: .codex, label: "Codex", signIn: .borrowed)) == "Signed in with Codex")
         let antigravity = AIAccount(provider: .antigravity, label: "Antigravity CLI", signIn: .borrowed)
-        #expect(AIUsagePane.subtitle(antigravity, plan: nil) == "Antigravity CLI’s sign-in (borrowed, read-only)")
-        #expect(AIUsagePane.signInWord(antigravity) == "Antigravity’s sign-in")
-        #expect(AIUsagePane.status(AIReading(problem: .signInExpired), refreshing: false) == ("Sign-in expired", true))
-        #expect(AIUsagePane.status(nil, refreshing: true) == ("Checking…", false))
-        #expect(AIUsagePane.status(AIReading(), refreshing: false) == ("OK", false))
+        #expect(AIAccountsPane.signedIn(antigravity) == "Read from the agy command")
+        #expect(AIAccountsPane.signInWord(antigravity) == "Antigravity’s sign-in")
+        #expect(AIAccountsPane.status(AIReading(problem: .signInExpired), refreshing: false)! == ("Sign-in expired", true))
+        #expect(AIAccountsPane.status(nil, refreshing: true)! == ("Checking…", false))
+        #expect(AIAccountsPane.status(nil, refreshing: false)! == ("Not read yet", false))
+        #expect(AIAccountsPane.status(AIReading(), refreshing: false) == nil)  // reads well: the row says no more
     }
 
     @Test func shortcutsRoundTripAndNeedAModifier() throws {
@@ -108,8 +120,8 @@ import Testing
     }
 
     @Test func theCommandIsTheAppsOwnBinaryQuotedWhenNeeded() {
-        #expect(AIUsagePane.command(executable: "/Applications/Heron.app/Contents/MacOS/Heron") == "/Applications/Heron.app/Contents/MacOS/Heron usage --json")
-        #expect(AIUsagePane.command(executable: "/Users/me/My Apps/Heron.app/Contents/MacOS/Heron") == "'/Users/me/My Apps/Heron.app/Contents/MacOS/Heron' usage --json")
+        #expect(AIAccountsPane.command(executable: "/Applications/Heron.app/Contents/MacOS/Heron") == "/Applications/Heron.app/Contents/MacOS/Heron usage --json")
+        #expect(AIAccountsPane.command(executable: "/Users/me/My Apps/Heron.app/Contents/MacOS/Heron") == "'/Users/me/My Apps/Heron.app/Contents/MacOS/Heron' usage --json")
     }
 }
 
@@ -212,14 +224,14 @@ import Testing
         #expect(removals > 0)
     }
 
-    /// Class: a card wider than its column. In the smallest window the left column is 280 pt; "Tools"
-    /// drew over the right one, with its shortcut button beside the text and "Clear" after it.
-    @Test @MainActor func theToolsFitTheSmallWindowsColumn() {
+    /// Class: a card wider than its column. The smallest window gives a pane 492 pt; "Shortcuts and
+    /// Tools" fits it with a shortcut recorded and "Clear" after it.
+    @Test @MainActor func theToolsFitTheSmallWindow() {
         let settings = AppSettings(defaults: scratchDefaults("ai-tools"))
         for shortcut in [nil, "⌃⌥⇧⌘U"] {
             settings.aiUsage.shortcut = shortcut
             let host = NSHostingController(rootView: AIToolsGroup().environment(settings))
-            #expect(host.sizeThatFits(in: CGSize(width: 280, height: 2000)).width <= 280, "\(shortcut ?? "no shortcut")")
+            #expect(host.sizeThatFits(in: CGSize(width: 492, height: 2000)).width <= 492, "\(shortcut ?? "no shortcut")")
         }
     }
 }

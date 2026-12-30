@@ -19,8 +19,8 @@ public struct AboutView: View {
     /// The window's size, as in the design.
     public static let size = CGSize(width: 440, height: 560)
 
-    /// The line under the buttons: Settings › Updates' status ("Heron is up to date · checked just
-    /// now", "Last checked today at 09:12"), or that this build cannot update. `upToDate` draws it
+    /// The line under the buttons: Settings › Updates' status ("Up to date. Checked just now.",
+    /// "Last checked today at 09:12"), or that this build cannot update. `upToDate` draws it
     /// green with a tick: only when the last check really found nothing.
     static func updateLine(available: Bool, checking: Bool, lastCheck: Date?, foundNothing: Bool, now: Date = Date()) -> (text: String, upToDate: Bool) {
         guard available else { return ("Updates are off in this build", false) }
@@ -69,7 +69,7 @@ public struct AboutView: View {
             .frame(height: 16)
             .padding(.top, 8)
             .accessibilityElement(children: .combine)
-            SettingsCard {
+            PageGroup {
                 FactRow(title: "This Mac", value: SystemInfo.friendlyName, first: true)
                 FactRow(title: "Requires", value: "macOS 14 or later · Apple silicon")
                 FactRow(title: "Licence", value: "MIT · © 2026 botjaeger")

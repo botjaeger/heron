@@ -7,7 +7,7 @@ import Testing
 /// Ledger: a row's words squeezed to a sliver by its control ("Card show / s / Your chose / n").
 @Suite struct SweepARowFitTests {
     @MainActor @Test func aWideControlMovesUnderTheWordsInsteadOfSqueezingThem() {
-        let row = OptionRow(title: "Card shows", hint: "Your chosen limits, or the pinned ones first") {
+        let row = SettingsRow(title: "Card shows", subtitle: "Your chosen limits, or the pinned ones first", stacked: true) {
             HStack(spacing: 0) { ForEach(["Every limit", "Pinned", "Chosen"], id: \.self) { Text($0).padding(.horizontal, 10) } }.fixedSize()
         }
         .frame(width: 250)

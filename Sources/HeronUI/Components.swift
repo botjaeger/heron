@@ -24,6 +24,7 @@ struct Card<Content: View>: View {
 enum Paper {
     static let radius: CGFloat = 4
     static let wellRadius: CGFloat = 5
+    static let barRadius: CGFloat = 2
     /// Small-caps labels are spaced 0.08 em (tokens: label).
     static let labelTracking: CGFloat = 0.08
 }
@@ -95,38 +96,39 @@ struct PaperButtonStyle: ButtonStyle {
     var primary = false
     /// Smaller type and margins, for a row of four in the popover's footer.
     var compact = false
-    /// The primary button of a step that removes something: white on the warning red.
+    /// A step that removes something: white on the warning red when primary, else red words.
     var destructive = false
+    static let radius: CGFloat = 6
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: compact ? 12 : 13, weight: .semibold)).lineLimit(1)
-            .foregroundStyle(primary ? Color.white : Color.primary)
+            .foregroundStyle(primary ? Color.white : destructive ? Theme.warning : Color.primary)
             .padding(.horizontal, compact ? 7 : 14).frame(minHeight: 28)
-            .paperSheet(primary ? (destructive ? Theme.destructive : Theme.navy) : Theme.sheet, lifted: !configuration.isPressed)
+            .paperSheet(primary ? (destructive ? Theme.destructive : Theme.navy) : Theme.settingsSegment, radius: Self.radius, lifted: false)
             // A secondary button on a sheet (About, dialogs) would vanish into it: a rule outlines it.
-            .overlay { if !primary { RoundedRectangle(cornerRadius: Paper.radius).strokeBorder(Theme.rule, lineWidth: 1) } }
+            .overlay { if !primary { RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Theme.rule, lineWidth: 1) } }
             .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.85 : 1)
             .contentShape(Rectangle())
     }
 }
 
-/// A paper switch (tokens: .sw): a square-cornered well, navy when on, with a sheet knob.
+/// A paper switch (tokens: .sw): a pressed-in capsule, navy when on, with a sheet knob.
 struct PaperSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
         } label: {
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                PaperWell(fill: configuration.isOn ? Theme.navy : Theme.stock)
+                PaperWell(radius: 10, fill: configuration.isOn ? Theme.navy : Theme.stock)
                     .overlay {
-                        // Off: an edged well and an ink knob (Switch board, option B).
-                        if !configuration.isOn { RoundedRectangle(cornerRadius: Paper.wellRadius).strokeBorder(Theme.switchOffEdge, lineWidth: 1.5) }
+                        // Off: an edged well; the knob is paper with a shadow, as when on.
+                        if !configuration.isOn { Capsule().strokeBorder(Theme.switchOffEdge, lineWidth: 1) }
                     }
-                RoundedRectangle(cornerRadius: 3).fill(configuration.isOn ? Theme.switchKnobOn : Theme.switchKnobOff).paperShadow(lifted: false)
-                    .frame(width: 16, height: 16).padding(3)
+                Capsule().fill(Theme.switchKnobOn).paperShadow(lifted: false, radius: 8)
+                    .frame(width: 20, height: 16).padding(2)
             }
-            .frame(width: 36, height: 22)
+            .frame(width: 34, height: 20)
             .contentShape(Rectangle())
             .animation(.easeOut(duration: 0.15), value: configuration.isOn)
         }
@@ -199,20 +201,6 @@ struct PanelCaption: View {
             Spacer(minLength: 8)
             if let trailing { Text(trailing).font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1) }
         }
-    }
-}
-
-/// Labels spread under a chart: "10 min ago … now", or three with a middle one.
-struct AxisLabels: View {
-    var labels: [String]
-    var body: some View {
-        HStack {
-            ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
-                if i > 0 { Spacer(minLength: 4) }
-                Text(label).lineLimit(1)
-            }
-        }
-        .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
     }
 }
 
@@ -300,8 +288,8 @@ struct Meter: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.track)
-                Capsule().fill(color).frame(width: geo.size.width * CGFloat(min(1, max(0, fraction))))
+                RoundedRectangle(cornerRadius: Paper.barRadius).fill(Theme.track)
+                RoundedRectangle(cornerRadius: Paper.barRadius).fill(color).frame(width: geo.size.width * CGFloat(min(1, max(0, fraction))))
             }
         }
         .frame(height: height)
@@ -315,14 +303,14 @@ struct SplitMeter: View {
     var height: CGFloat = 6
     var body: some View {
         GeometryReader { geo in
-            HStack(spacing: 0) {
+            HStack(spacing: 1) {
                 ForEach(Array(BigRing.segments(parts.map(\.fraction)).enumerated()), id: \.offset) { i, seg in
-                    Rectangle().fill(parts[i].color).frame(width: geo.size.width * CGFloat(seg.end - seg.start))
+                    Rectangle().fill(parts[i].color).frame(width: max(0, geo.size.width * CGFloat(seg.end - seg.start) - 1))
                 }
                 Spacer(minLength: 0)
             }
             .background(Theme.track)
-            .clipShape(Capsule())
+            .clipShape(RoundedRectangle(cornerRadius: Paper.barRadius))
         }
         .frame(height: height)
         .accessibilityHidden(true)
@@ -361,8 +349,6 @@ struct UserSystemBars: View {
     /// Bars across the full width. Fewer readings than that fill from the right (newest at the
     /// right edge), so a fresh launch shows a few thin bars instead of a few wide ones.
     var slots: Int = 60
-    /// The legend under the chart (a panel draws its time axis between them instead).
-    var legend = true
 
     static let systemColor = Theme.muted
 
@@ -416,128 +402,53 @@ struct UserSystemBars: View {
             .frame(height: height)
             .background(ChartGuides())  // 50% and the baseline, behind the bars
             .accessibilityHidden(true)
-            if legend { UserSystemLegend(user: user, system: systemNow, trailing: trailing) }
+            SwatchLegend(items: SwatchLegend.load(user: user, system: systemNow), trailing: trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU history. User \(Format.percent(user)), system \(Format.percent(systemNow))")
     }
 }
 
-/// Two rates as mirrored bars, one bar per second: the first series up from a centre line, the
-/// second down (network: download up, upload down; disk: read up, write down). Both halves share
-/// one scale, so a small write next to a big read stays small.
-struct MirroredBars: View {
-    var up: [Double]
-    var down: [Double]
-    var upColor: Color
-    var downColor: Color
-
-    /// Always 60 one-second slots, so every mirrored chart has the same bar width.
-    static let slots = 60
-    /// The busiest second stops 15% short of the edge.
-    static let headroom = 1.15
-
-    struct Bar: Equatable {
-        var x: CGFloat
-        var width: CGFloat
-        var up: CGFloat
-        var down: CGFloat
+/// A chart's legend: a swatch, a name and its value now ("Upload 310 KB/s").
+struct SwatchLegend: View {
+    struct Item {
+        var name: String
+        var value: String = ""
+        var color: Color
     }
-
-    /// The bars of a chart `size` big. The newest reading sits in the right-most slot; fewer
-    /// readings than slots leave the left slots empty (never stretched). Each bar is half a slot
-    /// wide in the middle of its slot. A reading above zero is at least 1 point long.
-    /// The value at the chart's top (and bottom) edge: the busiest second plus the headroom.
-    /// Nil without readings.
-    static func scale(up: [Double], down: [Double], slots: Int = slots) -> Double? {
-        let n = min(up.count, down.count, slots)
-        guard n > 0 else { return nil }
-        return max((Array(up.suffix(n)) + Array(down.suffix(n))).max() ?? 0, 1e-9) * headroom
-    }
-
-    static func bars(up: [Double], down: [Double], size: CGSize, slots: Int = slots) -> [Bar] {
-        let n = min(up.count, down.count, slots)
-        guard n > 0, let top = scale(up: up, down: down, slots: slots) else { return [] }
-        let a = Array(up.suffix(n)), b = Array(down.suffix(n))
-        let step = size.width / CGFloat(slots), reach = max(0, size.height / 2 - 1)
-        func length(_ v: Double) -> CGFloat { v > 0 ? max(1, CGFloat(v / top) * reach) : 0 }
-        let first = slots - n
-        return (0..<n).map { i in
-            Bar(x: CGFloat(first + i) * step + step * 0.25, width: step * 0.5, up: length(a[i]), down: length(b[i]))
-        }
-    }
-
-    var body: some View {
-        Canvas { ctx, size in
-            let mid = size.height / 2
-            for bar in Self.bars(up: up, down: down, size: size) {
-                if bar.up > 0 { ctx.fill(Path(CGRect(x: bar.x, y: mid - bar.up, width: bar.width, height: bar.up)), with: .color(upColor)) }
-                if bar.down > 0 { ctx.fill(Path(CGRect(x: bar.x, y: mid, width: bar.width, height: bar.down)), with: .color(downColor)) }
-            }
-            ctx.fill(Path(CGRect(x: 0, y: mid - 0.5, width: size.width, height: 1)), with: .color(Theme.muted.opacity(0.45)))
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A panel's mirrored chart: the bars with the two series named at the left ("Download" above,
-/// "Upload" below) and the scale at the top right.
-struct LabelledMirroredBars: View {
-    var up: [Double]
-    var down: [Double]
-    var upColor: Color
-    var downColor: Color
-    var upTitle: String
-    var downTitle: String
-    /// How the scale reads ("64 KB/s").
-    var format: (Double) -> String
-    var height: CGFloat = 96
-
-    var body: some View {
-        // The bars keep clear of the labels: a line of room above and below them.
-        MirroredBars(up: up, down: down, upColor: upColor, downColor: downColor)
-            .padding(.vertical, 14)
-            .frame(height: height)
-            .overlay(alignment: .topLeading) { Text(upTitle) }
-            .overlay(alignment: .bottomLeading) { Text(downTitle) }
-            .overlay(alignment: .topTrailing) {
-                if let top = MirroredBars.scale(up: up, down: down) { Text(format(top)).monospacedDigit() }
-            }
-            .font(.system(size: 11)).foregroundStyle(Theme.muted)
-    }
-}
-
-/// "● User 16%  ● System 18%", then an optional trailing note. Every CPU style shows it.
-struct UserSystemLegend: View {
-    var user: Double
-    var system: Double
+    var items: [Item]
     var trailing: Text?
 
     var body: some View {
         HStack(spacing: 12) {
-            legend("User", Theme.cpu, user)
-            legend("System", UserSystemBars.systemColor, system)
+            ForEach(items, id: \.name) { item in
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(item.color).frame(width: 8, height: 8)
+                    Text(item.name).foregroundStyle(Theme.muted)
+                    if !item.value.isEmpty { Text(item.value).font(Theme.number(12, weight: .semibold)).padding(.leading, -2) }
+                }
+                .fixedSize()
+            }
             Spacer(minLength: 4)
             if let trailing { trailing.foregroundStyle(Theme.muted).lineLimit(1) }
         }
         .font(.system(size: 12))
+        .accessibilityElement(children: .combine)
     }
 
-    private func legend(_ title: String, _ color: Color, _ value: Double) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(title).foregroundStyle(Theme.muted)
-            Text(Format.percent(value)).font(Theme.number(12, weight: .semibold))
-        }
+    /// "User 16%", "System 18%", as every CPU chart names its two loads.
+    static func load(user: Double, system: Double) -> [Item] {
+        [
+            Item(name: "User", value: Format.percent(user), color: Theme.cpu),
+            Item(name: "System", value: Format.percent(system), color: UserSystemBars.systemColor),
+        ]
     }
 }
 
 /// One ring per logical core, filled to its load: efficiency cores in the primary text colour,
-/// performance cores in the CPU colour. Below it, the average load of each kind.
+/// performance cores in the CPU colour. The panel lists the average load of each kind under it.
 struct CoreRings: View {
     var cores: [CoreLoad]
-    /// The per-kind averages under the rings (off when the panel draws them as history rows).
-    var showsKinds = true
 
     /// Rings per row: one row up to 8 cores, otherwise rows of equal length, never more than 8
     /// (14 cores = 2 rows of 7, 24 = 3 rows of 8).
@@ -547,31 +458,20 @@ struct CoreRings: View {
         return (count + rows - 1) / rows
     }
 
-    static func color(_ kind: CoreLoad.Kind) -> Color { kind == .efficiency ? .primary : Theme.cpu }
+    nonisolated static func color(_ kind: CoreLoad.Kind) -> Color { kind == .efficiency ? .primary : Theme.cpu }
 
     var body: some View {
-        let kinds = [CoreLoad.Kind.efficiency, .performance, .unknown].filter { showsKinds && cores.averageLoad(of: $0) != nil }
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: Self.columns(for: cores.count)), spacing: 8) {
-                ForEach(cores) { core in
-                    ZStack {
-                        Circle().inset(by: 2).stroke(Theme.track, lineWidth: 4)
-                        Circle().inset(by: 2).trim(from: 0, to: CGFloat(core.load.unitClamped))
-                            .stroke(Self.color(core.kind), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(maxWidth: 34)
-                    .aspectRatio(1, contentMode: .fit)
+        let kinds = [CoreLoad.Kind.efficiency, .performance, .unknown].filter { cores.averageLoad(of: $0) != nil }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: Self.columns(for: cores.count)), spacing: 8) {
+            ForEach(cores) { core in
+                ZStack {
+                    Circle().inset(by: 2).stroke(Theme.track, lineWidth: 4)
+                    Circle().inset(by: 2).trim(from: 0, to: CGFloat(core.load.unitClamped))
+                        .stroke(Self.color(core.kind), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
                 }
-            }
-            ForEach(kinds, id: \.self) { kind in
-                HStack(spacing: 6) {
-                    Circle().fill(Self.color(kind)).frame(width: 8, height: 8)
-                    Text(Self.title(kind))
-                    Spacer()
-                    Text(Format.percent(cores.averageLoad(of: kind) ?? 0)).font(Theme.number(12))
-                }
-                .font(.system(size: 12))
+                .frame(maxWidth: 30)
+                .aspectRatio(1, contentMode: .fit)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -707,5 +607,46 @@ extension View {
         onContinuousHover { _ in
             if dragging.wrappedValue != nil || over.wrappedValue != nil { dragging.wrappedValue = nil; over.wrappedValue = nil }
         }
+    }
+}
+
+/// Lays its views out in rows, left to right, starting a new row when the next one would not fit.
+struct WrapLayout: Layout {
+    var spacing: CGFloat
+    /// Space between rows; `spacing` when nil.
+    var lineSpacing: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = place(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (frame, view) in zip(place(subviews, width: bounds.width), subviews) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func place(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+        var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        var rowStart = 0
+        for view in subviews {
+            // An item wider than the row gets the row's width (and wraps), never overflows it.
+            let ideal = view.sizeThatFits(.unspecified)
+            let size = ideal.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
+            if x > 0, x + size.width > width {
+                center(&frames, from: rowStart, height: row)
+                x = 0; y += row + (lineSpacing ?? spacing); row = 0; rowStart = frames.count
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing; row = max(row, size.height)
+        }
+        center(&frames, from: rowStart, height: row)
+        return frames
+    }
+
+    /// Centres a row's views vertically on the row (words beside 28-point pop-up buttons).
+    private func center(_ frames: inout [CGRect], from start: Int, height: CGFloat) {
+        for i in frames.indices where i >= start { frames[i].origin.y += (height - frames[i].height) / 2 }
     }
 }

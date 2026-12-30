@@ -1,43 +1,34 @@
 import HeronCore
 import SwiftUI
 
-/// AI usage › Settings › "On the menu bar card": what the card shows (the pinned limits, or the
-/// limits ticked and dragged into order here, all shown), how many rows, the summary pill, and the
-/// card itself, live. How usage shows (left or used, resets, pace marks, logo or name) is under it.
+/// AI Accounts › Dropdown Card: what the dropdown's AI card shows (the pinned limits, or the limits
+/// ticked and dragged into order here, all shown), how many rows, and the summary pill. How usage
+/// shows (left or used, resets, pace marks, logo or name) is over it, in Limits.
 struct AICardOptions: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(Monitor.self) private var monitor
     @Environment(AIUsageService.self) private var ai: AIUsageService?
     @State private var dragging: String?
     @State private var over: String?
 
     /// The names of these options, so searching for one finds the page.
-    nonisolated static let searchTerms = ["On the menu bar card", "Card shows", "Pinned", "Chosen", "Rows", "Summary pill"]
+    nonisolated static let searchTerms = ["Dropdown card", "Card shows", "Pinned limits", "Chosen limits", "Rows", "Summary pill"]
 
     var body: some View {
         @Bindable var settings = settings
-        SettingsGroup("On the menu bar card", top: 0) {
-            SettingsRow(title: "Card shows", subtitle: "Your chosen limits, or the pinned ones", first: true) {
-                CompactSegments(
-                    title: "Card shows", selection: $settings.aiUsage.cardShows,
-                    options: [(.chosen, "Chosen"), (.pinned, "Pinned")])
+        PageGroup("Dropdown Card") {
+            SettingsRow(title: "Card shows", first: true) {
+                PaperPopUp(title: "Card shows", selection: $settings.aiUsage.cardShows, options: [(.chosen, "Chosen Limits"), (.pinned, "Pinned Limits")])
             }
             // Chosen shows every ticked limit, so Rows is only for Pinned.
             if settings.aiUsage.cardShows == .chosen {
-                chosenList.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 10)
+                chosenList.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 12)
             } else {
-                SettingsRow(title: "Rows", subtitle: "How many limits the card lists") {
-                    CompactSegments(title: "Rows on the card", selection: $settings.aiUsage.cardRows, options: (1...5).map { ($0, "\($0)") })
+                SettingsRow(title: "Rows") {
+                    PaperPopUp(title: "Rows on the card", selection: $settings.aiUsage.cardRows, options: (1...5).map { ($0, "\($0)") })
                 }
             }
             SettingsRow(title: "Summary pill", subtitle: pillHint) {
                 SettingsSwitch(title: "Summary pill", isOn: $settings.aiUsage.cardPill)
-            }
-            if !(ai?.accounts.isEmpty ?? true) {
-                AICardPreview(snapshot: monitor.snapshot)
-                    .frame(maxWidth: .infinity)
-                    .background(Theme.stock, in: RoundedRectangle(cornerRadius: 6))
-                    .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 10)
             }
         }
     }
@@ -53,7 +44,7 @@ struct AICardOptions: View {
     /// The limits on the card in their order, then the others: tick to add one, drag to reorder.
     @ViewBuilder private var chosenList: some View {
         let lines = (ai?.lines ?? []).filter { $0.limit != nil && !$0.account.hidden.contains($0.metric.key) }
-        let rows = AIMenuBarOptions.listOrder(lines, chosen: settings.aiUsage.cardChosen)
+        let rows = AIMenuBarLimits.listOrder(lines, chosen: settings.aiUsage.cardChosen)
         let shown = rows.filter { settings.aiUsage.cardChosen.contains($0.id) }, others = rows.filter { !settings.aiUsage.cardChosen.contains($0.id) }
         if rows.isEmpty {
             Text(ai?.accounts.isEmpty ?? true ? "Add an account to choose its limits." : "No account has reported yet.")
@@ -122,7 +113,7 @@ struct AICardOptions: View {
                 settings.aiUsage.cardChosen = Self.chosen(settings.aiUsage.cardChosen, line.id, !on)
             } label: {
                 HStack(spacing: 8) {
-                    CheckMark(on: on)
+                    CheckBoxMark(on: on)
                     AIProviderBadge(provider: line.account.provider, initials: initials, size: 13).padding(.trailing, initials == nil ? 0 : 4)
                     Text(line.metric.title).font(.system(size: 13, weight: .medium)).lineLimit(1).layoutPriority(1)
                     Text(line.account.label).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
@@ -148,26 +139,5 @@ struct AICardOptions: View {
 
     private func step(_ id: String, by offset: Int) {
         settings.aiUsage.cardChosen = OverviewArrange.step(settings.aiUsage.cardChosen, id, by: offset)
-    }
-}
-
-/// The AI card as the overview draws it, at its real width; smaller, never cut or wider than its
-/// column, where the column is narrower.
-struct AICardPreview: View {
-    var snapshot: Snapshot
-    static let scale: CGFloat = 0.8
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            card
-            ScaledToSize(scale: Self.scale) { card.scaleEffect(Self.scale, anchor: .topLeading) }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var card: some View {
-        OverviewSection(snapshot: snapshot, only: .ai)
-            .frame(width: PopoverView.width - 2 * PopoverView.overviewPadding)
-            .padding(PopoverView.overviewPadding)
     }
 }

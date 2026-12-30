@@ -13,7 +13,9 @@ public final class GPUSampler {
             func percent(_ key: String) -> Double? { (stats[key] as? NSNumber).map { ($0.doubleValue / 100).unitClamped } }
             guard let device = percent("Device Utilization %") ?? percent("GPU Activity(%)") else { return }
             let name = Registry.property(service, "model") as? String ?? Registry.property(service, "IOClass") as? String
-            let reading = GPUReading(device: device, renderer: percent("Renderer Utilization %"), tiler: percent("Tiler Utilization %"), name: name)
+            let reading = GPUReading(
+                device: device, renderer: percent("Renderer Utilization %"), tiler: percent("Tiler Utilization %"), name: name,
+                cores: (Registry.property(service, "gpu-core-count") as? NSNumber)?.intValue)
             if best == nil || reading.device > best!.device { best = reading }
         }
         return best

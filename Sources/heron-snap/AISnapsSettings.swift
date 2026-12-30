@@ -3,7 +3,7 @@ import HeronCore
 import HeronUI
 import SwiftUI
 
-// Settings › AI Usage and its sheets (design: SettingsAIUsage, AIAccounts), from preview accounts
+// The AI Usage page, Settings › AI Accounts and its sheets, from preview accounts
 // (no network, no Keychain). Each render has its own settings, removed at the end.
 
 /// The design's five accounts: Claude Personal (Heron's sign-in, Max), Claude Code's borrowed
@@ -71,11 +71,11 @@ func renderAISettings() {
     let cli = AICLIPresence(claudeCode: true, codex: true)
     let service = AISettingsSample.service(defaults("service"))
     let empty = AISettingsSample.service(defaults("empty"), accounts: false)
-    let size = SettingsView.size
+    let size = SettingsView.comfortableSize
     // The pane taller than the window shows every section at once.
     let full = CGSize(width: size.width, height: 1500)
 
-    // The page's Usage side, and (`settings: true`) its Settings side.
+    // The AI Usage page, and (`settings: true`) AI Accounts.
     func pane(
         _ name: String, ai: AIUsageService = service, cli: AICLIPresence = cli, height: CGFloat = size.height, settings: Bool = true,
         _ configure: (AppSettings) -> Void = { _ in }
@@ -100,11 +100,13 @@ func renderAISettings() {
         s.aiUsage.privacyMode = true; s.aiUsage.shortcut = "⌥⌘U"
     }
     services.notificationPermission = .allowed
-    // No account yet, and neither CLI on this Mac: no borrow buttons.
+    // No account yet, and neither CLI on this Mac.
     pane("empty", ai: empty, cli: AICLIPresence(claudeCode: false, codex: false))
-    // All three CLIs: the borrow buttons go one under the other.
-    pane("empty-all-clis", ai: empty, cli: AICLIPresence(claudeCode: true, codex: true, antigravity: true))
-    pane("empty-codex-only", ai: empty, cli: AICLIPresence(claudeCode: false, codex: true))
+    for (name, settings) in [("usage-small", false), ("small", true)] {
+        render(
+            SettingsView(route: settings ? .aiUsageSettings : .aiUsage()).environment(AppSettings(defaults: defaults(name))).environment(service).environment(\.aiCLIPresence, cli),
+            "settings-aiusage-\(name)", width: SettingsView.size.width, height: SettingsView.size.height)
+    }
 
     // The sheets, as they sit over the pane.
     let flow = AISignInFlow(service: service, openURL: { _ in })
@@ -119,7 +121,11 @@ func renderAISettings() {
     sheet(AIAccountSheet(accountID: "s-opencode", flow: flow) {}, "account-expired")
     sheet(AIAccountSheet(accountID: "s-codex", flow: flow) {}, "account-borrowed")
     sheet(AIAccountSheet(accountID: "s-antigravity", flow: flow) {}, "account-antigravity")
-    sheet(AIAddAccountSheet(flow: flow) {}, "add")
+    // Every CLI signed in on this Mac, and none.
+    sheet(AIAddAccountSheet(flow: flow) {}.environment(\.aiCLIPresence, AICLIPresence(claudeCode: false, codex: false)), "add")
+    render(
+        AIAddAccountSheet(flow: flow) {}.environment(s).environment(empty).environment(\.aiCLIPresence, AICLIPresence(claudeCode: true, codex: true, antigravity: true)),
+        "sheet-ai-add-borrow")
     func step(_ step: AISignInFlow.Step, _ name: String) {
         sheet(AISignInStepView(step: step, flow: nil, retry: {}, done: {}).padding(18).frame(width: 380), "signin-\(name)")
     }

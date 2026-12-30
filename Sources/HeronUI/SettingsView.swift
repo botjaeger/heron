@@ -1,3 +1,4 @@
+import AppKit
 import HeronCore
 import SwiftUI
 
@@ -8,46 +9,42 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: return "General"
         case .menuBar: return "Menu Bar"
-        case .aiUsage: return "AI Usage"
+        case .aiUsage: return "AI Accounts"
         case .alerts: return "Alerts"
         case .updates: return "Updates"
         }
     }
 }
 
-/// A page of the Heron window (D8): Overview, one page per hardware section, or a Settings pane.
-/// AI usage, Menu bar and Alerts are pages of their own; General and Updates share the Settings
-/// page, chosen by its segmented control.
+/// A page of the Heron window (D8): Overview, one page per hardware section, AI Usage, or a
+/// Settings pane, each a row of the sidebar.
 public enum HeronPage: Hashable, Sendable {
     case overview
-    /// A hardware page: never `.ai` (AI usage is `.pane(.aiUsage)`).
+    /// A hardware page: never `.ai` (that is `.aiUsage`).
     case section(OverviewPart)
+    /// Every AI account's limits; the accounts and how limits show are `.pane(.aiUsage)`.
+    case aiUsage
     case pane(SettingsPane)
 
     /// The hardware pages, in the sidebar's order.
     public static let hardware: [OverviewPart] = [.cpu, .gpu, .memory, .disk, .network, .battery, .sensors]
 
-    /// The panes the Settings page holds, in its segmented control's order.
-    public static let settingsPanes: [SettingsPane] = [.general, .updates]
+    /// The window's pages with a View menu item (⌘1 to ⌘9), in the sidebar's order.
+    public static let viewMenu: [HeronPage] = [.overview] + hardware.map(HeronPage.section) + [.aiUsage]
 
-    /// The sidebar row this page lights: the Settings row for any of its panes.
-    var sidebarRow: HeronPage {
-        if case .pane(let p) = self, Self.settingsPanes.contains(p) { return .pane(.general) }
-        return self
-    }
-
-    /// The window's title for this page, as the sidebar names it.
+    /// The page's name, in the sidebar, over the page and in the View menu.
     public var title: String {
         switch self {
         case .overview: return "Overview"
         case .section(let part): return part.pageTitle
-        case .pane(let p): return Self.settingsPanes.contains(p) ? "Settings" : p.pageTitle
+        case .aiUsage: return OverviewPart.ai.pageTitle
+        case .pane(let p): return p.title
         }
     }
 }
 
 extension OverviewPart {
-    /// The hardware page's name in the Heron window ("Processor", "Sensors & fans").
+    /// The hardware page's name in the Heron window ("Processor", "Sensors & Fans").
     public var pageTitle: String {
         switch self {
         case .cpu: return "Processor"
@@ -56,19 +53,8 @@ extension OverviewPart {
         case .disk: return "Storage"
         case .network: return "Network"
         case .battery: return "Battery"
-        case .sensors: return "Sensors & fans"
-        case .ai: return "AI usage"
-        }
-    }
-}
-
-extension SettingsPane {
-    /// The page's name in the Heron window's sidebar.
-    var pageTitle: String {
-        switch self {
-        case .aiUsage: return "AI usage"
-        case .menuBar: return "Menu bar"
-        default: return title
+        case .sensors: return "Sensors & Fans"
+        case .ai: return "AI Usage"
         }
     }
 }
@@ -81,16 +67,18 @@ public struct SettingsRoute: Hashable, Sendable {
     public var target: HeronPage?
     /// The page the window shows.
     public var page: HeronPage { target ?? .pane(pane) }
-    /// With `target`: the page opens with its options (Overview's Edit, a hardware page's Settings side).
+    /// With `target`: Overview opens with its Edit.
     public var edits = false
-    /// Settings › AI Usage: with an account id, that account's sheet opens over the pane.
+    /// Settings › AI Accounts: with an account id, that account's sheet opens over the pane.
     public var account: String?
     /// With `account`: its "Sign in again…" starts at once, in place of its sheet.
     public var signIn = false
-    /// About, shown in the pane's place (the sidebar's About link, the menu's About Heron).
+    /// About, shown in the page's place (the menus' About Heron).
     public var about = false
-    /// Settings › Updates scrolled to What's New (the menu's What's New, the first launch after an update).
+    /// Settings › Updates with the release notes open over it (the menus' What's New, the first launch after an update).
     public var whatsNew = false
+    /// Settings › Alerts with a new rule open over it (File › Add Alert Rule…).
+    public var addsRule = false
     public init(_ pane: SettingsPane) { self.pane = pane }
     public static let aboutPage: SettingsRoute = {
         var r = SettingsRoute(.general); r.about = true; return r
@@ -98,94 +86,105 @@ public struct SettingsRoute: Hashable, Sendable {
     public static let whatsNewPage: SettingsRoute = {
         var r = SettingsRoute(.updates); r.whatsNew = true; return r
     }()
-    /// The scroll target of Settings › Updates' What's New section.
-    static let whatsNewID = "whatsNew"
-    /// A section's page on its Settings side ("Customize this card…").
-    public static func options(_ part: OverviewPart) -> SettingsRoute {
-        if part == .ai { return aiUsageSettings }
-        var r = page(part); r.edits = true; return r
+    public static let addRule: SettingsRoute = {
+        var r = SettingsRoute(.alerts); r.addsRule = true; return r
+    }()
+    /// Where a dropdown card is set up ("Customize Card…"): Menu Bar, or AI Accounts for the AI card.
+    public static func options(_ part: OverviewPart) -> SettingsRoute { part == .ai ? aiUsageSettings : SettingsRoute(.menuBar) }
+    /// The AI Usage page; with an account, AI Accounts with that account's sheet open.
+    public static func aiUsage(account: String? = nil) -> SettingsRoute {
+        var r = SettingsRoute(.aiUsage)
+        if account == nil { r.target = .aiUsage } else { r.account = account }
+        return r
     }
-    public static func aiUsage(account: String? = nil) -> SettingsRoute { var r = SettingsRoute(.aiUsage); r.account = account; return r }
-    /// The AI usage page with that account's "Sign in again…" started (the panel's).
+    /// AI Accounts with that account's "Sign in again…" started (the panel's).
     public static func aiSignIn(account: String) -> SettingsRoute { var r = aiUsage(account: account); r.signIn = true; return r }
-    /// Settings › AI Usage with the "Add account" sheet open (the panel's "Add account…", the smoke run).
+    /// AI Accounts with the "Add Account" sheet open (the panel's "Add Account…", File's, the smoke run).
     public static let aiUsageAdd = aiUsage(account: SettingsRoute.addAccount)
-    /// The AI usage page on its Settings side, no sheet open (an account id that matches none).
-    public static let aiUsageSettings = aiUsage(account: "")
+    /// AI Accounts, no sheet open.
+    public static let aiUsageSettings = SettingsRoute(.aiUsage)
     static let addAccount = "+add"
     /// The Heron window on its Overview ("Open Heron" in the popover's footer).
     public static let home: SettingsRoute = {
         var r = SettingsRoute(.general); r.target = .overview; return r
     }()
+    /// Overview with its Edit (View › Edit Overview).
+    public static let editOverview: SettingsRoute = {
+        var r = home; r.edits = true; return r
+    }()
     /// A section's page in the Heron window (a panel's "Open in Heron"): its hardware page, AI
-    /// usage for the AI panel.
+    /// Usage for the AI panel.
     public static func page(_ part: OverviewPart) -> SettingsRoute {
         if part == .ai { return aiUsage() }
         var r = SettingsRoute(.general); r.target = .section(part); return r
     }
+    /// A page of the window (the View menu).
+    public static func open(_ page: HeronPage) -> SettingsRoute {
+        var r = SettingsRoute(.general); r.target = page; return r
+    }
 }
 
 /// The Heron window (D8; it was the Settings window): a sidebar of pages in groups (Overview, the
-/// hardware pages, Accounts › AI usage, then Menu bar, Alerts and Settings) over the machine card,
-/// the page beside it on a sheet. About and What's New live here too (About in the page's place,
-/// What's New in Settings › Updates), so closing the window closes them: they had windows of
-/// their own that stayed open (2026-12-15).
+/// hardware pages, Accounts › AI Usage, Settings), the page beside it on a sheet under one header.
+/// About and What's New live here too (About in the page's place, the release notes over Settings ›
+/// Updates), so closing the window closes them: they had windows of their own that stayed open
+/// (2026-12-15).
 public struct SettingsView: View {
     @Environment(Monitor.self) private var monitor
+    @Environment(AppSettings.self) private var settings
+    @Environment(AppServices.self) private var services
+    @Environment(AIUsageService.self) private var ai: AIUsageService?
     @Environment(\.controlActiveState) private var activeState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The readings the pages draw while the window is not active (D4): a still copy, so the
     /// charts stop redrawing; sampling, the menu bar and alerts go on with the live monitor.
     @State private var still: Monitor?
     @State private var page: HeronPage
     @State private var query: String
+    /// The marked search result (↑ ↓, Return opens it).
+    @State private var marked = 0
     @State private var about: Bool
-    /// The page shows its options: Overview's Edit, a hardware page's Settings side. Any move to a page ends it.
+    /// Overview shows its Edit. Any move to a page ends it.
     @State private var editing: Bool
-    /// The item Settings › Menu Bar opens with selected.
-    @State private var menuBarItem: MenuItemKind
-    /// The AI account whose sheet Settings › AI Usage opens with.
-    @State private var aiAccount: String?
-    /// Its "Sign in again…" starts at once.
-    @State private var aiSignIn: Bool
-    /// Settings › Updates opens scrolled to What's New.
-    private let whatsNew: Bool
-    public init(
-        pane: SettingsPane = .general, query: String = "", menuBarItem: MenuItemKind = .cpu,
-        aiAccount: String? = nil, aiSignIn: Bool = false,
-        about: Bool = false, whatsNew: Bool = false, page: HeronPage? = nil, editing: Bool = false
-    ) {
-        _aiAccount = State(initialValue: aiAccount)
-        _aiSignIn = State(initialValue: aiSignIn)
-        _page = State(initialValue: page ?? .pane(pane))
+    /// The AI accounts' sheets: added from the AI Usage page's header, AI Accounts and the panel.
+    @State private var accounts = AIAccountActions()
+    /// Updates' release notes and Alerts' new rule, opened by a route.
+    @State private var notes: Bool
+    @State private var addsRule: Bool
+    /// The page's width, as laid out.
+    @State private var width: CGFloat = SettingsView.comfortableSize.width - WindowSidebar.width - 16
+    @State private var fullScreen = false
+    private let route: SettingsRoute
+    /// Readings to draw instead of the monitor's latest (heron-snap).
+    private let snapshot: Snapshot?
+
+    public init(route: SettingsRoute, query: String = "", snapshot: Snapshot? = nil) {
+        self.route = route; self.snapshot = snapshot
+        _page = State(initialValue: route.page)
         _query = State(initialValue: query)
-        _about = State(initialValue: about)
-        _editing = State(initialValue: editing)
-        _menuBarItem = State(initialValue: menuBarItem)
-        self.whatsNew = whatsNew
+        _about = State(initialValue: route.about)
+        _editing = State(initialValue: route.edits)
+        _notes = State(initialValue: route.whatsNew)
+        _addsRule = State(initialValue: route.addsRule)
     }
-    public init(route: SettingsRoute) {
-        self.init(
-            pane: route.pane, aiAccount: route.account, aiSignIn: route.signIn, about: route.about, whatsNew: route.whatsNew, page: route.target, editing: route.edits)
+    public init(pane: SettingsPane = .general, query: String = "") { self.init(route: SettingsRoute(pane), query: query) }
+
+    /// Moves to a page of the window: About closes, and so does Overview's Edit.
+    private func go(_ to: HeronPage, editing: Bool = false) {
+        page = to; self.editing = editing; about = false; query = ""
     }
 
-    /// Moves to a page of the window: About closes, and so do the options of the page left.
-    /// `account`: the AI usage page's (`SettingsRoute.account`); a page opened again starts without it.
-    private func go(_ to: HeronPage, editing: Bool = false, account: String? = nil) {
-        page = to; self.editing = editing; about = false
-        aiAccount = account; aiSignIn = false
+    /// The open window goes where a menu or the popover sends it.
+    private func follow(_ r: SettingsRoute) {
+        go(r.page, editing: r.edits)
+        about = r.about; notes = r.whatsNew; addsRule = r.addsRule
+        accounts.open(r, ai: ai, services: services)
     }
 
-    /// A section's options on its own page (`SettingsRoute.options`), without leaving the window.
-    private func goToOptions(_ part: OverviewPart) {
-        let route = SettingsRoute.options(part)
-        go(route.page, editing: route.edits, account: route.account)
-    }
-
-    /// The window's smallest size: the Settings panes are laid out in columns for this width.
-    public static let size = CGSize(width: 900, height: 700)
-    /// The window's largest size and the one it opens at (the Main mockup's window), shrunk to fit
-    /// a smaller screen; between the two, the pages follow the width.
-    public static let comfortableSize = CGSize(width: 1360, height: 880)
+    /// The window's smallest size.
+    public static let size = CGSize(width: 760, height: 560)
+    /// The size the window opens at, shrunk to fit a smaller screen; the pages follow the width.
+    public static let comfortableSize = CGSize(width: 1180, height: 760)
     /// The Heron window opens at its comfortable size, or as much of it as the screen holds (less
     /// the title bar), never under its smallest size.
     public static func openingSize(on screen: CGSize?) -> CGSize {
@@ -200,146 +199,195 @@ public struct SettingsView: View {
     /// "Updates pause while Heron's window is not active": the pages draw still readings then.
     static func pauses(_ state: ControlActiveState) -> Bool { state == .inactive }
 
-    /// The sidebar's width; the page has the rest.
-    public static var sidebarWidth: CGFloat { SettingsSidebar.width }
+    /// Room round the page's sheet.
+    static let margin: CGFloat = 8
+
+    private var hidesSidebar: Bool { settings.sidebarHidden }
 
     public var body: some View {
+        let s = snapshot ?? (still ?? monitor).snapshot
         HStack(spacing: 0) {
-            SettingsSidebar(selection: page, query: $query, about: $about) { match in
-                go(match.page, editing: match.options, account: match.page == .pane(.aiUsage) && match.options ? SettingsRoute.aiUsageSettings.account : nil)
+            if !hidesSidebar {
+                WindowSidebar(selection: about ? nil : page, snapshot: s, hide: { toggleSidebar() }, open: { go($0) })
+                    .transition(.move(edge: .leading))
             }
-            Group {
-                if about {
-                    ScrollView { AboutView(inSettings: true).frame(maxWidth: .infinity) }
-                } else {
-                    switch page {
-                    case .overview:
-                        HeronOverviewPage(open: { go($0) }, options: { goToOptions($0) }, editing: $editing)
-                    // Its own view per section: a page's options never carry over to another's.
-                    case .section(let part):
-                        let links = PageLinks(
-                            menuBar: {
-                                menuBarItem = $0; go(.pane(.menuBar))
-                            }, overviewEdit: { go(.overview, editing: true) })
-                        DetailPage(part: part, options: $editing, links: links).id(part)
-                    case .pane(let pane):
-                        SettingsPaneView(
-                            pane: pane, menuBarItem: menuBarItem, whatsNew: whatsNew,
-                            choose: HeronPage.settingsPanes.contains(pane) ? { go(.pane($0)) } : nil)
-                    }
-                }
-            }
-            .environment(still ?? monitor)
-            .heronPageSheet()
+            sheet(s)
         }
         .background(Theme.stock)
-        .environment(\.settingsNavigate) { go(.pane($0)) }
-        .environment(\.settingsShowAbout) { about = true }
-        .environment(\.settingsAIAccount, aiAccount)
-        .environment(\.settingsAISignIn, aiSignIn)
+        .environment(accounts)
+        .modifier(AIAccountSheets(actions: accounts))
+        .onAppear { accounts.open(route, ai: ai, services: services) }
+        .onChange(of: services.routeRequests) { _, _ in if let r = services.requestedRoute { follow(r) } }
+        .onChange(of: query) { _, _ in marked = 0 }
         .onChange(of: activeState, initial: true) { _, state in
             still = Self.pauses(state) ? (still ?? monitor.frozenCopy()) : nil
         }
-        .frame(
-            minWidth: Self.size.width, idealWidth: Self.comfortableSize.width, maxWidth: Self.comfortableSize.width,
-            minHeight: Self.size.height, idealHeight: Self.comfortableSize.height, maxHeight: Self.comfortableSize.height
-        )
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in fullScreen = false }
+        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: Self.size.height, maxHeight: .infinity)
         // The sidebar runs up under the title bar, as in System Settings.
         .ignoresSafeArea()
+    }
+
+    private func toggleSidebar() {
+        Motion.perform(Motion.quick, reduce: reduceMotion) { settings.sidebarHidden.toggle() }
+    }
+
+    // MARK: The page's sheet
+
+    private func sheet(_ s: Snapshot) -> some View {
+        let found = HeronPage.matching(query, hardware: WindowSidebar.hardware(s))
+        let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(spacing: 0) {
+            WindowHeader(
+                label: about ? "Heron" : page.label(s, settings: settings, accounts: ai?.accounts.count ?? 0), title: about ? "About Heron" : page.title,
+                query: $query, width: width, showSidebar: hidesSidebar ? { toggleSidebar() } : nil, fullScreen: fullScreen,
+                submit: { if found.indices.contains(marked) { open(found[marked]) } },
+                move: { marked = min(max(0, marked + $0), max(0, found.count - 1)) },
+                controls: { if !about { PageControls(page: page, editing: $editing, open: { go($0) }) } })
+            content(s)
+        }
+        .environment(still ?? monitor)
+        .overlay(alignment: .topTrailing) {
+            if searched {
+                ZStack(alignment: .topTrailing) {
+                    // A click beside the results closes them.
+                    Color.clear.contentShape(Rectangle()).onTapGesture { query = "" }.padding(.top, WindowHeader<EmptyView>.height)
+                        .accessibilityHidden(true)
+                    SearchResults(found: found, query: query, marked: marked, open: open).padding(.top, 56).padding(.trailing, 14)
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+        .heronPageSheet(leading: hidesSidebar ? Self.margin : 0)
+    }
+
+    private func open(_ match: HeronPage.Match) { go(match.page, editing: match.options) }
+
+    @ViewBuilder private func content(_ s: Snapshot) -> some View {
+        if about {
+            ScrollView { AboutView(inSettings: true).frame(maxWidth: .infinity) }
+        } else {
+            switch page {
+            case .overview: HeronOverviewPage(open: { go($0) }, editing: $editing, snapshot: snapshot)
+            // Its own view per section: what one page's chart draws never carries over to another's.
+            case .section(let part): DetailPage(part: part, snapshot: snapshot).id(part)
+            case .aiUsage: AIUsagePage()
+            case .pane(let pane): SettingsPaneView(pane: pane, notes: $notes, addsRule: $addsRule).id(pane)
+            }
+        }
+    }
+}
+
+/// The page's own controls in the header: Overview's Edit, a hardware page's range and View
+/// Options, AI Usage's Add Account and View Options. A Settings pane has none.
+struct PageControls: View {
+    var page: HeronPage
+    @Binding var editing: Bool
+    var open: (HeronPage) -> Void
+    @Environment(AppSettings.self) private var settings
+    @Environment(AIAccountActions.self) private var accounts: AIAccountActions?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            switch page {
+            case .overview:
+                if editing {
+                    Button("Done") { editing = false }.buttonStyle(PaperButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Edit") { editing = true }.buttonStyle(PaperButtonStyle()).help("Choose the tiles and their order")
+                }
+            case .section(let part):
+                HeaderRangePicker(selection: settings.graphRange) { settings.graphRange = $0 }
+                HeaderMenu(icon: .viewOptions, title: "View Options") { ViewOptions(part: part) { open(.pane(.menuBar)) } }
+            case .aiUsage:
+                HeaderIconButton(icon: .plus, title: "Add Account…") { accounts?.add() }
+                HeaderMenu(icon: .viewOptions, title: "View Options") { ViewOptions(part: .ai) { open(.pane(.menuBar)) } }
+            case .pane: EmptyView()
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// View Options: what the page and its panel show, then the way to the menu bar's settings.
+struct ViewOptions: View {
+    var part: OverviewPart
+    var menuBar: () -> Void
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        switch part {
+        case .cpu:
+            Toggle("Show Cores", isOn: $settings.showCores)
+            Toggle("Show Top Processes", isOn: $settings.showCPUProcesses)
+        case .memory: Toggle("Show Largest Apps", isOn: $settings.showMemoryProcesses)
+        case .network:
+            Toggle("Show Public IP Address", isOn: $settings.showPublicIP)
+            Toggle("Show Rates in Bits", isOn: $settings.networkInBits)
+        case .disk: Toggle("Hide Disk Images", isOn: $settings.hideDiskImages)
+        case .sensors: Toggle("Hide Unnamed Sensors", isOn: $settings.hideUnknownSensors)
+        case .ai: Toggle("Show Pace Marks", isOn: $settings.aiUsage.paceMarks)
+        case .gpu, .battery: EmptyView()
+        }
+        if part != .gpu, part != .battery { Divider() }
+        Button("Menu Bar Settings", action: menuBar)
+    }
+}
+
+extension HeronPage {
+    /// The AppSettings keys a hardware page has a control for (its View Options and range).
+    static func optionKeys(_ part: OverviewPart) -> [String] {
+        switch part {
+        case .cpu: return ["showCores", "showCPUProcesses", "graphRange"]
+        case .memory: return ["showMemoryProcesses", "graphRange"]
+        case .network: return ["networkInBits", "showPublicIP", "graphRange"]
+        case .disk: return ["hideDiskImages", "graphRange"]
+        case .sensors: return ["hideUnknownSensors", "graphRange"]
+        case .gpu, .battery: return ["graphRange"]
+        case .ai: return ["aiUsage"]
+        }
     }
 }
 
 extension View {
     /// A page of the Heron window as the window draws it: a sheet lying on the stock, beside the
-    /// sidebar. heron-snap draws a page alone with it too, so a render matches the window.
-    public func heronPageSheet() -> some View {
+    /// sidebar.
+    func heronPageSheet(leading: CGFloat) -> some View {
         self
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .paperSheet(Theme.sheet, radius: 6)
-            .padding([.top, .bottom, .trailing], 10)
-    }
-
-    /// A page drawn alone (heron-snap): on its sheet, on the stock, as in the Heron window.
-    public func heronPageAlone() -> some View {
-        heronPageSheet().padding(.leading, 10).background(Theme.stock)
+            .padding([.top, .bottom, .trailing], SettingsView.margin)
+            .padding(.leading, leading)
     }
 }
 
-/// One pane's content; also used directly by the snapshot tool.
+/// One pane's content under the window's header.
 public struct SettingsPaneView: View {
     public var pane: SettingsPane
-    /// A pane at least this wide puts its cards side by side (the window at its smallest does not).
-    static let wide: CGFloat = 820
-    var menuBarItem: MenuItemKind
-    /// Updates: open scrolled to What's New.
-    var whatsNew = false
-    /// The Heron window's Settings page: General and Updates under one segmented control, which
-    /// switches between them. Nil draws the pane alone.
-    var choose: ((SettingsPane) -> Void)?
-    public init(
-        pane: SettingsPane, menuBarItem: MenuItemKind = .cpu, whatsNew: Bool = false,
-        choose: ((SettingsPane) -> Void)? = nil
-    ) {
-        self.pane = pane; self.menuBarItem = menuBarItem; self.whatsNew = whatsNew
-        self.choose = choose
+    /// Updates: the release notes are open over it. Alerts: a new rule is.
+    @Binding var notes: Bool
+    @Binding var addsRule: Bool
+    public init(pane: SettingsPane, notes: Binding<Bool> = .constant(false), addsRule: Binding<Bool> = .constant(false)) {
+        self.pane = pane; _notes = notes; _addsRule = addsRule
     }
 
     public var body: some View {
         // Every button without a style of its own is a paper sheet button.
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if let choose {
-                        // The Settings page: its heading, General | Updates at the right.
-                        PageHeading(label: "Settings", title: "Settings") {
-                            HStack(spacing: 2) {
-                                ForEach(HeronPage.settingsPanes) { p in
-                                    PaperSegment(label: p.title, on: p == pane, size: 13, height: 28) { choose(p) }
-                                }
-                            }
-                            .padding(3)
-                            .background(PaperWell())
-                            .fixedSize()
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("Settings")
-                        }
-                    }
-                    content
-                }
-                .padding(.horizontal, 24).padding(.vertical, 20)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .onAppear {
-                guard pane == .updates, whatsNew else { return }
-                // After the first layout, or the target has no frame yet.
-                DispatchQueue.main.async { proxy.scrollTo(SettingsRoute.whatsNewID, anchor: .top) }
+        PageScroll(widest: PageMetrics.settingsWidth, gap: 22) { _ in
+            switch pane {
+            case .general: GeneralPane()
+            case .menuBar: MenuBarPane()
+            case .aiUsage: AIAccountsPane()
+            case .alerts: AlertsPane(addsRule: $addsRule)
+            case .updates: UpdatesPane(notes: $notes)
             }
         }
-        .buttonStyle(PaperButtonStyle())
-    }
-
-    @ViewBuilder private var content: some View {
-        switch pane {
-        case .general: GeneralPane()
-        case .menuBar: MenuBarPane(selected: menuBarItem)
-        case .aiUsage: AIUsagePane()
-        case .alerts: AlertsPane()
-        case .updates: UpdatesPane()
-        }
-    }
-}
-
-// MARK: - About
-
-private struct SettingsShowAboutKey: EnvironmentKey {
-    static var defaultValue: (() -> Void)? { nil }
-}
-
-extension EnvironmentValues {
-    /// Shows About in the Heron window's page (General's "About Heron"). Nil outside the window.
-    var settingsShowAbout: (() -> Void)? {
-        get { self[SettingsShowAboutKey.self] }
-        set { self[SettingsShowAboutKey.self] = newValue }
     }
 }

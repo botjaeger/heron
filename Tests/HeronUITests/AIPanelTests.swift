@@ -68,13 +68,13 @@ import Testing
         o.cardChosen = ["a/calm", "a/out", "gone/weekly"]
         let chosen = AICardModel(lines: lines, settings: o, now: now)
         #expect(chosen.entries.map(\.line.metric.key) == ["calm", "out"])
-        #expect(chosen.footer == "Your chosen limits · 3 more in the panel")
+        #expect(chosen.footer == "Your chosen limits · 3 more")
         // Chosen ignores Rows: every ticked limit shows (4 ticked with Rows 3 hid one, 2026-11-23).
         o.cardRows = 1
         o.cardChosen = ["a/calm", "a/out", "a/low", "a/fine"]
         #expect(AICardModel(lines: lines, settings: o, now: now).entries.map(\.line.metric.key) == ["calm", "out", "low", "fine"])
         o.cardChosen = []
-        #expect(AICardModel(lines: lines, settings: o, now: now).emptyText == "No limits chosen. Pick them in AI usage › Settings.")
+        #expect(AICardModel(lines: lines, settings: o, now: now).emptyText == "No limits chosen. Pick them in Settings › AI Accounts.")
         #expect(AICardModel(lines: [], settings: AIUsageSettings(), now: now).emptyText == "No account has reported yet.")
     }
 
@@ -142,25 +142,30 @@ import Testing
     /// its column goes over its bar; the short names keep their one line.
     @Test func aNameTooLongForItsColumnGoesOverItsBar() throws {
         let a = AIAccount(id: "a", provider: .antigravity, label: "P", signIn: .borrowed)
-        func height(_ title: String, provider: AIProvider?, _ providersAs: AIUsageSettings.ProvidersAs = .logo, stacked: Bool? = nil) throws -> CGFloat {
+        func height(_ title: String, provider: AIProvider = .claude, _ providersAs: AIUsageSettings.ProvidersAs = .logo) throws -> CGFloat {
             let s = AppSettings(defaults: scratchDefaults("ai-row-name"))
             s.aiUsage.providersAs = providersAs
             let entry = AIPriorityBoard.Entry(line: AILimitLine(account: a, metric: limit("x", used: 20, title: title)), reason: nil)
             let row = try #require(AIRowModel(entry: entry, settings: s.aiUsage, now: now))
-            let view = NSHostingView(rootView: AILimitRowView(row: row, targets: [], provider: provider, stacked: stacked).environment(s).frame(width: 340))
+            let view = NSHostingView(rootView: AILimitRowView(row: row, targets: [], provider: provider).environment(s).frame(width: 340))
             return view.fittingSize.height
         }
-        for title in ["5 hours", "Weekly", "Sonnet", "Monthly"] {
-            #expect(try height(title, provider: .claude) == 25, "\(title)")
-            #expect(try height(title, provider: nil) == 25, "\(title)")
+        #expect(try height("Weekly") < 28)
+        for title in ["5 hours", "Sonnet", "Monthly"] {
+            #expect(try height(title) == height("Weekly"), "\(title)")
         }
         for title in ["Gemini 5 hours", "Gemini weekly", "Claude and GPT 5 hours", "Claude and GPT weekly"] {
             #expect(try height(title, provider: .antigravity) > 30, "\(title)")
             #expect(try height(title, provider: .antigravity, .name) > 30, "\(title)")
         }
-        #expect(try height("Claude and GPT weekly", provider: nil) > 30)
-        // The panel lines its rows up: one long name puts every name of the card over its bar.
-        #expect(try height("Weekly", provider: nil, stacked: true) > 30)
+        // The panel's row has the name and its reset on one line, the reset under a name too long.
+        func panel(_ title: String) throws -> CGFloat {
+            let s = AppSettings(defaults: scratchDefaults("ai-panel-row"))
+            let entry = AIPriorityBoard.Entry(line: AILimitLine(account: a, metric: limit("x", used: 20, title: title)), reason: nil)
+            let row = try #require(AIRowModel(entry: entry, settings: s.aiUsage, now: now))
+            return NSHostingController(rootView: AIPanelRow(row: row, targets: []).environment(s)).sizeThatFits(in: CGSize(width: 312, height: 500)).height
+        }
+        #expect(try panel("Claude and GPT weekly for the whole team") > panel("Weekly") + 10)
     }
 
     /// The Limit resets row opens the account's resets beside the panel like a history row, and
@@ -321,7 +326,7 @@ import Testing
 
     /// The first strip's readout was covered by the second account's sheet (2026-12-22).
     @Test func eachResetsSheetIsDrawnAboveTheNext() {
-        let layers = (0..<4).map { AIUsageCards.layer($0, of: 4) }
+        let layers = (0..<4).map { AIUsagePage.layer($0, of: 4) }
         #expect(layers == layers.sorted(by: >) && Set(layers).count == 4 && layers.allSatisfy { $0 > 0 })
     }
 
@@ -343,10 +348,10 @@ import Testing
         let a = AIAccount(id: "a", provider: .claude, label: "x@y.com", signIn: .oauth)
         let b = AIAccount(id: "b", provider: .claude, label: "Work", signIn: .oauth)
         let c = AIAccount(id: "c", provider: .codex, label: "Me", signIn: .oauth)
-        #expect(AIText.accountsLine([a, b, c]) == "3 accounts · 2 providers" && AIText.accountsLine([a]) == "1 account · 1 provider")
+        #expect(AIText.accountsLine([a, b, c]) == "3 accounts" && AIText.accountsLine([a]) == "1 account")
         #expect(AIText.accountsLine([]).isEmpty)
-        #expect(AIPanelView.footerText(next: now.addingTimeInterval(4 * 60), refreshing: false, now: now) == "Next update in 4m · ⌘R")
-        #expect(AIPanelView.footerText(next: nil, refreshing: true, now: now) == "Updating… · ⌘R")
+        #expect(AIRefreshButton.footerText(next: now.addingTimeInterval(4 * 60), refreshing: false, now: now) == "Next update in 4m · ⌘R")
+        #expect(AIRefreshButton.footerText(next: nil, refreshing: true, now: now) == "Updating… · ⌘R")
         let stale = AIReading(fetchedAt: now.addingTimeInterval(-12 * 60))
         #expect(AIGroupCard.status([stale], refreshing: false, now: now)?.text == "◷ 12 min old")
         #expect(AIGroupCard.status([AIReading(fetchedAt: now, problem: .offline)], refreshing: false, now: now)?.text == "⚠︎ failed")
@@ -363,16 +368,30 @@ import Testing
         #expect(model.initials == ["a": "P", "b": "W"] && model.entries.count == 1)
     }
 
-    /// Class: a card wider than its column. AI usage › Settings has 290 pt for the card in the smallest
-    /// window: it is drawn smaller there, and at its real width where that fits.
-    @Test func theCardPreviewFitsTheSmallWindowsColumn() {
+    /// An account's own name only where the provider has several; a plan reads "Max plan" once.
+    @Test func accountNamesAndPlans() {
         let a = AIAccount(id: "a", provider: .claude, label: "Personal", signIn: .oauth)
-        let settings = AppSettings(defaults: scratchDefaults("ai-card-preview"))
-        settings.aiUsage.cardChosen = ["a/weekly"]
-        let ai = service([a], ["a": AIReading(metrics: [limit("weekly", used: 95)])])
-        let host = NSHostingController(rootView: AICardPreview(snapshot: Snapshot()).environment(settings).environment(Monitor()).environment(AppServices()).environment(ai))
-        #expect(host.sizeThatFits(in: CGSize(width: 290, height: 2000)).width <= 290)
-        #expect(host.sizeThatFits(in: CGSize(width: 400, height: 2000)).width == PopoverView.width)
+        let b = AIAccount(id: "b", provider: .claude, label: "Work", signIn: .oauth)
+        let c = AIAccount(id: "c", provider: .codex, label: "Me", signIn: .oauth)
+        #expect(AIText.accountName(a, among: [a, c]) == a.provider.name)
+        #expect(AIText.accountName(b, among: [a, b, c]) == "\(b.provider.name), Work")
+        #expect(AIText.plan("Max") == "Max plan" && AIText.plan("Free plan") == "Free plan" && AIText.plan(nil) == nil)
+        #expect(AIText.limitName("5 hours") == "5 Hours" && AIText.limitName("Claude and GPT weekly") == "Claude and GPT Weekly")
+    }
+
+    /// When a limit refills, in local time: today the time, this week the day, later the date.
+    @Test func resetsAreSaidInLocalTime() throws {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        tokyo.locale = Locale(identifier: "en_GB")
+        func at(_ day: Int, _ hour: Int) throws -> Date { try #require(tokyo.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))) }
+        let now = try at(16, 7)  // 22:00 UTC the day before
+        #expect(AIText.resets(try at(16, 22), clock: true, now: now, calendar: tokyo) == "Resets at 22:00")
+        #expect(AIText.resets(try at(18, 2), clock: true, now: now, calendar: tokyo) == "Resets Friday at 02:00")
+        #expect(AIText.resets(try at(30, 2), clock: true, now: now, calendar: tokyo)?.contains("December") == true)
+        #expect(AIText.resets(try at(16, 9), clock: false, now: now, calendar: tokyo)?.hasPrefix("Resets in 2h") == true)
+        #expect(AIText.resets(now.addingTimeInterval(60), clock: true, now: now, calendar: tokyo) == "Resets soon")
+        #expect(AIText.resets(nil, clock: true, now: now, calendar: tokyo) == nil)
     }
 
     /// The AI views read no frames at all; any they add must be in a named space.

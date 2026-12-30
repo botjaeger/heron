@@ -5,7 +5,7 @@ import Testing
 @testable import HeronUI
 
 /// Heron Paper B10–B13 (the Heron Paper redesign): one drag pattern for every
-/// reorderable list, "Update every" on the Overview page only, Alerts › Recent, and the AI
+/// reorderable list, "Update every" in one place, Alerts › Recent, and the AI
 /// accounts' order.
 @Suite struct PaperSettingsTests {
     /// Class: two looks for one action. Every list reordered by dragging uses `dragReorder`
@@ -24,17 +24,13 @@ import Testing
         }
     }
 
-    /// Defect: "Update every" was on the Overview page and in Settings › General. It lives on the
-    /// Overview page only, and searching for it finds that page.
-    @Test func updateEveryIsOnTheOverviewPageOnly() throws {
-        let general = try #require(sourceFiles("HeronUI").first { $0.name == "SettingsGeneral.swift" }?.text)
-        #expect(general.contains("struct GeneralPane"))
-        #expect(!general.contains("\"Update every\""))
-        #expect(!general.contains("$settings.interval"))
-        #expect(SettingsPane.matching("update every").isEmpty)
-        #expect(HeronPage.pagesMatching("update every") == [.init(page: .overview)])
-        #expect(HeronPage.pagesMatching("  INTERVAL ") == [.init(page: .overview)])
-        #expect(HeronPage.pagesMatching("").isEmpty && HeronPage.pagesMatching("spacing").isEmpty)
+    /// Class: one setting with two controls. "Update every" was on the Overview page and in Settings
+    /// › General; it is in General only (Apple HIG boards), and searching for it finds that pane.
+    @Test func updateEveryIsInGeneralOnly() {
+        let with = sourceFiles("HeronUI").filter { $0.text.contains("$settings.interval") || $0.text.contains("settings.interval = ") }.map(\.name)
+        #expect(with == ["SettingsGeneral.swift"])
+        #expect(HeronPage.matching("update every").map(\.page) == [.pane(.general)])
+        #expect(HeronPage.matching("  INTERVAL ").map(\.page) == [.pane(.general)])
     }
 
     /// Alerts › Recent keeps the last 20 notifications, newest first; it is saved, and Reset clears it.
@@ -61,19 +57,23 @@ import Testing
         let morning = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 8, minute: 5)))
         let lateYesterday = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 23, minute: 40)))
         let monday = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 15, minute: 12)))
-        #expect(AlertsPane.when(morning, now: now, calendar: calendar).hasPrefix("Today "))
+        #expect(AlertsPane.when(morning, now: now, calendar: calendar).hasPrefix("Today at "))
         #expect(AlertsPane.when(morning, now: now, calendar: calendar).hasSuffix("08:05"))
         // 23:40 yesterday in Tokyo is the same UTC day as now: local days decide.
-        #expect(AlertsPane.when(lateYesterday, now: now, calendar: calendar).hasPrefix("Yesterday "))
+        #expect(AlertsPane.when(lateYesterday, now: now, calendar: calendar).hasPrefix("Yesterday at "))
         let day = AlertsPane.when(monday, now: now, calendar: calendar)
-        #expect(day.contains("Mon") && day.contains("14") && day.hasSuffix("15:12") && !day.contains("UTC"))
+        #expect(day == "Monday at 15:12")
+        // Past a week the weekday alone would name the wrong one: the day.
+        let earlier = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 15, minute: 12)))
+        let old = AlertsPane.when(earlier, now: now, calendar: calendar)
+        #expect(old.contains("December") && old.contains("2") && old.hasSuffix("at 15:12") && !old.contains("UTC"))
     }
 
     /// Dropped on another account's row, an account takes its place, up or down.
     @Test func anAccountDroppedOnAnotherTakesItsPlace() {
         func moved(_ from: String, onto to: String) -> [String] {
             var ids = ["a", "b", "c", "d"]
-            guard let m = AIUsagePane.moveTarget(ids, from: from, onto: to) else { return ids }
+            guard let m = AIAccountsPane.moveTarget(ids, from: from, onto: to) else { return ids }
             let moving = m.from.map { ids[$0] }
             let before = m.from.filter { $0 < m.to }.count
             ids = ids.enumerated().filter { !m.from.contains($0.offset) }.map(\.element)
@@ -83,17 +83,10 @@ import Testing
         #expect(moved("a", onto: "c") == ["b", "c", "a", "d"])
         #expect(moved("d", onto: "b") == ["a", "d", "b", "c"])
         #expect(moved("b", onto: "b") == ["a", "b", "c", "d"])
-        #expect(AIUsagePane.moveTarget(["a"], from: "a", onto: "x") == nil)
+        #expect(AIAccountsPane.moveTarget(["a"], from: "a", onto: "x") == nil)
         // An account's limits: dragged down onto a row, it lands after it.
         #expect(AIAccountSheet.before(["s", "w", "o"], moving: "s", onto: "w") == "o")
         #expect(AIAccountSheet.before(["s", "w", "o"], moving: "s", onto: "o") == nil)
         #expect(AIAccountSheet.before(["s", "w", "o"], moving: "o", onto: "s") == "s")
-    }
-
-    /// The AI usage page says which AI limit alerts are on; the switches are on the Alerts page.
-    @Test func theAIPageSummarisesItsAlerts() {
-        #expect(AIUsagePane.alertSummary([]) == "All AI limit alerts are off.")
-        #expect(AIUsagePane.alertSummary([.critical, .warning]) == "On: warning, critical.")
-        #expect(SettingsPane.alerts.keys.contains("recentAlerts") && SettingsPane.alerts.keys.contains("aiUsage"))
     }
 }

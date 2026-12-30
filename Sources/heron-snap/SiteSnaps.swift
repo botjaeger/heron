@@ -50,9 +50,17 @@ func renderSite() {
         if var c = r.cpu {
             c.user = cpu * 0.8; c.system = cpu * 0.2; c.idle = 1 - cpu
             for k in c.cores.indices { c.cores[k].load = loads[k] }
+            // The load that goes with these cores, never this Mac's own (a build's 95 beside 41%).
+            let load = cpu * Double(max(1, c.cores.count))
+            c.loadAverage = [load, load * 0.9, load * 0.8]
             r.cpu = c
         }
-        r.gpu?.device = gpu
+        if var g = r.gpu {
+            g.device = gpu
+            if g.renderer != nil { g.renderer = gpu * 0.95 }
+            if g.tiler != nil { g.tiler = gpu * 0.6 }
+            r.gpu = g
+        }
         if var m = r.memory {
             let total = Double(m.total)
             m.app = UInt64(total * app); m.compressed = UInt64(total * 0.12); m.wired = UInt64(total * 0.14)

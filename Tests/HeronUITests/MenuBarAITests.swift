@@ -58,7 +58,7 @@ import Testing
 
     @Test func offByDefaultAndHiddenWithoutAnAccountWithAReading() {
         #expect(!AppSettings(defaults: scratchDefaults("ai-default")).isShown(.ai))
-        #expect(MenuItemKind.ai.title == "AI usage")
+        #expect(MenuItemKind.ai.title == "AI Usage")
         let s = settings("ai-none")
         let empty = service([])
         let unread = AIUsageService(defaults: scratchDefaults("ai-unread"), tokens: MemoryTokenStore())
@@ -94,7 +94,7 @@ import Testing
         #expect(item.entries.map(\.id) == ["x/session", "c/session"])
         // The list in Settings: chosen first in order, then the rest in account order.
         #expect(
-            AIMenuBarOptions.listOrder(ai.lines, chosen: s.aiUsage.menuChosen).map(\.id)
+            AIMenuBarLimits.listOrder(ai.lines, chosen: s.aiUsage.menuChosen).map(\.id)
                 == ["x/session", "c/session", "c/weekly", "x/weekly", "o/monthly"])
         s.aiUsage.menuChosen = []
         #expect(label(s, ai).segments.isEmpty)
@@ -168,6 +168,12 @@ import Testing
         return n
     }
 
+    /// The limits alone, in a light or a dark menu bar's ink.
+    func image(_ item: AIMenuBarItem, dark: Bool, metric: Bool, scale: CGFloat) -> NSImage {
+        MenuBarRenderer.image(
+            AIMenuBarView(item: item, ink: MenuBarPane.ink(dark), dark: dark, metric: metric, labelsAbove: false).frame(height: 18).fixedSize(), scale: scale)!
+    }
+
     /// Colour set to Metric: Claude's mark, tag and value are its orange (user, 2026-11-23); ChatGPT
     /// keeps the ink, Monochrome keeps the ink, and a running-out tone still wins.
     @Test func claudeIsOrangeWithMetricColour() {
@@ -177,11 +183,11 @@ import Testing
         s.colourMode = .monochrome
         #expect(!label(s, ai).isColoured && MenuBarRenderer.image(for: label(s, ai)).isTemplate)
         let item = AIMenuBarItem(service: ai, settings: s)
-        #expect(orangePixels(AIMenuBarOptions.image(item, dark: false, metric: false, scale: 2)) == 0)
+        #expect(orangePixels(image(item, dark: false, metric: false, scale: 2)) == 0)
         s.colourMode = .metric
         #expect(label(s, ai).isColoured && !MenuBarRenderer.image(for: label(s, ai)).isTemplate)
-        #expect(orangePixels(AIMenuBarOptions.image(item, dark: false, metric: true, scale: 2)) > 200)
-        #expect(orangePixels(AIMenuBarOptions.image(item, dark: true, metric: true, scale: 2)) > 200)
+        #expect(orangePixels(image(item, dark: false, metric: true, scale: 2)) > 200)
+        #expect(orangePixels(image(item, dark: true, metric: true, scale: 2)) > 200)
         // The live menu bar item draws the same orange.
         #expect(orangePixels(MenuBarRenderer.image(for: label(s, ai), scale: 2)) > 200)
         s.aiUsage.menuChosen = ["x/session"]; s.warnRed = false  // ChatGPT, plain tone

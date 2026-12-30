@@ -4,36 +4,25 @@ import SwiftUI
 
 // MARK: - Shared pieces
 
-/// The charge as a bar in the memory colour (red when low), with macOS's charge limit as a tick;
-/// in the panel the part above the limit is hatched and the tick says "Limit 80%".
+/// The charge as a bar in the battery's colour (red when low), with macOS's charge limit as a tick
+/// and the part above it hatched.
 struct ChargeMeter: View {
     var battery: BatteryReading
-    var height: CGFloat = 6
-    var labelled = false
+    var height: CGFloat = 8
 
     var body: some View {
         let low = Warnings.isLow(battery)
         GeometryReader { geo in
             let w = geo.size.width
-            let x = battery.chargeLimit.map { w * CGFloat($0.unitClamped) }
             ZStack(alignment: .leading) {
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.track)
-                    Rectangle().fill(low ? Theme.warning : Theme.memory).frame(width: w * CGFloat(battery.percent.unitClamped))
-                    if labelled, let x {
-                        Hatch().fill(Color.primary.opacity(0.1)).frame(width: max(0, w - x)).offset(x: x)
-                    }
+                Rectangle().fill(Theme.track)
+                if let x = battery.chargeLimit.map({ w * CGFloat($0.unitClamped) }) {
+                    Hatch().fill(Color.primary.opacity(0.1)).frame(width: max(0, w - x)).offset(x: x)
                 }
-                .clipShape(Capsule())
-                if let x, let limit = battery.chargeLimit {
-                    RoundedRectangle(cornerRadius: 1).fill(Color.primary)
-                        .frame(width: 2, height: height + (labelled ? 8 : 6)).offset(x: x - 1)
-                    if labelled {
-                        Text("Limit \(wholePercent(limit))%").font(.system(size: 11)).monospacedDigit().fixedSize()
-                            .position(x: min(max(x, 30), w - 30), y: -12)
-                    }
-                }
+                Rectangle().fill(low ? Theme.warning : Theme.battery).frame(width: w * CGFloat(battery.percent.unitClamped))
+                if let x = battery.chargeLimit.map({ w * CGFloat($0.unitClamped) }) { Rectangle().fill(Color.primary).frame(width: 2).offset(x: x - 1) }
             }
+            .clipShape(RoundedRectangle(cornerRadius: Paper.barRadius))
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
@@ -70,6 +59,11 @@ enum BatteryStatus {
         if let m = b.minutesRemaining { parts.append(b.isCharging ? "\(Format.minutes(m)) to full" : "\(Format.minutes(m)) left") }
         return parts.joined(separator: " · ")
     }
+
+    /// The same as a sentence, for the Heron window: "Held at the 80% limit", "Charging, 1h 10m to full".
+    static func sentence(_ b: BatteryReading) -> String {
+        text(b).replacingOccurrences(of: "Held at ", with: "Held at the ").replacingOccurrences(of: " · ", with: ", ")
+    }
 }
 
 /// A panel's list of apps: a caption (and what 100% means), then each app's name and value over a
@@ -98,33 +92,36 @@ struct ProcessList: View {
     }
 
     private var card: some View {
-        Card(spacing: 6) {
+        Card(spacing: 4) {
             PanelCaption(text: title, trailing: caption)
             let top = max(rows.map(\.amount).max() ?? 0, 1e-9)
             VStack(spacing: 0) {
                 if rows.isEmpty {
                     ForEach(0..<reserved, id: \.self) { _ in Color.clear.frame(height: Self.rowHeight) }
                 }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     VStack(spacing: 4) {
                         HStack(alignment: .center, spacing: 8) {
                             ProcessIcon(pid: row.pid, name: row.name, size: 16)
                             Text(row.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
-                            Text(row.value).font(Theme.number(12, weight: .semibold)).foregroundStyle(Theme.muted)
+                            Text(row.value).font(Theme.number(13, weight: .semibold)).fixedSize()
                         }
-                        Meter(fraction: row.amount / top, color: color.opacity(0.75), height: 3)
+                        Meter(fraction: row.amount / top, color: color, height: 3)
                     }
-                    .padding(.vertical, 4)
                     .frame(height: Self.rowHeight)
+                    .overlay(alignment: .top) { if i > 0 { DashedRule() } }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
     }
 
-    /// One row: the name line (the 16 pt icon), its bar and the padding round them.
-    static let rowHeight: CGFloat = 31
+    /// "142%", "1,036%": a process's share of one core, so it passes 100% (`Format.percent` stops there).
+    static func percent(_ cpu: Double) -> String { Int((max(0, cpu) * 100).rounded()).formatted(.number.locale(Locale(identifier: "en_US"))) + "%" }
+
+    /// One row: the name line (the 16 pt icon), its bar and the room round them.
+    static let rowHeight: CGFloat = 32
 }
 
 /// A process's icon: its app's icon (the running app by pid, else the app bundle it runs from),
@@ -192,57 +189,42 @@ func wholePercent(_ fraction: Double) -> String { "\(Int((fraction.unitClamped *
     KeyValueRow(key: key, value: Format.temperature(celsius, unit: settings.temperatureUnit), valueColor: Warnings.color(celsius: celsius))
 }
 
-/// The memory card's rings: pressure and memory used, 60 points each, and the App / Wired /
-/// Compressed legend with their sizes, then swap.
-struct MemoryRings: View {
+/// The memory card's content: the pressure in a ring, then what fills the memory, and swap.
+struct MemorySummary: View {
+    /// "36 GB": what the Mac came with is a whole number.
+    static func installed(_ bytes: UInt64) -> String { Format.bytes(bytes).replacingOccurrences(of: ".0 ", with: " ") }
+
     var memory: MemoryReading?
 
     var body: some View {
         let m = memory
-        let total = Double(max(1, m?.total ?? 1))
-        let parts: [(fraction: Double, color: Color)] = [
-            (Double(m?.app ?? 0) / total, Theme.memory), (Double(m?.wired ?? 0) / total, Theme.cpu),
-            (Double(m?.compressed ?? 0) / total, Theme.gpu),
-        ]
-        HStack(alignment: .top, spacing: 8) {
-            if let p = m?.pressurePercent {
-                ring("Pressure", [(p, pressureColor(m?.pressure))], text: "\(wholePercent(p))%", color: pressureColor(m?.pressure))
-            } else {
-                // No number from the kernel: the level word, in its colour.
-                ring("Pressure", [], text: m?.pressure.rawValue.capitalized ?? "–", color: pressureColor(m?.pressure))
+        HStack(alignment: .center, spacing: 18) {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().inset(by: 3).stroke(Theme.track, lineWidth: 6)
+                    // No number from the kernel: the level word, in its colour, and no share drawn.
+                    if let p = m?.pressurePercent {
+                        Circle().inset(by: 3).trim(from: 0, to: CGFloat(p.unitClamped)).stroke(pressureColor(m?.pressure), lineWidth: 6).rotationEffect(.degrees(-90))
+                    }
+                    Text(m?.pressurePercent.map { "\(wholePercent($0))%" } ?? m?.pressure.rawValue.capitalized ?? "").font(Theme.number(14))
+                        .foregroundStyle(pressureColor(m?.pressure)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 8)
+                }
+                .frame(width: 58, height: 58)
+                Text("Pressure").font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
-            ring("Used", parts, text: "\(wholePercent(m?.usedFraction ?? 0))%", color: .primary)
-            VStack(spacing: 3) {
-                legend("App", Theme.memory, m?.app)
-                legend("Wired", Theme.cpu, m?.wired)
-                legend("Compressed", Theme.gpu, m?.compressed)
-                Rectangle().fill(Theme.track).frame(height: 1).padding(.vertical, 2)
-                legend("Swap", nil, m?.swapUsed)
+            .frame(width: 74)
+            VStack(spacing: 2) {
+                row("App", m?.app)
+                row("Wired", m?.wired)
+                row("Compressed", m?.compressed)
+                row("Swap", m?.swapUsed)
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    private func ring(_ caption: String, _ parts: [(fraction: Double, color: Color)], text: String, color: Color) -> some View {
-        VStack(spacing: 5) {
-            ZStack {
-                Circle().inset(by: 3).stroke(Theme.track, lineWidth: 6)
-                ForEach(Array(BigRing.segments(parts.map(\.fraction)).enumerated()), id: \.offset) { i, seg in
-                    Circle().inset(by: 3).trim(from: seg.start, to: seg.end).stroke(parts[i].color, lineWidth: 6).rotationEffect(.degrees(-90))
-                }
-                Text(text).font(Theme.number(14)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 8)
-            }
-            .frame(width: 60, height: 60)
-            Text(caption).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
-        }
-        .frame(width: 62)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(caption) \(text)")
-    }
-
-    private func legend(_ name: String, _ color: Color?, _ bytes: UInt64?) -> some View {
+    private func row(_ name: String, _ bytes: UInt64?) -> some View {
         HStack(spacing: 6) {
-            if let color { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 8, height: 8) } else { Color.clear.frame(width: 8, height: 8) }
             Text(name).foregroundStyle(Theme.muted)
             Spacer(minLength: 4)
             Text(Format.bytes(bytes ?? 0)).font(Theme.number(12, weight: .semibold)).fixedSize()

@@ -4,7 +4,7 @@ import HeronUI
 import SwiftUI
 
 // The AI usage card in the overview, its panel (one card per account), the resets list with its
-// confirmation, the empty and problem states, and the card's options in AI usage › Settings, from
+// confirmation, the empty and problem states, and the card's options in Settings › AI Accounts, from
 // preview accounts (no network, no Keychain). Each render has its own settings, removed at the end.
 
 /// The resets board's accounts: Claude (Weekly 86% used, refilling in 2 d 6 h; one Weekly reset
@@ -181,7 +181,7 @@ func renderAIPanel() {
     func page(_ name: String, _ id: String, confirming: AIResetKind? = nil, outcome: String? = nil, hover: Double? = nil, ai: AIUsageService = resets) {
         render(
             AIResetsPage(accountID: id, confirming: confirming, outcome: outcome, hover: hover.map { Date().addingTimeInterval($0 * 86400) })
-                .padding(14).frame(width: HistoryPage.width)
+                .padding(10).frame(width: HistoryPage.width)
                 .environment(settings()).environment(ai),
             "ai-resets-\(name)")
     }
@@ -189,11 +189,8 @@ func renderAIPanel() {
     // The AI usage page's strips, both hovered: each readout whole, over the sheet below and at the page's end.
     func usagePage(_ name: String, _ ai: AIUsageService) {
         render(
-            ScrollView {
-                AIUsageCards(remove: { _ in }, signIn: { _ in }, hover: Date().addingTimeInterval(5.4 * 86400)).padding(.horizontal, 24).padding(.vertical, 20)
-            }
-            .defaultScrollAnchor(.bottom)
-            .environment(settings()).environment(ai), "ai-resets-usage-page-\(name)", width: 900, height: 560)
+            AIUsagePage(hover: Date().addingTimeInterval(5.4 * 86400)).defaultScrollAnchor(.bottom).environment(settings()).environment(ai), "ai-resets-usage-page-\(name)",
+            width: 900, height: 560)
     }
     usagePage("hover", resets)
     let swapped = aiResetsService(scratch("swapped"))
@@ -220,8 +217,8 @@ func renderAIPanel() {
     waiting.setPreview(accounts: [AIAccount(id: "c", provider: .claude, label: "Personal", signIn: .oauth)], readings: [:])
     panel("no-reported", ai: waiting)
 
-    // The card's options, in AI usage › Settings, at both window sizes; and Edit overview with AI usage.
-    let sizes = [("", SettingsView.size), ("-wide", SettingsView.comfortableSize)]
+    // The card's options, in Settings › AI Accounts, at both window sizes; and Edit overview with AI usage.
+    let sizes = [("", SettingsView.comfortableSize), ("-small", SettingsView.size)]
     func options(_ name: String, ai: AIUsageService = service, _ configure: (AppSettings) -> Void = { _ in }) {
         for (suffix, size) in sizes {
             render(
@@ -255,7 +252,7 @@ func renderAIPanel() {
     }
     for (suffix, size) in sizes {
         render(
-            SettingsView(page: .overview, editing: true).environment(settings(choose)).environment(service), "ai-overview-edit\(suffix)",
+            SettingsView(route: .editOverview).environment(settings(choose)).environment(service), "ai-overview-edit\(suffix)",
             width: size.width, height: size.height)
     }
 

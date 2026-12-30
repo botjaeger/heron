@@ -52,11 +52,11 @@ main thread, on quit and before a reload (one serial queue, so Clear never races
 are fixed-size rings read whole, so a write is one sequential block and nothing touches the disk
 in between (measured, debug build, full history: write 0.16 s, read 0.22 s). A file that is damaged
 (FNV-1a checksum), from another format version or older than 24 h is ignored. The time Heron was
-not running is not filled in. Settings › General › History › Clear… empties every graph and deletes
+not running is not filled in. Settings › General › Clear History… empties every graph and deletes
 the file. The smoke run, tests and heron-snap never touch it.
 
-**Menu bar.** One status item. By default it is the Heron icon alone; the Heron window's Menu bar
-page turns on metrics drawn inside it, each in a variant: CPU, GPU and memory as a labelled bar, a
+**Menu bar.** One status item. By default it is the Heron icon alone; Settings › Menu Bar
+turns on metrics drawn inside it, each in a variant: CPU, GPU and memory as a labelled bar, a
 percentage, a bar graph or a gauge; memory used or available GB and pressure; the hottest, CPU,
 GPU or SSD temperature; network up and down; disk free, used or %; fans in rpm or % of maximum;
 the battery icon and %; AI plan limits. Plus colour, spacing, the icon, "turn red", and labels
@@ -72,20 +72,30 @@ history beside the panel, like a submenu, 1 minute to 24 hours. Esc steps back. 
 Activity Monitor, the Heron window and Settings. A closed popover and hidden panels let go of their
 views, so Heron idles at about 1% CPU.
 
-**The Heron window.** One window (`SettingsView`, routed by `SettingsRoute`) with a sidebar of
-pages over the machine card: Overview (`OverviewPage`: Right now, the most serious state from
-`Warnings` and the AI limits; the quick column; At a glance tiles in overview order; Update every,
-1 s, 2 s, 5 s or 1 min, bound to the sampling interval; Edit, `OverviewEditor`: drag the tiles into
-order and show or hide each, beside a live overview), one page per hardware section
-with two sides (`HeronPages`: `DetailPageModel`, what each page shows). Usage, `PageUsage`: one
-chart with the hover time in local time, the readings under it that it draws, then the cores, bars
-and lists, whose histories a click puts in that chart. Settings, `PageOptions`: the section's menu
-bar item, its dropdown card and its panel, each drawn live with its switch and options. Then
-AI usage (its Settings side holds the AI card's options, `AICardOptions`), Menu bar, Alerts (the
-rules, then Recent: the last 20 notifications sent, local time, `AppSettings.recentAlerts`) and
-Settings (General, Updates). ⌘, opens Settings › General; About and What's New open inside the window. Every list in
-it is reordered by dragging (`dragReorder`). The window's charts stop redrawing while it is not
-active; sampling, the menu bar and alerts go on.
+**The Heron window.** One window (`SettingsView`, routed by `SettingsRoute`), 760 × 560 pt or
+larger: a sidebar (`WindowShell`; the button or View › Hide Sidebar hides it), and the page beside it
+under one header with the page's own controls and a search. The search lists the pages that have
+what you type and names the option (`HeronPage.matching`). The pages:
+
+- Overview (`OverviewPage`): Right Now, the most serious state from `Warnings`, over the wave of its
+  history; Also, the other states and the AI limits that need a look (three rows at most); then a
+  tile for each section in overview order. Edit (`OverviewEditor`) drags the tiles into order and
+  shows or hides each.
+- One page per hardware section (`HeronPages`: `DetailPageModel`, what each page shows; `PageUsage`
+  draws it): the readings, one chart with the hover time in local time, then the lists. A click on
+  a reading or a row puts its history in the chart. The header has the range (`AppSettings.graphRange`,
+  the same one as Settings › General) and View Options, what the page and its panel show.
+- AI Usage (`AIUsageCards`): each account's limits, money and tokens.
+- Settings, one page per pane: General (Update every, 1 s, 2 s, 5 s or 1 min, is the sampling
+  interval and is only here), Menu Bar (a table with one row per item: in the menu bar, in the
+  dropdown, its style), Alerts (the rules, then Recent: the last 20 notifications sent, local time,
+  `AppSettings.recentAlerts`), AI Accounts (the accounts, the limits' levels, the dropdown card,
+  the shortcuts) and Updates.
+
+Every chart over time in the app is the one `TimePlot`: its scale stands beside the plot. ⌘, opens
+Settings › General; ⌘1 to ⌘9 open the first pages (`AppMenu`); About and What's New open inside the
+window. Every list in it is reordered by dragging (`dragReorder`). The window's charts stop
+redrawing while it is not active; sampling, the menu bar and alerts go on.
 
 **Concurrency.** Swift 6 language mode with strict data-race checking. UI types are `@MainActor`;
 anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying why it is safe.
@@ -101,7 +111,7 @@ anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying
 | Battery | `IOPSCopyPowerSourcesInfo` + `AppleSmartBattery` registry (`BatteryData` for health) | yes |
 | Power adapter | `IOPSCopyExternalPowerAdapterDetails`: `Watts`, and the kind from `Name`, `Description` ("pd charger": USB-C Power Delivery) or `IsWireless` | yes |
 | Top processes | `proc_listallpids` + `proc_pid_rusage` (CPU time converted with the mach timebase) | yes |
-| GPU | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %` | undocumented |
+| GPU | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %`; the number of cores from its `gpu-core-count` | undocumented |
 | Temperatures | SMC `T…` keys (fallback: HID sensors, page 0xff00 usage 5) | private |
 | Fans | SMC `FNum`, `F<n>Ac/Mn/Mx/Tg` | private |
 | Power | IOReport "Energy Model" (`CPU Energy`, `GPU Energy`, `ANE…`, `DRAM…`, display engines `DISP…`) | private |
@@ -125,13 +135,13 @@ Claude, ChatGPT (Codex), OpenCode and Antigravity limits, following [OpenUsage](
   written back (a renewal would sign the CLI out).
   Antigravity only has the CLI's sign-in: Heron runs `agy usage --json` (`AntigravityCLI`) and never
   sees the Google sign-in, because Google does not let other apps use it. Signed out, it asks for
-  `agy login` in Terminal; Heron never starts that sign-in. The report has no plan, money or tokens. "Sign in again…" (the AI usage page, the panel;
+  `agy login` in Terminal; Heron never starts that sign-in. The report has no plan, money or tokens. "Sign in again…" (Settings › AI Accounts, the AI Usage page, the panel;
   only once a sign-in has expired) replaces an account's sign-in and keeps its name, place and settings; another login is refused.
 - **Refresh.** Every 5 minutes, one request per account at a time, with backoff and `Retry-After`.
   Nothing else leaves the Mac; the only AI network calls are the endpoints in `AIProviders.swift`
   and the ones the Antigravity CLI makes.
 - **The panel.** Every account's limits, money and tokens. The overview card shows the limits you
-  chose, or the ones pinned; the menu bar item the ones ticked in Settings › Menu bar.
+  chose, or the ones pinned; the menu bar item the ones ticked in Settings › Menu Bar.
 - **Limit resets.** Each reset says what it refills: Claude marks grants as 5-hour, weekly, Fable
   or full (`ClaudeAPI.kind`, the rule Claude Code uses); ChatGPT credits always refill the 5-hour
   and weekly limits (full). Which rows a reset refills comes from the grant's `clears` (Claude) or
@@ -160,8 +170,8 @@ Learned on an M3 Max:
   start-up scan) is filtered to 5–130 °C (`SensorNaming.plausible`).
 - There are 58 CPU hotspots; single ones touch 99 °C under ordinary load. A component's temperature
   is the average of its sensors (`SensorStats`); "Hottest sensor" is the maximum.
-- 160 of 274 temperature keys have no known name; they are only read while Sensors ›
-  Settings › "Hide unnamed" is off.
+- 160 of 274 temperature keys have no known name; they are only read while
+  "Hide Unnamed Sensors" (Sensors & Fans › View Options) is off.
 - Binned chips skip core numbers (no `cpu9`), so cores are ordered by `cpu-id`, not by name.
 - IOReport energy arrives in lumps every ~2 s; `PowerWindow` averages lumps over 10 s.
 - The energy model has 300+ channels; `CPU Energy` already contains `EACC_CPU`/`PACC*_CPU`.
@@ -376,7 +386,7 @@ A reading order, each file small enough for one sitting:
    strict concurrency).
 6. `HeronUI/PopoverView.swift`, then `OverviewCards.swift` and `OverviewSections.swift`: SwiftUI
    layout, `@Environment`, `ForEach`.
-7. `HeronUI/SettingsView.swift` and `SettingsParts.swift` (one file per pane: `SettingsMenuBar`,
+7. `HeronUI/WindowShell.swift`, `SettingsView.swift` and `SettingsParts.swift` (one file per pane: `SettingsMenuBar`,
    `SettingsGeneral`, `SettingsAlerts`…): `@Bindable`, bindings, `Binding(get:set:)`, a custom
    sidebar, drag and drop.
 8. `Heron/StatusBarController.swift`: AppKit interop (`NSStatusItem`, `NSPopover`,

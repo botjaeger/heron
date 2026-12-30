@@ -129,7 +129,7 @@ section { display: grid; gap: 12px; align-content: start; }
 @media (max-width: 560px) { .mbar .clock, .item .net { display: none; } .mbar { justify-content: center; } }
 
 /* Try it: the overview with sample readings; the card you point at opens its panel. */
-.try { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 48px; align-items: start; }
+.try { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 48px; align-items: start; }
 .try .copy { padding-top: 24px; }
 .well { position: relative; border-radius: 6px; background: var(--well); box-shadow: inset 0 1px 4px rgba(60, 40, 20, .18); overflow: hidden; padding: 0 0 40px; }
 .well .mbar { border-radius: 0; background: #E2DACB; }
@@ -149,7 +149,8 @@ section { display: grid; gap: 12px; align-content: start; }
 .panel .close { all: unset; display: none; align-items: center; justify-content: center; position: sticky; top: 0; margin: 0 8px 0 auto;
   width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--ink); cursor: pointer; }
 .panel .close:focus-visible { outline: 2px solid var(--coral); outline-offset: -4px; border-radius: 22px; }
-@media (max-width: 1200px) { .try { grid-template-columns: minmax(0, 1fr); gap: 20px; } .try .copy { padding-top: 0; } }
+/* Side by side only where the well holds the popover and its panel (816 pt): below 1440 it clipped the panel. */
+@media (max-width: 1439px) { .try { grid-template-columns: minmax(0, 1fr); gap: 20px; } .try .copy { padding-top: 0; } }
 /* Below 900 pt the popover and its panel side by side (816 pt) no longer fit the well, which
    clipped the panel: the panel becomes the sheet. The script reads the same width (sheetWidth). */
 @media (max-width: 900px) {

@@ -8,11 +8,9 @@ import SwiftUI
 // MARK: - Text
 
 enum AIText {
-    /// "4 accounts · 3 providers"; nothing without accounts.
+    /// "4 accounts"; nothing without accounts.
     static func accountsLine(_ accounts: [AIAccount]) -> String {
-        guard !accounts.isEmpty else { return "" }
-        let n = accounts.count, p = Set(accounts.map(\.provider)).count
-        return "\(n) account\(n == 1 ? "" : "s") · \(p) provider\(p == 1 ? "" : "s")"
+        accounts.isEmpty ? "" : "\(accounts.count) account\(accounts.count == 1 ? "" : "s")"
     }
 
     /// "$12.40", "$50".
@@ -61,6 +59,39 @@ enum AIText {
         case .resets(let count, _): return count == 0 ? "None available" : "\(count) available"
         case .tokens(let n): return tokens(n)
         }
+    }
+
+    /// The provider's name; with the account's own name when the provider has several.
+    static func accountName(_ account: AIAccount, among accounts: [AIAccount]) -> String {
+        accounts.filter { $0.provider == account.provider }.count > 1 ? "\(account.provider.name), \(account.label)" : account.provider.name
+    }
+
+    /// "Max plan".
+    static func plan(_ plan: String?) -> String? {
+        plan.map { $0.lowercased().hasSuffix("plan") ? $0 : "\($0) plan" }
+    }
+
+    /// A limit's name as a title: "5 hours" is "5 Hours", "Claude and GPT weekly" keeps its capitals.
+    static func limitName(_ title: String) -> String {
+        title.split(separator: " ").map { $0 == "and" ? String($0) : $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
+    /// When a limit refills, in words and local time: "Resets at 22:00", "Resets Friday at 02:00",
+    /// "Resets January 14"; the time left instead with `clock` off ("Resets in 4h 12m").
+    static func resets(_ at: Date?, clock: Bool, now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard let at else { return nil }
+        if at <= now.addingTimeInterval(5 * 60) { return "Resets soon" }
+        guard clock else { return AIDuration.text(from: now, to: at, calendar: calendar).map { "Resets in \($0)" } }
+        if calendar.isDate(at, inSameDayAs: now) { return "Resets at \(self.clock(at, calendar: calendar))" }
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        guard at.timeIntervalSince(now) < 7 * 86400 else {
+            f.setLocalizedDateFormatFromTemplate("MMMM d")
+            return "Resets \(f.string(from: at))"
+        }
+        f.setLocalizedDateFormatFromTemplate("EEEE")
+        return "Resets \(f.string(from: at)) at \(self.clock(at, calendar: calendar))"
     }
 
     /// A day of the resets strip: "Fri 27 Nov" (the order follows the locale).
@@ -129,15 +160,25 @@ struct AIRowModel: Equatable, Identifiable {
     /// Where an even pace would be by now (0...1), when pace marks are on.
     var tick: Double?
     var help: String?
+    /// The reset in words, and the pace when it runs out first: "Resets at 22:00".
+    var sentence: String?
+    /// What its bar fills with, 0...1: the share the amount says, left or used, and its pace mark.
+    var fill: Double
+    var fillTick: Double? { tick.map { fillsLeft ? 1 - $0 : $0 } }
+    private var fillsLeft: Bool
 
     init?(entry: AIPriorityBoard.Entry, settings o: AIUsageSettings, now: Date = Date()) {
         let line = entry.line
         guard let used = line.used, let limit = line.limit, limit > 0, line.remainingFraction != nil else { return nil }
         id = line.id
-        title = line.metric.title
+        title = AIText.limitName(line.metric.title)
         self.used = min(1, max(0, used / limit))
+        fillsLeft = o.display == .left
+        fill = fillsLeft ? 1 - self.used : self.used
         value = AIMenuBarItem.valueText(line, o.display)
         let clock = o.resetFormat == .clock
+        let runsOut = entry.note(now: now).flatMap { $0.hasPrefix("Out in ") ? "Runs out in \($0.dropFirst(7)) at this pace" : nil }
+        sentence = [runsOut, AIText.resets(line.resetsAt, clock: clock, now: now)].compactMap { $0 }.joined(separator: ". ")
         if case .useItOrLoseIt(let at)? = entry.reason, clock, let time = AIDuration.reset(at, absolute: true, now: now) {
             reset = "Resets \(time)"
         } else {
@@ -180,7 +221,7 @@ struct AILimitMenu: View {
             Button("Hide") {
                 for t in targets where !t.account.hidden.contains(key) { ai?.toggleHidden(t.account.id, key) }
             }
-            Button("Show in menu bar") { settings.aiUsage = AIPanelActions.showingInMenuBar(targets[0].id, settings.aiUsage) }
+            Button("Show in Menu Bar") { settings.aiUsage = AIPanelActions.showingInMenuBar(targets[0].id, settings.aiUsage) }
         }
     }
 }
@@ -193,25 +234,26 @@ enum AIPanelActions {
         return s
     }
 
-    /// Settings › AI Usage: "Accounts…", "Manage accounts…".
-    static var accountsRoute: SettingsRoute { .aiUsage() }
-    /// "Add account…": the pane with its add sheet open.
+    /// Settings › AI Accounts: "Manage Accounts…".
+    static var accountsRoute: SettingsRoute { .aiUsageSettings }
+    /// "Add Account…": the pane with its add sheet open.
     static var addRoute: SettingsRoute { .aiUsageAdd }
-    /// "Sign in again…": the AI usage page with that account's sign-in started.
+    /// "Sign In Again…": the AI usage page with that account's sign-in started.
     static func signInRoute(_ account: AIAccount) -> SettingsRoute { .aiSignIn(account: account.id) }
 }
 
-/// A thin bar of the share used, in the AI colour (or the warning colour), with the pace mark.
+/// A thin bar of the share its amount says (left or used), in the AI colour (or the warning colour), with the pace mark.
 struct AIBar: View {
     var used: Double
     var color: Color
     var tick: Double?
+    var height: CGFloat = 5
     var body: some View {
         GeometryReader { geo in
-            // The bar keeps its 6 pt height; the taller pace mark is drawn over it, never sizing it.
+            // The bar keeps its height; the taller pace mark is drawn over it, never sizing it.
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.track)
-                Capsule().fill(color).frame(width: geo.size.width * used)
+                RoundedRectangle(cornerRadius: Paper.barRadius).fill(Theme.track)
+                RoundedRectangle(cornerRadius: Paper.barRadius).fill(color).frame(width: geo.size.width * used)
             }
             .frame(height: geo.size.height)
             .overlay(alignment: .leading) {
@@ -222,7 +264,7 @@ struct AIBar: View {
                 }
             }
         }
-        .frame(height: 6)
+        .frame(height: height)
         .accessibilityHidden(true)
     }
 }
@@ -231,8 +273,6 @@ struct AIBar: View {
 enum AIRowLayout {
     static let mark: CGFloat = 22
     static let name: CGFloat = 64
-    /// The panel's account cards have no mark column: the name gets its room.
-    static let wideName: CGFloat = 96
     /// "100% used" whole.
     static let value: CGFloat = 70
     static let reset: CGFloat = 78
@@ -258,33 +298,59 @@ enum AIRowLayout {
     }
 }
 
-/// A bar row: (mark,) name, bar (under a name too long for its column), amount, reset. Clicking the
-/// amount flips left / used everywhere; clicking the reset flips countdown / clock time.
+/// A limit's amount; a click flips left / used everywhere.
+private struct AILimitAmount: View {
+    var row: AIRowModel
+    var size: CGFloat
+    @Environment(AppSettings.self) private var settings
+    var body: some View {
+        Button {
+            settings.aiUsage.display = settings.aiUsage.display == .left ? .used : .left
+        } label: {
+            Text(row.value).font(Theme.number(size, weight: .semibold)).foregroundStyle(row.tone.color ?? Color.primary).lineLimit(1).fixedSize()
+        }
+        .buttonStyle(.plain)
+        .help(settings.aiUsage.display == .left ? "Show used" : "Show left")
+    }
+}
+
+/// When a limit resets; a click flips time left / time of day everywhere.
+private struct AILimitReset: View {
+    var text: String
+    @Environment(AppSettings.self) private var settings
+    var body: some View {
+        Button {
+            settings.aiUsage.resetFormat = settings.aiUsage.resetFormat == .clock ? .countdown : .clock
+        } label: {
+            Text(text).font(Theme.number(11, weight: .regular)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+        }
+        .buttonStyle(.plain)
+        .help(settings.aiUsage.resetFormat == .clock ? "Show the time left" : "Show the reset time")
+    }
+}
+
+/// A row of the dropdown's AI card: mark, name, bar (under a name too long for its column),
+/// amount, reset.
 struct AILimitRowView: View {
     var row: AIRowModel
     var targets: [AILimitLine]
-    /// The provider column (the overview card); nil in the panel, whose card names the account.
-    var provider: AIProvider?
+    var provider: AIProvider
     var initials: String?
-    /// Several accounts as one (unified): the hover lists each account's value.
-    var perAccount: String?
     /// The card's reset column (`AIRowLayout.resetWidth`).
     var resetWidth: CGFloat = AIRowLayout.reset
-    /// The names of the card go over the bars (the panel: every row or none); nil: this row's own name decides.
-    var stacked: Bool?
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let asName = settings.aiUsage.providersAs == .name
-        let prefix = asName ? provider.map { $0.name + (initials.map { " \($0)" } ?? "") + " " } : nil
-        let width = prefix != nil ? AIRowLayout.namedTitle : provider == nil ? AIRowLayout.wideName : AIRowLayout.name
+        let prefix = asName ? provider.name + (initials.map { " \($0)" } ?? "") + " " : nil
+        let width = asName ? AIRowLayout.namedTitle : AIRowLayout.name
         let name = (Text(prefix ?? "").font(.system(size: 11, weight: .semibold)) + Text(row.title)).foregroundStyle(Theme.muted)
-        let bar = AIBar(used: row.used, color: row.tone.color ?? Theme.ai, tick: row.tick).frame(maxWidth: .infinity)
+        let bar = AIBar(used: row.fill, color: row.tone.color ?? Theme.ai, tick: row.fillTick).frame(maxWidth: .infinity)
         HStack(spacing: 6) {
-            if let provider, !asName {
+            if !asName {
                 AIProviderBadge(provider: provider, initials: initials, size: 14).frame(width: AIRowLayout.mark, alignment: .leading)
             }
-            if stacked ?? !AIRowLayout.nameFits(row.title, prefix: prefix, width: width) {
+            if !AIRowLayout.nameFits(row.title, prefix: prefix, width: width) {
                 VStack(alignment: .leading, spacing: 4) {
                     name.lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     bar
@@ -294,30 +360,51 @@ struct AILimitRowView: View {
                 name.lineLimit(1).truncationMode(.tail).frame(width: width, alignment: .leading)
                 bar
             }
-            Button {
-                settings.aiUsage.display = settings.aiUsage.display == .left ? .used : .left
-            } label: {
-                Text(row.value).font(Theme.number(12.5, weight: .semibold)).foregroundStyle(row.tone.color ?? Color.primary).lineLimit(1).fixedSize()
-            }
-            .buttonStyle(.plain)
-            .frame(width: AIRowLayout.value, alignment: .trailing)
-            .help(settings.aiUsage.display == .left ? "Show used" : "Show left")
-            Button {
-                settings.aiUsage.resetFormat = settings.aiUsage.resetFormat == .clock ? .countdown : .clock
-            } label: {
-                Text(row.reset ?? "").font(Theme.number(11.5, weight: .regular)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
-            }
-            .buttonStyle(.plain)
-            .frame(width: resetWidth, alignment: .trailing)
-            .help(settings.aiUsage.resetFormat == .clock ? "Show the time left" : "Show the reset time")
+            AILimitAmount(row: row, size: 12.5).frame(width: AIRowLayout.value, alignment: .trailing)
+            AILimitReset(text: row.reset ?? "").frame(width: resetWidth, alignment: .trailing)
         }
         .font(.system(size: 12.5))
-        .frame(minHeight: 25)
+        .frame(minHeight: 22)
         .contentShape(Rectangle())
-        .help([row.help, perAccount].compactMap { $0 }.joined(separator: "\n"))
+        .help(row.help ?? "")
         .contextMenu { AILimitMenu(targets: targets) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(provider.map { "\($0.name) " } ?? "")\(row.title), \(row.value)\(row.reset.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(provider.name) \(row.title), \(row.value)\(row.reset.map { ", \($0)" } ?? "")")
+    }
+}
+
+/// A row of the AI panel: the limit and when it resets, its amount, and its bar under them. The
+/// reset goes under a name too long to share the line with.
+struct AIPanelRow: View {
+    var row: AIRowModel
+    var targets: [AILimitLine]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                line(beside: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    line(beside: false)
+                    if let sentence = row.sentence { AILimitReset(text: sentence) }
+                }
+            }
+            AIBar(used: row.fill, color: row.tone.color ?? Theme.ai, tick: row.fillTick, height: 3)
+        }
+        .padding(.top, 5).padding(.bottom, 7)
+        .contentShape(Rectangle())
+        .help(row.help ?? "")
+        .contextMenu { AILimitMenu(targets: targets) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(row.title), \(row.value)\(row.sentence.map { ", \($0)" } ?? "")")
+    }
+
+    private func line(beside: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(row.title).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+            if beside, let sentence = row.sentence { AILimitReset(text: sentence) }
+            Spacer(minLength: 8)
+            AILimitAmount(row: row, size: 13)
+        }
     }
 }
 
@@ -382,42 +469,31 @@ struct AIAccountGroup: Identifiable, Equatable {
 // MARK: - The panel
 
 /// The AI usage panel's content under its header (the header is `PopoverView`'s): the account
-/// cards and the footer.
+/// cards. The panel's foot is `PopoverView`'s too, with `AIRefreshButton`.
 struct AIPanelView: View {
     @Environment(AIUsageService.self) private var ai: AIUsageService?
-    @Environment(AppSettings.self) private var settings
-    @Environment(AppServices.self) private var services
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if let ai, !ai.accounts.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                AIPanelContent()
-                footer(ai)
-            }
-        } else {
-            AINoAccounts()
-        }
+        if let ai, !ai.accounts.isEmpty { VStack(alignment: .leading, spacing: 9) { AIPanelContent() } } else { AINoAccounts() }
     }
+}
 
-    private func footer(_ ai: AIUsageService) -> some View {
-        HStack(spacing: 6) {
-            Button {
-                ai.refreshAll(force: true)
-            } label: {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(Self.footerText(next: ai.nextRefresh, refreshing: !ai.refreshing.isEmpty, now: context.date))
-                        .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
-                }
+/// "Next update in 4m · ⌘R" at the panel's foot: a click reads every account now.
+struct AIRefreshButton: View {
+    var ai: AIUsageService
+
+    var body: some View {
+        Button {
+            ai.refreshAll(force: true)
+        } label: {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(Self.footerText(next: ai.nextRefresh, refreshing: !ai.refreshing.isEmpty, now: context.date))
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut("r", modifiers: .command)
-            .help("Refresh every account now")
-            Spacer(minLength: 6)
-            Button("Accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
         }
-        .buttonStyle(PaperButtonStyle())
-        .padding(.top, 2)
+        .buttonStyle(.plain)
+        .keyboardShortcut("r", modifiers: .command)
+        .help("Refresh every account now")
     }
 
     /// "Next update in 4m · ⌘R"; "Updating… · ⌘R" while a read is under way.
@@ -446,11 +522,11 @@ struct AINoAccounts: View {
     @Environment(AppServices.self) private var services
     var body: some View {
         Card(spacing: 6) {
-            Text("NO ACCOUNTS").font(.system(size: 11, weight: .bold)).tracking(0.4).foregroundStyle(Theme.muted)
+            PanelCaption(text: "No accounts")
             Text("Add a Claude, ChatGPT, OpenCode or Antigravity account to see its plan limits here.")
                 .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            Button("Add account…") { services.openSettings(AIPanelActions.addRoute) }
-                .buttonStyle(PaperButtonStyle(primary: true)).controlSize(.small)
+            Button("Add Account…") { services.openSettings(AIPanelActions.addRoute) }
+                .buttonStyle(PaperButtonStyle(primary: true))
         }
     }
 }
@@ -467,26 +543,23 @@ struct AIGroupCard: View {
     @State private var renaming: String?
 
     var body: some View {
-        Card(spacing: 2) {
-            header.padding(.bottom, 2)
+        Card(spacing: 0) {
+            header
             if let ai {
                 let o = settings.aiUsage
                 let rows = Self.rows(group, settings: o)
-                let resetWidth = AIRowLayout.resetWidth(Array(rows.values))
-                let stacked = rows.values.contains { !AIRowLayout.nameFits($0.title, width: AIRowLayout.wideName) }
                 ForEach(group.metrics) { metric in
+                    if metric.id != group.metrics.first?.id { DashedRule() }
                     let targets = group.targets(metric.key, readings: ai.readings)
                     switch metric.value {
                     case .limit(_, _, .percent, _, _):
                         if let row = rows[metric.key] {
-                            AILimitRowView(row: row, targets: targets, resetWidth: resetWidth, stacked: stacked)
+                            AIPanelRow(row: row, targets: targets)
                         }
                     case .resets(let count, _):
                         AIResetsRow(title: metric.title, count: count, account: group.accounts[0])
                     default:
-                        KeyValueRow(key: metric.title, value: AIText.value(metric.value, display: o.display))
-                            .font(.system(size: 12.5))
-                            .frame(minHeight: 25)
+                        PanelRowView(row: PanelRow(key: AIText.limitName(metric.title), value: AIText.value(metric.value, display: o.display)))
                     }
                 }
             }
@@ -510,25 +583,21 @@ struct AIGroupCard: View {
         let readings = group.accounts.compactMap { ai?.readings[$0.id] }
         let plans = Array(NSOrderedSet(array: readings.compactMap(\.plan))) as? [String] ?? []
         return HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                if settings.aiUsage.providersAs == .logo {
-                    AIProviderBadge(provider: group.provider, initials: ai?.initials(first), size: 16)
-                }
-                Text(group.provider.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+            if settings.aiUsage.providersAs == .logo {
+                AIProviderBadge(provider: group.provider, initials: ai?.initials(first), size: 14)
             }
-            .contentShape(Rectangle())
-            .contextMenu { providerMenu }
+            Text(group.provider.name.uppercased()).font(.system(size: 11, weight: .semibold)).tracking(Paper.labelTracking * 11).foregroundStyle(Theme.muted)
+                .lineLimit(1).fixedSize()
+            // The account's own name tells two accounts of one provider apart.
             if renaming == first.id {
                 RenameField(account: first) { renaming = nil }
-            } else {
+            } else if (ai?.accounts.filter { $0.provider == first.provider }.count ?? 0) > 1 {
                 Text(first.label).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
-                    .contentShape(Rectangle())
-                    .contextMenu { accountMenu(first) }
             }
             Spacer(minLength: 4)
             if ai?.signInExpired(first.id) == true, ai?.refreshing.contains(first.id) != true {
                 // The one failure the person can end: its action takes the place of "failed".
-                Button("Sign in again…") { services.openSettings(AIPanelActions.signInRoute(first)) }
+                Button("Sign In Again…") { services.openSettings(AIPanelActions.signInRoute(first)) }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.warning)
                     .lineLimit(1).fixedSize()
                     .help("Sign-in expired")
@@ -538,13 +607,16 @@ struct AIGroupCard: View {
                     .help(readings.compactMap { $0.problem?.message }.joined(separator: "\n"))
             }
             if !plans.isEmpty {
-                Text(plans.joined(separator: " · ")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
-                    .lineLimit(1).fixedSize()
+                Text(plans.compactMap { AIText.plan($0) }.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
             }
         }
-        .frame(minHeight: 26)
+        .frame(minHeight: 18)
+        .contentShape(Rectangle())
+        .contextMenu {
+            accountMenu(first)
+            Divider()
+            providerMenu
+        }
     }
 
     /// ↻ refreshing, ⚠︎ failed (the menu and the hover say why), ◷ older than two refreshes.
@@ -558,13 +630,11 @@ struct AIGroupCard: View {
     }
 
     @ViewBuilder private var providerMenu: some View {
-        let accounts = group.accounts
-        Button("Refresh") { for a in accounts { Task { await ai?.refresh(a, force: true) } } }
-        Button("Manage accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
+        Button("Manage Accounts…") { services.openSettings(AIPanelActions.accountsRoute) }
         let status = group.provider.statusURL, dashboard = group.provider.dashboardURL
         if status != nil || dashboard != nil { Divider() }
-        if let status { Button("Status page") { services.openURL(status) } }
-        if let dashboard { Button("Usage dashboard") { services.openURL(dashboard) } }
+        if let status { Button("Status Page") { services.openURL(status) } }
+        if let dashboard { Button("Usage Dashboard") { services.openURL(dashboard) } }
     }
 
     @ViewBuilder private func accountMenu(_ account: AIAccount) -> some View {
@@ -574,7 +644,7 @@ struct AIGroupCard: View {
         }
         Button("Refresh") { Task { await ai?.refresh(account, force: true) } }
         if ai?.signInExpired(account.id) == true {
-            Button("Sign in again…") { services.openSettings(AIPanelActions.signInRoute(account)) }
+            Button("Sign In Again…") { services.openSettings(AIPanelActions.signInRoute(account)) }
         }
         Button("Rename") { renaming = account.id }
     }
@@ -625,16 +695,11 @@ struct AIResetsRow: View {
     }
 
     var body: some View {
-        let row = KeyValueRow(
-            key: title, value: AIText.value(.resets(count: count, expiries: []), display: .left),
-            valueColor: Self.color(ai?.readings[account.id]?.grants ?? [])
-        )
-        .font(.system(size: 12.5)).frame(minHeight: 25)
         // swiftlint:disable:next empty_count - `count` is the reset count, an Int
-        if count > 0 {
-            HistoryRow(item: Self.item(account)) { row }
-        } else {
-            row
-        }
+        let holds = count > 0
+        PanelRowView(
+            row: PanelRow(
+                key: AIText.limitName(title), value: AIText.value(.resets(count: count, expiries: []), display: .left),
+                valueColor: Self.color(ai?.readings[account.id]?.grants ?? []), history: holds ? Self.item(account) : nil))
     }
 }

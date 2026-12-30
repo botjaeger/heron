@@ -97,11 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("SMOKE status items:", statusBar.debugDescription)
             print("SMOKE popover:", statusBar.debugPopoverState)
             print("SMOKE panel:", statusBar.debugPanelState)
+            // A click elsewhere on the screen closes the popover, and then its steps prove nothing.
+            if statusBar.debugPopoverState.isEmpty { print("SMOKE FAIL: the popover is not open, so its steps prove nothing; run it again") }
             for window in NSApp.windows where window.isVisible {
                 print("SMOKE window:", window.title.isEmpty ? "(popover/status)" : window.title, Int(window.frame.width), "x", Int(window.frame.height))
                 if let sheet = window.attachedSheet, sheet.frame.height < 20 { print("SMOKE FAIL: empty sheet on", window.title) }
-                // The Heron window resizes only between its smallest size (the panes' columns) and its
-                // comfortable one.
+                // The Heron window resizes from its smallest size; nobody resized it here, so it is no
+                // wider than its comfortable one.
                 if window.title == SettingsView.windowTitle,
                     !window.styleMask.contains(.resizable) || window.frame.width < SettingsView.size.width
                         || window.frame.width > SettingsView.comfortableSize.width

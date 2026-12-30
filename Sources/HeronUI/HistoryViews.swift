@@ -29,6 +29,14 @@ private struct HistoryHover: ViewModifier {
     }
 }
 
+extension VerticalAlignment {
+    private enum ChartGlyphLine: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    /// Where a history row's chart glyph sits: the centre of the row, or of its text line.
+    static let chartGlyph = VerticalAlignment(ChartGlyphLine.self)
+}
+
 /// A panel row Heron keeps a history of: the row, then a chart glyph that brightens on hover;
 /// resting on it (or clicking) opens that history beside the panel, and the row stays lit while
 /// it is open. Without the panels (renders outside the app) the glyph still marks it.
@@ -40,7 +48,8 @@ struct HistoryRow<Content: View>: View {
 
     var body: some View {
         let lit = hovered || panels?.history == item
-        let row = HStack(spacing: 0) {
+        // The glyph sits on the row's first line, not half way down to the bar under it.
+        let row = HStack(alignment: .chartGlyph, spacing: 0) {
             content
             HeronIconView(.chart, size: 12, weight: 2)
                 .foregroundStyle(lit ? Color.primary : Theme.muted)
@@ -86,38 +95,11 @@ struct HistoryLink<Content: View>: View {
     }
 }
 
-/// The small chart button beside a panel card's title: opens the history of its main number.
-struct HistoryButton: View {
-    var item: HistoryItem
-    @Environment(DetailPanels.self) private var panels: DetailPanels?
-    @State private var hovered = false
-
-    var body: some View {
-        let lit = hovered || panels?.history == item
-        let button = Button {
-            panels?.showHistory(item)
-        } label: {
-            HeronIconView(.chart, size: 12, weight: 2)
-                .foregroundStyle(lit ? Color.primary : Theme.muted)
-                .frame(width: 22, height: 22)
-                .background(Color.primary.opacity(lit ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(item.title) history")
-        if let panels {
-            button.modifier(HistoryHover(item: item, panels: panels, hovered: $hovered))
-        } else {
-            button
-        }
-    }
-}
-
-/// A row's history in its own panel beside the open one (a submenu): `HistoryView` at the
-/// prototype's 320 pt.
+/// A row's history in its own panel beside the open one (a submenu): `HistoryView` at the board's
+/// 310 pt.
 public struct HistoryPage: View {
     public var item: HistoryItem
-    public static let width: CGFloat = 320
+    public static let width: CGFloat = 310
 
     public init(item: HistoryItem) { self.item = item }
 
@@ -129,14 +111,13 @@ public struct HistoryPage: View {
                 HistoryView(item: item)
             }
         }
-        .padding(14)
+        .padding(10)
         .frame(width: Self.width)
     }
 }
 
-/// A row's history in its panel: the value now, the range with its low and high, an area chart
-/// (1 min to 24 h) with gridlines, its scale and two time labels, and the hover mark under the
-/// pointer.
+/// A row's history in its panel: the part and the row, the value now, the range, and the shared
+/// chart (1 min to 24 h) with its scale at the right and the hover mark under the pointer.
 struct HistoryView: View {
     var item: HistoryItem
     @Environment(Monitor.self) private var monitor
@@ -179,12 +160,6 @@ struct HistoryView: View {
         }
     }
 
-    /// Low, average and high of what the chart shows; nil without values.
-    static func stats(_ values: [Double]) -> (low: Double, average: Double, high: Double)? {
-        guard let low = values.min(), let high = values.max() else { return nil }
-        return (low, values.reduce(0, +) / Double(values.count), high)
-    }
-
     /// The value under the pointer: `fraction` across the chart (0 left, 1 right), with the data
     /// drawn over the right `coverage` of it (`TimeCovered`). Nil left of the data or without any.
     static func index(at fraction: Double, count: Int, coverage: Double) -> Int? {
@@ -200,80 +175,48 @@ struct HistoryView: View {
         count > 1 ? Double(count - 1 - index) / Double(count - 1) * span : 0
     }
 
+    /// "Memory Swap Used", "CPU Power": the part before a row that does not name it. A sensor's row
+    /// names its own part ("SSD temperature").
+    static func title(_ item: HistoryItem) -> String {
+        let part = item.part.title, title = AIText.limitName(item.title)
+        return item.part == .sensors || title.hasPrefix(part) ? title : "\(part) \(title)"
+    }
+
     var body: some View {
         let range = panels?.historyRange ?? .tenMinutes
         let values = monitor.history.series(item.source, seconds: range.rawValue, points: Self.points(range))
-        let top = item.unit == .percent ? 1 : max(values.max() ?? 0, 0.0001) * 1.1
-        let coverage = TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: range.rawValue)
-        VStack(alignment: .leading, spacing: 10) {
-            Card(spacing: 8) {
-                // "Download ……… 4.2 MB/s", then "Last 10 min ……… low 1.1 · high 6.3" (Panels mockup).
+        Card(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(Self.title(item)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
                     // No sample yet: no number (never a "–"); the chart says "Collecting…".
                     if let latest = monitor.history.latest(item.source) {
-                        Text(Self.text(latest, item.unit, settings)).font(Theme.number(14, weight: .bold)).lineLimit(1)
+                        Text(Self.text(latest, item.unit, settings)).monospacedDigit().lineLimit(1).fixedSize()
                     }
                 }
-                HStack(spacing: 8) {
-                    Text("Last \(range.label)")
-                    Spacer(minLength: 8)
-                    if let stats = Self.stats(values) {
-                        Text("low \(Self.text(stats.low, item.unit, settings)) · high \(Self.text(stats.high, item.unit, settings))").lineLimit(1)
-                    }
-                }
-                .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
-                RangePicker(selection: range) { panels?.historyRange = $0 }
-                Group {
-                    if values.count > 1 {
-                        chart(values: values, top: top, coverage: coverage, range: range)
-                    } else {
-                        Text("Collecting…").font(.system(size: 12)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-                .frame(height: 110)
-                .padding(.top, 14)
-                AxisLabels(labels: [Self.ago(range), "Now"])
+                .font(.system(size: 13, weight: .semibold))
+                Text("Last \(range.name)").font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(item.title) history")
+            RangePicker(selection: range) { panels?.historyRange = $0 }
+            TimePlot(
+                lines: [.init(name: item.title, values: values, color: item.color, fill: true)], top: Self.top(values, item.unit), unit: item.unit,
+                coverage: TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: range.rawValue), range: range, middle: false,
+                hover: Binding(get: { panels?.historyHover }, set: { panels?.historyHover = $0 })
+            )
+            .frame(height: 116)
+            .padding(.top, 8)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(item.title) history")
     }
 
-    /// The area chart with its guides and scale, and the readout under the pointer.
-    private func chart(values: [Double], top: Double, coverage: Double, range: AppSettings.GraphRange) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let hover = panels?.historyHover.flatMap { Self.index(at: $0, count: values.count, coverage: coverage) }
-            ZStack(alignment: .topLeading) {
-                ChartGuides(top: true)
-                TimeCovered(fraction: coverage) {
-                    Sparkline(values: values, color: item.color, fixedMax: top, lineWidth: 1.8, fill: true)
-                }
-                // The scale sits at the left, as on the Heron window's pages: the newest readings are
-                // drawn at the right, where a label would be struck through by the curve.
-                Text(Self.text(top, item.unit, settings)).offset(y: -15)
-                Text(Self.text(top / 2, item.unit, settings)).offset(y: h / 2 - 15)
-                if let i = hover {
-                    let n = values.count
-                    let x = w * (1 - coverage) + (n > 1 ? w * coverage * CGFloat(i) / CGFloat(n - 1) : w)
-                    let y = h - h * CGFloat(min(1, max(0, values[i] / top)))
-                    let ago = Self.secondsAgo(index: i, count: n, span: coverage * Double(range.rawValue))
-                    ChartHoverMark(
-                        point: CGPoint(x: x, y: y), size: geo.size, color: item.color,
-                        stamp: ChartStamp.text(Date().addingTimeInterval(-ago), now: Date()),
-                        value: Self.text(values[i], item.unit, settings))
-                }
-            }
-            .font(.system(size: 11)).foregroundStyle(Theme.muted).monospacedDigit()
-            .contentShape(Rectangle())
-            .onContinuousHover(coordinateSpace: .local) { phase in
-                switch phase {
-                case .active(let p): panels?.historyHover = w > 0 ? Double(p.x / w) : nil
-                case .ended: panels?.historyHover = nil
-                }
-            }
+    /// A chart's top: 100% for a share, the shared scale for a temperature, else the next round number.
+    static func top(_ values: [Double], _ unit: HistoryItem.Unit) -> Double {
+        switch unit {
+        case .percent: return 1
+        case .temperature: return Warnings.barScaleCelsius
+        default: return max(TimePlot.scale(values.max() ?? 0, unit: unit), 0.0001)
         }
     }
 }
@@ -395,66 +338,56 @@ struct ChartHoverMark: View {
     }
 }
 
-/// A panel's lead (Panels mockup): the reading in the display face and the part's colour with a
-/// line after it, then its last 10 minutes as an area under the shared hover mark. A reading Heron
-/// keeps no history of (`item` nil) draws the number alone, never an empty chart.
+/// A panel's lead (Apple HIG boards): the reading in the display face and the part's colour with a
+/// line after it, then its last 10 minutes on the shared chart. A reading Heron keeps no history of
+/// (`item` nil) draws the number alone, never an empty chart.
 struct PanelHero: View {
     var number: String
     var sub: String
     var color: Color
     var item: HistoryItem?
-    /// The chart's top; nil scales to the highest value shown (a percentage: 100%).
-    var fixedMax: Double?
+    /// A second reading on the same scale (upload beside download).
+    var second: HistoryItem?
+    /// The chart's unit and top when they are not the history's own: memory keeps a share and draws bytes.
+    var unit: HistoryItem.Unit?
+    var factor = 1.0
+    var top: Double?
     @Environment(Monitor.self) private var monitor
-    @Environment(AppSettings.self) private var settings
     @State private var hover: Double?
 
     /// The panel's chart always covers the last 10 minutes.
     static let range = AppSettings.GraphRange.tenMinutes
+    /// The chart's height: 66 pt of plot, then its times.
+    static let height: CGFloat = 85
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(number).font(Theme.display(34)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+                Text(number).font(Theme.display(30)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
                 if !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1) }
             }
             if let item {
-                let values = monitor.history.series(item.source, seconds: Self.range.rawValue, points: 60)
-                if values.count > 1 { chart(item, values: values) }
+                let lead = values(item)
+                if lead.count > 1 { chart(item, lead) }
             }
         }
     }
 
-    private func chart(_ item: HistoryItem, values: [Double]) -> some View {
-        let top = fixedMax ?? (item.unit == .percent ? 1 : max(values.max() ?? 0, 0.0001) * 1.1)
-        let coverage = TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: Self.range.rawValue)
-        return GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack(alignment: .topLeading) {
-                TimeCovered(fraction: coverage) {
-                    Sparkline(values: values, color: color, fixedMax: top, lineWidth: 2, fill: true)
-                }
-                if let i = hover.flatMap({ HistoryView.index(at: $0, count: values.count, coverage: coverage) }) {
-                    let n = values.count
-                    let x = w * (1 - coverage) + (n > 1 ? w * coverage * CGFloat(i) / CGFloat(n - 1) : w)
-                    let y = h - h * CGFloat(min(1, max(0, values[i] / top)))
-                    let ago = HistoryView.secondsAgo(index: i, count: n, span: coverage * Double(Self.range.rawValue))
-                    ChartHoverMark(
-                        point: CGPoint(x: x, y: y), size: geo.size, color: color,
-                        stamp: ChartStamp.text(Date().addingTimeInterval(-ago), now: Date()),
-                        value: HistoryView.text(values[i], item.unit, settings))
-                }
-            }
-            .contentShape(Rectangle())
-            .onContinuousHover(coordinateSpace: .local) { phase in
-                switch phase {
-                case .active(let p): hover = w > 0 ? Double(p.x / w) : nil
-                case .ended: hover = nil
-                }
-            }
-        }
-        .frame(height: 64)
+    private func values(_ item: HistoryItem) -> [Double] {
+        monitor.history.series(item.source, seconds: Self.range.rawValue, points: 120).map { $0 * factor }
+    }
+
+    private func chart(_ item: HistoryItem, _ lead: [Double]) -> some View {
+        var lines = [TimePlot.Line(name: item.title, values: lead, color: color, fill: true)]
+        if let second { lines.append(.init(name: second.title, values: values(second), color: second.color)) }
+        let unit = unit ?? item.unit
+        return TimePlot(
+            lines: lines, top: top ?? HistoryView.top(lines.flatMap(\.values), unit), unit: unit,
+            coverage: TimeAxis.coverage(recorded: monitor.history.seconds(item.source), range: Self.range.rawValue), range: Self.range, middle: false, hover: $hover
+        )
+        .frame(height: Self.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.title), last 10 minutes")
+        .accessibilityValue(number)
     }
 }

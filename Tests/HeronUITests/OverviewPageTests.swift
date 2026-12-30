@@ -5,9 +5,9 @@ import Testing
 @testable import HeronCore
 @testable import HeronUI
 
-// The Heron window's Overview page (B8) and Menu bar page (B9): Right now's states and words from
-// `Warnings`, the hero's colours, At a glance's order, Update every (D4) and its pause, the
-// stacked labels setting, and the reasons an option is greyed.
+// The Heron window's Overview page: Right now's states and words from `Warnings`, the card of
+// everything else, the hero's colours, the tiles' order, Update every (D4) and its pause, and the
+// stacked labels setting.
 
 @MainActor
 @Suite struct OverviewPageTests {
@@ -26,21 +26,31 @@ import Testing
         return s
     }
 
-    func state(_ s: Snapshot, _ settings: AppSettings? = nil, lines: [AILimitLine] = [], ai: Bool = false) -> RightNow {
-        RightNow.make(s, settings: settings ?? AppSettings(defaults: scratchDefaults("rightnow")), lines: lines, showsAI: ai)
+    func states(_ s: Snapshot, _ settings: AppSettings? = nil) -> [RightNow] {
+        RightNow.states(s, settings: settings ?? AppSettings(defaults: scratchDefaults("rightnow")))
+    }
+    func state(_ s: Snapshot) -> RightNow { states(s)[0] }
+    func also(_ s: Snapshot, lines: [AILimitLine] = []) -> [AlsoItem] {
+        let settings = AppSettings(defaults: scratchDefaults("rightnow.also"))
+        return AlsoItem.items(states(s, settings), limits: lines, settings: settings)
     }
 
-    func line(left: Double) -> AILimitLine {
+    func line(left: Double, id: String = "c", title: String = "Weekly") -> AILimitLine {
         AILimitLine(
-            account: AIAccount(id: "c", provider: .claude, label: "Personal", signIn: .borrowed),
+            account: AIAccount(id: id, provider: .claude, label: "Personal", signIn: .borrowed),
             metric: AIMetric(
-                key: "weekly", title: "Weekly", value: .limit(used: 100 - left, limit: 100, unit: .percent, resetsAt: Date().addingTimeInterval(3 * 86400), period: nil)))
+                key: "weekly", title: title, value: .limit(used: 100 - left, limit: 100, unit: .percent, resetsAt: Date().addingTimeInterval(3 * 86400), period: nil)))
     }
 
     @Test func eachIssueHasItsStateAndPage() {
         #expect(state(calm()).kind == .cool)
         var hot = calm(); hot.sensors[0].celsius = Warnings.hotCelsius + 2
-        #expect(state(hot).kind == .hot && state(hot).page == .section(.sensors))
+        #expect(state(hot).kind == .hot && state(hot).page == .section(.cpu))
+        // The hottest sensor's own page: the GPU's, or Sensors for one with no page of its own.
+        hot.sensors[0] = Sensor(id: "g", name: "GPU 1", group: .gpu, celsius: Warnings.hotCelsius + 2, isKnown: true)
+        #expect(state(hot).page == .section(.gpu))
+        hot.sensors[0] = Sensor(id: "s", name: "SSD 1", group: .ssd, celsius: Warnings.hotCelsius + 2, isKnown: true)
+        #expect(state(hot).page == .section(.sensors))
         var busy = calm(); busy.cpuLowestLastMinute = Warnings.busyLoad
         #expect(state(busy).kind == .busy && state(busy).page == .section(.cpu))
         var fans = calm(); fans.fans[0].rpm = 6_000 * Warnings.fansNearMax
@@ -56,84 +66,94 @@ import Testing
         let r = state(disk)
         #expect(r.kind == .disk && r.page == .section(.disk))
         #expect(r.thresholdLabel == "Nearly full under \(Format.diskBytes(Warnings.nearlyFullBytes)) free")
-        #expect(r.levelThreshold == Warnings.nearlyFullFraction(total: 1_000_000_000_000))
+        // No history of the disk: its level now is the wave.
+        #expect(r.chart == nil && r.level == disk.rootVolume?.usedFraction)
     }
 
-    /// The first issue leads; every other is an "Also …" pill, AI limits last.
+    /// The first issue leads; every other is a row under the hero, AI limits last.
     @Test func severalIssuesLeadWithTheFirstAndListTheRest() {
         var s = calm()
         s.sensors[0].celsius = Warnings.hotCelsius + 2
         s.fans[0].rpm = 6_000
-        let r = state(s, lines: [line(left: 20)], ai: true)
-        #expect(r.kind == .hot)
-        #expect(r.more == ["Also fans near max", "Also Claude running low"])
+        #expect(states(s).map(\.kind) == [.hot, .fans])
+        let rows = also(s, lines: [line(left: 20)])
+        #expect(rows.map(\.title) == ["Fans near maximum", "Claude Weekly runs low"])
+        #expect(rows.map(\.page) == [.section(.sensors), .aiUsage])
+        #expect(rows.map(\.urgent) == [true, false])
+        #expect(states(calm()).map(\.kind) == [.cool] && also(calm()).isEmpty)
     }
 
-    /// Several at once: the hero pages through every state, each listing the others as "Also".
-    @Test func everyStateIsAPageListingTheOthers() {
-        var s = calm()
-        s.sensors[0].celsius = Warnings.hotCelsius + 2
-        s.fans[0].rpm = 6_000
-        let all = RightNow.states(s, settings: AppSettings(defaults: scratchDefaults("rightnow.pages")), lines: [line(left: 20)], showsAI: true)
-        #expect(all.map(\.kind) == [.hot, .fans, .aiLow])
-        #expect(all[1].more == ["Also too hot", "Also Claude running low"])
-        #expect(all[2].more == ["Also too hot", "Also fans near max"])
-        #expect(RightNow.states(calm(), settings: AppSettings(defaults: scratchDefaults("rightnow.one")), lines: [], showsAI: false).map(\.kind) == [.cool])
+    /// A limit is listed only when it needs a look, and never in the hero.
+    @Test func aiLimitsOnlyWhenUrgent() {
+        #expect(also(calm(), lines: [line(left: 20)]).map(\.title) == ["Claude Weekly runs low"])
+        let out = also(calm(), lines: [line(left: 5)])
+        #expect(out.map(\.title) == ["Claude Weekly is nearly used up"] && out[0].urgent)
+        #expect(out[0].detail?.hasPrefix("5% left. ") == true)
+        #expect(also(calm(), lines: [line(left: 80)]).isEmpty)
     }
 
-    /// A swipe steps once it has gone far enough sideways: fingers left is the next card.
-    @Test func aSwipeStepsOnlyPastItsDistance() {
-        #expect(SwipeTracker.step(travel: -(SwipeTracker.distance - 1)) == nil)
-        #expect(SwipeTracker.step(travel: -SwipeTracker.distance) == 1)
-        #expect(SwipeTracker.step(travel: SwipeTracker.distance + 10) == -1)
+    /// Many limits: three rows, and the last one says how many more there are.
+    @Test func manyLimitsStayThreeRows() {
+        let lines = (0..<5).map { line(left: 5, id: "c\($0)", title: "Limit \($0)") }
+        let rows = also(calm(), lines: lines)
+        #expect(rows.count == AlsoItem.mostLimits && Set(rows.map(\.id)).count == rows.count)
+        #expect(rows.last?.detail?.hasSuffix("2 more limits need a look.") == true)
+        #expect(also(calm(), lines: Array(lines.prefix(4))).last?.detail?.hasSuffix("1 more limit needs a look.") == true)
+        #expect(also(calm(), lines: Array(lines.prefix(3))).allSatisfy { $0.detail?.contains("more limit") == false })
     }
 
-    @Test func aiLimitsOnlyWhenShownAndOnlyWhenUrgent() {
-        #expect(state(calm(), lines: [line(left: 20)], ai: true).kind == .aiLow)
-        #expect(state(calm(), lines: [line(left: 5)], ai: true).kind == .aiOut)
-        #expect(state(calm(), lines: [line(left: 20)], ai: false).kind == .cool)
-        #expect(state(calm(), lines: [line(left: 80)], ai: true).kind == .cool)
-    }
-
-    /// Tiles follow the overview's order without hidden sections or AI usage; Fans come last.
-    @Test func tilesFollowTheOverviewOrderFansLast() {
+    /// Tiles follow the overview's order without hidden ones; Fans follow the section they were put after.
+    @Test func tilesFollowTheOverviewOrder() {
         let settings = AppSettings(defaults: scratchDefaults("glance"))
         settings.setOverviewOrder([.battery, .memory, .cpu, .disk, .ai, .network, .gpu, .sensors])
-        settings.setHidden(.disk, true)
-        let ids = AtAGlance.tiles(calm(), settings).map(\.id)
-        #expect(ids == ["battery", "memory", "cpu", "sensors", "fans"])
+        settings.setTileHidden(.disk, true)
+        func ids() -> [String] { OverviewTiles.shown(calm(), settings, nil).map(\.id.id) }
+        #expect(ids() == ["battery", "memory", "cpu", "sensors", "fans"])
+        // Fans has a place of its own, kept with the order.
+        settings.setTileOrder(OverviewArrange.move(settings.tileOrder, .fans, onto: .part(.memory)))
+        #expect(ids() == ["battery", "fans", "memory", "cpu", "sensors"])
+        #expect(settings.overviewOrder == [.battery, .memory, .cpu, .disk, .ai, .network, .gpu, .sensors])
+        settings.setTileOrder(OverviewArrange.move(settings.tileOrder, .fans, onto: .part(.battery)))
+        #expect(ids().first == "fans")
+        settings.fansTileHidden = true
+        #expect(!ids().contains("fans"))
     }
 
-    /// The hero's words reach 4.5:1 on its ground and on the sheet pills; tile glyphs 3:1.
+    /// A card's switch hides it from the dropdown only; a tile's switch, from the Overview page only.
+    @Test func theDropdownAndTheOverviewPageHideApart() {
+        let settings = AppSettings(defaults: scratchDefaults("glance-apart"))
+        let all = OverviewTiles.shown(calm(), settings, nil).map(\.id)
+        settings.setHidden(.sensors, true)
+        #expect(settings.isHidden(.sensors) && OverviewTiles.shown(calm(), settings, nil).map(\.id) == all)
+        settings.setTileHidden(.memory, true)
+        #expect(!settings.isHidden(.memory) && OverviewTiles.shown(calm(), settings, nil).map(\.id) == all.filter { $0 != .part(.memory) })
+    }
+
+    /// A switch that is off shows its edge on the sheet.
     @Test func anOffSwitchIsVisible() {
         for dark in [false, true] {
             func h(_ p: (light: UInt32, dark: UInt32)) -> UInt32 { dark ? p.dark : p.light }
             #expect(Theme.contrast(h(Theme.Palette.switchOffEdge), h(Theme.Palette.sheet)) >= 3, "off edge on a sheet, dark \(dark)")
-            #expect(Theme.contrast(h(Theme.Palette.switchKnobOff), h(Theme.Palette.stock)) >= 3, "off knob on its well, dark \(dark)")
         }
     }
 
-    @Test func heroAndTileColoursAreReadable() {
+    /// The hero's words reach 4.5:1 on its ground and on the sheet tags; every number of the wave
+    /// is on a tag, so the wave itself is decoration.
+    @Test func heroColoursAreReadable() {
         for hero in Theme.Palette.heroes {
             for dark in [false, true] {
                 func h(_ p: (light: UInt32, dark: UInt32)) -> UInt32 { dark ? p.dark : p.light }
                 #expect(Theme.contrast(h(hero.label), h(hero.ground)) >= 4.5, "label on ground, dark \(dark)")
                 #expect(Theme.contrast(h(Theme.Palette.ink), h(hero.ground)) >= 4.5, "ink on ground, dark \(dark)")
-                #expect(Theme.contrast(h(hero.label), h(Theme.Palette.sheet)) >= 4.5, "label on a pill, dark \(dark)")
-                // The curve is the hero's one graphic: 3:1, WCAG's non-text contrast.
-                #expect(Theme.contrast(h(hero.line), h(hero.ground)) >= 3, "line on ground, dark \(dark)")
+                #expect(Theme.contrast(h(hero.label), h(Theme.Palette.sheet)) >= 4.5, "label on a tag, dark \(dark)")
             }
-        }
-        let settings = AppSettings(defaults: scratchDefaults("glance-colour"))
-        for tile in AtAGlance.tiles(calm(), settings) {
-            #expect(Theme.contrast(0xFFFFFF, tile.fill) >= 3, "\(tile.id)")
         }
     }
 
     /// D4: 1 s, 2 s, 5 s, 1 min; the window draws still readings while it is not active.
     @Test func updateEveryAndItsPause() {
         #expect(AppSettings.intervals == [1, 2, 5, 60])
-        #expect(AppSettings.intervals.map(AppSettings.intervalLabel) == ["1 s", "2 s", "5 s", "1 min"])
+        #expect(AppSettings.intervals.map(AppSettings.intervalLabel) == ["1 second", "2 seconds", "5 seconds", "1 minute"])
         #expect(SettingsView.pauses(.inactive))
         #expect(!SettingsView.pauses(.key) && !SettingsView.pauses(.active))
         let live = Monitor()
@@ -162,27 +182,6 @@ import Testing
         #expect(
             segment().renderKey
                 != MenuBarSegment(kind: .cpu, style: .text, snapshot: calm(), history: MetricHistory(), settings: AppSettings(defaults: scratchDefaults("stack2"))).renderKey)
-    }
-
-    /// Menu bar page: what an option for all items leaves out is said under the item it leaves out.
-    @Test func exemptItemsSayWhy() {
-        #expect(MenuBarPane.Exempt.note(.cpu) == nil && MenuBarPane.Exempt.note(.ai) == nil)
-        #expect(MenuBarPane.Exempt.note(.network) == "Red warnings: a fast transfer is never a problem, so Network never turns red.")
-        #expect(MenuBarPane.Exempt.note(.temperature) == "Colour: Temperature always uses the menu bar’s own ink.")
-    }
-
-    /// Menu bar page: an item dropped in the other group is shown or hidden there, at that place.
-    @Test func anItemMovesBetweenShownAndHidden() {
-        let s = AppSettings(defaults: scratchDefaults("groups"))
-        for kind in MenuItemKind.allCases { s.setShown(kind, [.cpu, .memory].contains(kind)) }
-        func group(_ shown: Bool) -> [MenuItemKind] { s.menuItems.filter { $0.enabled == shown }.map(\.kind) }
-        s.placeItem(.disk, before: .memory, shown: true)
-        #expect(group(true) == [.cpu, .disk, .memory])
-        s.placeItem(.battery, before: nil, shown: true)
-        #expect(group(true) == [.battery, .cpu, .disk, .memory])
-        s.placeItem(.cpu, before: nil, shown: false)
-        #expect(group(true) == [.battery, .disk, .memory] && group(false).first == .cpu)
-        #expect(Set(s.menuItems.map(\.kind)) == Set(MenuItemKind.allCases) && s.menuItems.count == MenuItemKind.allCases.count)
     }
 
     /// Right now names only a limit the user picked for the card.
