@@ -39,6 +39,40 @@ import Testing
         #expect(MetricHistory().storedValues * 8 < 8_000_000)
     }
 
+    /// Sampling at 1 minute: each reading fills its 60 seconds (the timer may fire up to 6 s late),
+    /// so a graph's "1 minute" is one minute; a sleep is still not filled.
+    @Test func aMinuteBetweenSamplesFillsItsSeconds() {
+        var h = MetricHistory()
+        func add(_ t: Double, _ load: Double) {
+            var s = Snapshot()
+            s.date = Date(timeIntervalSince1970: t)
+            s.cpu = CPUReading(user: load, system: 0, idle: 1 - load, cores: [], loadAverage: [3])
+            h.record(s, every: 60)
+        }
+        add(0, 0.1); add(60, 0.2); add(126, 0.4)
+        #expect(h[.cpu].count == 127)
+        #expect(h.series(.cpu, seconds: 60, points: 60) == Array(repeating: 0.4, count: 60))
+        #expect(h.seconds(.metric(.loadAverage)) == 127)
+        add(3_600, 0.5)
+        #expect(h[.cpu].count == 128)
+    }
+
+    /// At 1 minute one reading is the whole minute's load, so "busy for a minute" can be said;
+    /// the first reading, or the first after a sleep, cannot say it.
+    @Test func aMinuteBetweenSamplesCoversTheLastMinute() {
+        var w = LoadWindow()
+        func add(_ t: Double) -> Double? {
+            var s = Snapshot()
+            s.date = Date(timeIntervalSince1970: t)
+            s.cpu = CPUReading(user: 0.95, system: 0, idle: 0.05, cores: [], loadAverage: [])
+            w.record(s, every: 60)
+            return w.lowest(at: s.date).cpu
+        }
+        #expect(add(0) == nil)
+        #expect(add(63) == 0.95)
+        #expect(add(3_600) == nil)
+    }
+
     @Test func rowsAreRecordedSecondForSecond() {
         var h = MetricHistory()
         for t in 0..<4 {

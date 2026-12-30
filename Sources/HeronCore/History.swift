@@ -180,10 +180,14 @@ public struct TieredHistory: Sendable, Equatable {
 
 /// One slot per second, whatever the sampling interval, so "10 min" always means ten minutes:
 /// sampling at 0.5 s keeps one value per second, sampling at 5 s (low battery) repeats each value
-/// for the seconds it stood for. Gaps longer than `maxFill` seconds (sleep) are not filled.
+/// for the seconds it stood for, and so does sampling at 1 minute. Longer gaps (sleep) are not
+/// filled: see `longestFill(every:)`.
 public struct MetricHistory: Sendable, Equatable {
     public static let capacity = 86_400
     public static let maxFill = 10
+    /// The longest gap, in seconds, one reading stands for when samples come `interval` apart: half
+    /// an interval more than one, as the timer may fire late, and never under `maxFill`.
+    static func longestFill(every interval: TimeInterval) -> Int { max(maxFill, Int(interval * 1.5)) }
     /// A sample this many seconds before the next slot is a clock set back, not a fast sample
     /// (at 0.5 s sampling a sample lands at most 1 s early).
     static let clockStep: TimeInterval = 3
@@ -200,7 +204,8 @@ public struct MetricHistory: Sendable, Equatable {
     private var nextSlot: Date?
     public init() {}
 
-    public mutating func record(_ snapshot: Snapshot) {
+    /// `interval`: the seconds between samples now.
+    public mutating func record(_ snapshot: Snapshot, every interval: TimeInterval = 1) {
         let date = snapshot.date
         var slots = 1
         if let next = nextSlot, date < next.addingTimeInterval(-Self.clockStep) {
@@ -210,7 +215,7 @@ public struct MetricHistory: Sendable, Equatable {
         } else if let next = nextSlot {
             guard date >= next else { return }  // faster than once a second: this second already has a value
             let behind = Int(date.timeIntervalSince(next)) + 1
-            if behind > Self.maxFill {
+            if behind > Self.longestFill(every: interval) {
                 nextSlot = date.addingTimeInterval(1)
             } else {
                 slots = behind

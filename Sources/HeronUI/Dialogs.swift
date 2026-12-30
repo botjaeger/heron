@@ -742,6 +742,24 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.7.1", date: "December 2026",
+            groups: [
+                (
+                    "FIXED",
+                    [
+                        ChangelogItem(
+                            "Fresh numbers when you open Heron", "The dropdown and the Heron window take a new reading as they open, however slow Update every is.",
+                            icon: .overview, color: Theme.network),
+                        ChangelogItem(
+                            "Charts at 1 minute", "With Update every set to 1 minute, each reading fills its whole minute, so a chart covers the time it says.",
+                            icon: .chart, color: Theme.cpu),
+                        ChangelogItem(
+                            "Top apps and busy warnings at 1 minute", "Top apps update with every reading, and Heron again notices a CPU or GPU that is busy for a minute.",
+                            icon: .cpu, color: Theme.memory),
+                    ]
+                )
+            ]),
+        ChangelogEntry(
             version: "1.7.0", date: "December 2026",
             groups: [
                 (

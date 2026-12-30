@@ -29,4 +29,28 @@ import Testing
         #expect(first.1)
         #expect(settled.0.timeIntervalSince(first.0) < 10, "second sample \(settled.0.timeIntervalSince(first.0)) s after the first")
     }
+
+    /// Opening the popover or the Heron window reads now: at 1 minute they showed a reading up to
+    /// a minute old. A second call right after reads nothing.
+    @Test func openingReadsNowWhateverTheInterval() async throws {
+        let monitor = Monitor()
+        monitor.refresh()  // not running: reads nothing
+        monitor.interval = 600
+        var samples = 0
+        monitor.onSample = { _ in samples += 1 }
+        monitor.start()
+        defer { monitor.stop() }
+        func wait(for count: Int) async throws {
+            let start = Date()
+            while samples < count, Date().timeIntervalSince(start) < 20 { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        try await wait(for: 2)
+        #expect(samples == 2)
+        let settled = monitor.snapshot.date
+        try await Task.sleep(for: .milliseconds(1100))
+        monitor.refresh()
+        try await wait(for: 3)
+        #expect(samples == 3)
+        #expect(monitor.snapshot.date > settled)
+    }
 }

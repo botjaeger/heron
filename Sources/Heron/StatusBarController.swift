@@ -265,6 +265,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     /// Opens the popover with the panel machinery running.
     func showPopover(_ popover: NSPopover, from button: NSStatusBarButton) {
+        monitor.refresh()
         capHeights(for: button)
         hostingController?.rootView = overview
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

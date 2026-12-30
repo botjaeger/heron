@@ -132,6 +132,7 @@ every class here and there across the whole app. Guards live in
 | One setting, two controls | A setting has one control. | `PaperSettingsTests.updateEveryIsInGeneralOnly` | "Update every" on the Overview page and in Settings › General; the Overview page's is gone — 2026-12-30 |
 | A value under its key although it fits | A row leaves out its hint before its value goes to a second line. | `PanelRowsTests.aLongValueStaysOnItsLineWithoutTheHint` | Load Average "95.86 · 44.21 · 29.23" — 2026-12-30 |
 | The website clips a panel | The overview stands beside its text only from 1440 pt, where the well holds the popover and a panel. | none (measured in a browser at 1280 and 1440) | `.try` in `site/index.html`, 1201 to 1439 pt — 2026-12-30 |
+| Code that assumes a fast interval | Every part works at every `AppSettings.intervals` value, 1 minute too: a surface reads as it opens, a reading fills the seconds it stands for, and a load covers the time since the reading before it. | `MonitorStartTests.openingReadsNowWhateverTheInterval`, `TieredHistoryTests.aMinuteBetweenSamplesFillsItsSeconds`, `TieredHistoryTests.aMinuteBetweenSamplesCoversTheLastMinute` | `StatusBarController.showPopover`, `SettingsView` when active again, top apps every second tick, `MetricHistory.record`, `LoadWindow` — 2026-12-30 |
 
 Every guard above was negative-controlled on 2026-11-20: the fix was removed (or the defect put
 back) in place, the guard failed, the file was restored from a copy and compared byte for byte

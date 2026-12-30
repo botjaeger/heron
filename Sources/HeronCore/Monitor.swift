@@ -132,6 +132,14 @@ public final class Monitor {
         timer = nil
     }
 
+    /// Reads now, between two ticks: the popover and the Heron window call it as they open, so a slow
+    /// interval never shows them a reading up to a minute old. Nothing on a monitor that is not
+    /// running, or within a second of the last reading (rates over less than that jump).
+    public func refresh() {
+        guard timer != nil, !snapshot.awaitingReadings, abs(Date().timeIntervalSince(snapshot.date)) >= 1 else { return }
+        tick(readsProcesses: true)
+    }
+
     private func restart() { stop(); scheduleTimer() }
 
     private var effectiveInterval: TimeInterval {
@@ -148,11 +156,12 @@ public final class Monitor {
         timer = t
     }
 
-    private func tick() {
+    private func tick(readsProcesses: Bool = false) {
         guard !busy else { return }  // never queue samples up if one is slow
         busy = true
         tickCount += 1
-        let processCount = tickCount % 2 == 1 ? topProcessCount : nil
+        // Every second tick while they come fast; every tick at 1 minute, or the top apps would be two minutes old.
+        let processCount = readsProcesses || interval > 5 || tickCount % 2 == 1 ? topProcessCount : nil
         let unnamed = includeUnnamedSensors
         queue.async { [weak self, samplers] in
             let (sample, top) = samplers.sample(includeUnnamed: unnamed, processCount: processCount)
@@ -179,12 +188,12 @@ public final class Monitor {
         appliedCount += 1
         // The first sample has no CPU, GPU or rates yet (they are differences between two).
         s.awaitingReadings = appliedCount < 2
-        if !s.awaitingReadings { loads.record(s) }
+        if !s.awaitingReadings { loads.record(s, every: effectiveInterval) }
         (s.cpuLowestLastMinute, s.gpuLowestLastMinute) = loads.lowest(at: s.date)
         let wasSlow = effectiveInterval
         snapshot = s
         // A history point with no CPU reading would draw as 0%.
-        if !s.awaitingReadings { history.record(s) }
+        if !s.awaitingReadings { history.record(s, every: effectiveInterval) }
         saveHistoryIfDue(s.date)
         busy = false
         onSample?(s)
@@ -200,20 +209,26 @@ public final class Monitor {
 /// "busy this second" (a build or an export spikes to 100% for a moment all the time).
 public struct LoadWindow: Sendable {
     public static let span: TimeInterval = 60
-    private var points: [(date: Date, cpu: Double?, gpu: Double?)] = []
+    /// `start`: the reading before it, as a load is measured from there to `date`.
+    private var points: [(start: Date, date: Date, cpu: Double?, gpu: Double?)] = []
+    private var last: Date?
 
     public init() {}
 
-    public mutating func record(_ s: Snapshot) {
-        points.append((s.date, s.cpu?.total, s.gpu?.device))
+    /// `interval`: the seconds between samples now. A longer gap (sleep) is not time the load covers.
+    public mutating func record(_ s: Snapshot, every interval: TimeInterval = 1) {
+        let gap = last.map { s.date.timeIntervalSince($0) } ?? 0
+        let covered = gap > 0 && gap <= Double(MetricHistory.longestFill(every: interval))
+        points.append((covered ? s.date.addingTimeInterval(-gap) : s.date, s.date, s.cpu?.total, s.gpu?.device))
+        last = s.date
         points.removeAll { s.date.timeIntervalSince($0.date) > Self.span }
     }
 
     /// The lowest load of each over the last minute; nil until the readings cover the whole
-    /// minute (the oldest kept is at least `span` minus one 5 s interval old), or for a part
+    /// minute (the oldest kept starts at least `span` minus 5 s ago; at 1 minute one does), or for a part
     /// this Mac does not report.
     public func lowest(at now: Date) -> (cpu: Double?, gpu: Double?) {
-        guard let first = points.first, now.timeIntervalSince(first.date) >= Self.span - 5 else { return (nil, nil) }
+        guard let first = points.first, now.timeIntervalSince(first.start) >= Self.span - 5 else { return (nil, nil) }
         func low(_ values: [Double?]) -> Double? { values.contains(nil) ? nil : values.compactMap { $0 }.min() }
         return (low(points.map(\.cpu)), low(points.map(\.gpu)))
     }

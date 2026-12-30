@@ -221,6 +221,7 @@ public struct SettingsView: View {
         .onChange(of: query) { _, _ in marked = 0 }
         .onChange(of: activeState, initial: true) { _, state in
             still = Self.pauses(state) ? (still ?? monitor.frozenCopy()) : nil
+            if still == nil { monitor.refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullScreen = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in fullScreen = false }

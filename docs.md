@@ -42,7 +42,9 @@ them through Observation (`@Observable`) and redraw on their own. After each sam
 the menu bar item (only when its picture changes) and evaluates the alert rules.
 
 **History.** One value per second whatever the sampling interval, so "10 min" always covers ten
-minutes. The main graphs keep every second for 24 hours. Panel rows (power rails, memory parts,
+minutes: a reading fills the seconds it stands for, up to one and a half intervals
+(`MetricHistory.longestFill`). The popover and the Heron window read once as they open
+(`Monitor.refresh`), so a slow interval never opens on an old reading. The main graphs keep every second for 24 hours. Panel rows (power rails, memory parts,
 sensor groups, fans, each core) keep a `TieredHistory`: every second for 10 minutes, 10-second
 averages for an hour, 2-minute averages for 24 hours.
 
