@@ -110,7 +110,7 @@ public sealed partial class HeronModel
                     return card with
                     {
                         Figure = null, Fraction = null, Foot = foot, Drives = [.. shown.Select(Drive)],
-                        Note = shown.Count < AllDrives.Count ? $"{shown.Count} of {AllDrives.Count} drives" : $"{shown.Count} drives",
+                        Note = shown.Count < Listed.Count ? $"{shown.Count} of {Listed.Count} drives" : $"{shown.Count} drives",
                     };
                 var only = Drive(shown[0]);
                 return card with
@@ -196,7 +196,7 @@ public sealed partial class HeronModel
                 return new(null, down, "download", $"Upload {up}", $"↓ {down} ↑ {up}");
             case Section.Disk when MainDrive is { } v:
                 var free = Text.DiskBytes(v.Free);
-                return new(Share(v) / 100, free, $"free on {v.Name}", AllDrives.Count > 1 ? $"Free on {v.Name}, of {Text.DiskBytes(v.Total)}" : $"Free of {Text.DiskBytes(v.Total)}", $"{v.Name} {free} free");
+                return new(Share(v) / 100, free, $"free on {v.Name}", Listed.Count > 1 ? $"Free on {v.Name}, of {Text.DiskBytes(v.Total)}" : $"Free of {Text.DiskBytes(v.Total)}", $"{v.Name} {free} free");
             case Section.Battery when s?.Battery is { } b:
                 var (charge, left) = (Text.Percent(b.Percent), Left(b));
                 return new(b.Percent / 100, charge, left is null ? Power(b).ToLowerInvariant() : $"{left} left",
@@ -279,7 +279,7 @@ public sealed partial class HeronModel
                 break;
             case Section.Disk:
                 var d = s.Disk!;
-                subtitle = d.Volumes.Count == 1 ? "1 drive" : $"{d.Volumes.Count} drives";
+                subtitle = Listed.Count == 1 ? "1 drive" : $"{Listed.Count} drives";
                 chart = RateChart(span, v => Text.Rate(v), ("Read", Graph.DiskRead), ("Write", Graph.DiskWrite));
                 // The drives have a list of their own, so the large number is the rate.
                 n = n with { Hero = d.ReadPerSecond is { } rate ? Text.Rate(rate) : "", HeroNote = "read" };
@@ -298,7 +298,7 @@ public sealed partial class HeronModel
         }
         return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, section == Section.Disk ? Level.Normal : LevelOf(section))
         {
-            Drives = section == Section.Disk ? [.. AllDrives.Select(Drive)] : [], Made = Made(section, s),
+            Drives = section == Section.Disk ? [.. Listed.Select(Drive)] : [], Made = Made(section, s),
             Processors = processors, About = About(section), Readings = Readings(section, span), Groups = Groups(section, processes),
         };
     }
@@ -347,7 +347,7 @@ public sealed partial class HeronModel
         Section.Cpu => _snapshot!.Cpu!.Name is { } name ? $"{name}, {_snapshot.Cpu.Logical} threads" : Threads(_snapshot.Cpu),
         Section.Gpu => _snapshot!.Gpu!.Name,
         Section.Memory => Join($"{Text.Bytes(_snapshot!.Memory!.Total)} installed", _snapshot.Memory.Modules.Count > 0 ? Modules(_snapshot.Memory) : null),
-        Section.Disk when MainDrive is { } v => $"{(AllDrives.Count > 1 ? v.Name + " " : "")}{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
+        Section.Disk when MainDrive is { } v => $"{(Listed.Count > 1 ? v.Name + " " : "")}{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
         Section.Network => Join(_snapshot!.Network!.Name, _snapshot.Network.Adapter is { } adapter ? PartNames.Adapter(adapter) : null),
         Section.Battery => Power(_snapshot!.Battery!),
         _ => null,
@@ -416,9 +416,9 @@ public sealed partial class HeronModel
                 Add("Largest Apps", null, programs);
                 break;
             case Section.Disk:
-                Add("Drives", s.Disk!.Volumes.Count > 1 ? $"{s.Disk.Volumes.Count} drives" : null, AllDrives.Select(Drive).Select(d => new PageRow(
+                Add("Drives", Listed.Count > 1 ? $"{Listed.Count} drives" : null, Listed.Select(Drive).Select(d => new PageRow(
                     d.Label is { } label ? $"{label} ({d.Name})" : d.Name, $"{d.Free} free of {d.Total}", Join(d.Hardware, d.Rates), d.Used, d.Level)));
-                Add("Since Heron Started", null, [Fact("Read", s.Disk.ReadPerSecond is null ? null : Text.Bytes((ulong)_diskRead)),
+                Add("Since Heron Started", null, [Fact("Read", s.Disk!.ReadPerSecond is null ? null : Text.Bytes((ulong)_diskRead)),
                     Fact("Written", s.Disk.WritePerSecond is null ? null : Text.Bytes((ulong)_diskWritten))]);
                 break;
             case Section.Network:

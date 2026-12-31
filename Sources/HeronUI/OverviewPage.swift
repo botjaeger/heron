@@ -41,7 +41,7 @@ struct RightNow: Equatable {
     /// Every state that needs a look, in order; all cool when none does. The hero shows the first,
     /// the card under it the others.
     @MainActor static func states(_ s: Snapshot, settings: AppSettings) -> [RightNow] {
-        let unit = settings.temperatureUnit
+        let s = s.showing(settings.overviewDrives), unit = settings.temperatureUnit
         func temperature(_ c: Double) -> String { Format.temperature(c, unit: unit) }
         var states: [RightNow] = []
         var seen: [StatusPill.Subject] = []
@@ -482,6 +482,7 @@ struct GlanceTile: Identifiable {
 
     // swiftlint:disable:next cyclomatic_complexity
     private static func section(_ part: OverviewPart, _ s: Snapshot, _ settings: AppSettings) -> GlanceTile? {
+        let s = s.showing(settings.overviewDrives)
         func t(_ c: Double) -> String { Format.temperature(c, unit: settings.temperatureUnit) }
         func make(_ value: String, _ sub: String?, _ wave: GlanceTile.Wave, color: Color = .primary, warns: Bool = false) -> GlanceTile {
             GlanceTile(

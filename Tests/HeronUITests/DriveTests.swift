@@ -48,8 +48,26 @@ import Testing
         var full = all
         full[4].available = 1_000_000_000
         #expect(card(full) == ["HD", "Data", "Old"])  // a full drive takes the place of another
+        #expect(card(full, ["/Volumes/Old": false]) == ["HD", "Data", "Films"])  // but not when it is off
         #expect(card(Array(all.prefix(2)), ["/": false, "/Volumes/Data": false]) == ["HD"])  // never empty
         #expect(DriveSummary.count(3, of: 5) == "3 of 5 drives" && DriveSummary.count(2, of: 2) == "2 drives")
+    }
+
+    /// Class: a drive that was turned off came back on every surface when it was nearly full.
+    @Test func aDriveThatIsOffShowsNowhereAlsoWhenItIsFull() {
+        let all = [drive("HD", free: 300, root: true), drive("Backup", free: 5)]
+        let settings = AppSettings(defaults: scratchDefaults("drives-off"))
+        #expect(RightNow.states(snapshot(all), settings: settings)[0].title == "Backup nearly full")
+        settings.setDriveInOverview(all[1], false)
+        let s = snapshot(all).showing(settings.overviewDrives)
+        #expect(s.disk?.volumes.map(\.name) == ["HD"] && !OverviewSection.isHot(.disk, in: s) && StatusPill.issues(s).isEmpty)
+        #expect(RightNow.states(snapshot(all), settings: settings)[0].kind == .cool)
+        #expect(OverviewTiles.tile(.part(.disk), snapshot(all), settings, nil)?.value == "300 GB")
+        let page = DetailPageModel.make(.disk, snapshot(all), settings)
+        #expect(page?.about == "300 GB free of 500 GB" && page?.blocks.first { $0.title == "Volumes" }?.rows.count == 1)
+        settings.setDriveInOverview(all[1], true)
+        settings.setDriveInOverview(all[0], false)
+        #expect(DriveSummary.main(snapshot(all).showing(settings.overviewDrives))?.name == "Backup")  // without the startup disk
     }
 
     @Test func theMenuBarHasAnItemForEachChosenDrive() {

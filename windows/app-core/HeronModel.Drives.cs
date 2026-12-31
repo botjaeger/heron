@@ -23,14 +23,25 @@ public sealed partial class HeronModel
     /// <summary>A drive in this PC is on at first, one on a cable is off.</summary>
     private bool Chosen(VolumeReading v) => _settings.Drives.TryGetValue(v.Name, out var on) ? on : !v.External;
 
-    /// <summary>The drives that the overview is about: the ones that the user chose, and each one that is nearly full.
-    /// With none of them it is the drive of Windows.</summary>
+    /// <summary>The drives of every surface but the strip, which has a list of its own: all but the ones that the user turned
+    /// off, also when those are nearly full. With all of them off it is the drive of Windows.</summary>
+    private IReadOnlyList<VolumeReading> Listed
+    {
+        get
+        {
+            List<VolumeReading> all = [.. AllDrives.Where(v => _settings.Drives.GetValueOrDefault(v.Name, true))];
+            return all.Count > 0 ? all : _snapshot?.Disk?.System() is { } system ? [system] : [];
+        }
+    }
+
+    /// <summary>The drives that the overview is about: the ones that are on, and one on a cable that is nearly full.
+    /// With none of them it is the first of the list.</summary>
     private IReadOnlyList<VolumeReading> Watched
     {
         get
         {
-            List<VolumeReading> all = [.. AllDrives.Where(v => Chosen(v) || Text.IsNearlyFull(v))];
-            return all.Count > 0 ? all : _snapshot?.Disk?.System() is { } system ? [system] : [];
+            List<VolumeReading> all = [.. Listed.Where(v => Chosen(v) || Text.IsNearlyFull(v))];
+            return all.Count > 0 ? all : [.. Listed.Take(1)];
         }
     }
 
@@ -44,14 +55,14 @@ public sealed partial class HeronModel
         }
     }
 
-    private IReadOnlyList<VolumeReading> FullDrives => [.. AllDrives.Where(Text.IsNearlyFull)];
+    private IReadOnlyList<VolumeReading> FullDrives => [.. Listed.Where(Text.IsNearlyFull)];
 
-    /// <summary>The one drive of a place that shows one number: the first that is nearly full, else the drive of Windows.</summary>
-    private VolumeReading? MainDrive => FullDrives.FirstOrDefault() ?? _snapshot?.Disk?.System();
+    /// <summary>The one drive of a place that shows one number: the first that is nearly full, else the drive of Windows, else the first.</summary>
+    private VolumeReading? MainDrive => FullDrives.FirstOrDefault() ?? Listed.FirstOrDefault(v => v == _snapshot?.Disk?.System()) ?? Listed.FirstOrDefault();
 
-    /// <summary>"Disk nearly full" on a PC with one drive, else "D: nearly full" or "2 drives nearly full".</summary>
+    /// <summary>"Disk nearly full" with one drive, else "D: nearly full" or "2 drives nearly full".</summary>
     private string FullText => FullDrives.Count > 1 ? $"{FullDrives.Count} drives nearly full"
-        : AllDrives.Count > 1 && FullDrives.Count == 1 ? $"{FullDrives[0].Name} nearly full" : "Disk nearly full";
+        : Listed.Count > 1 && FullDrives.Count == 1 ? $"{FullDrives[0].Name} nearly full" : "Disk nearly full";
 
     /// <summary>Its model. Two drives on one disk have the same one: then the name of the drive tells them apart.</summary>
     private string? AboutDrive(VolumeReading v) =>

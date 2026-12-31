@@ -195,6 +195,7 @@ struct DetailPageModel {
     }
 
     @MainActor private static func disk(_ s: Snapshot, _ settings: AppSettings) -> DetailPageModel? {
+        let s = s.showing(settings.overviewDrives)
         guard let d = s.disk else { return nil }
         var readings = [
             Reading(key: "Read", value: Format.rate(d.readBytesPerSecond), sources: [.metric(.diskRead)], unit: .rate, beside: "Write"),

@@ -7,11 +7,18 @@ enum DriveSummary {
     /// How many drives the overview's card has room for.
     static let cardLimit = 3
 
-    /// The drives of the overview: the ones the user chose (at first every one inside the Mac), and
-    /// each one that is nearly full. With none of them, the startup disk.
-    static func watched(_ s: Snapshot, _ choices: [String: Bool]) -> [VolumeReading] {
-        let all = (s.disk?.volumes ?? []).filter { isChosen($0, choices) || Warnings.isNearlyFull($0) }
+    /// The drives of every surface but the menu bar, which has a list of its own: all but the ones the
+    /// user turned off, also when those are nearly full. With all of them off, the startup disk.
+    static func listed(_ s: Snapshot, _ choices: [String: Bool]) -> [VolumeReading] {
+        let all = (s.disk?.volumes ?? []).filter { choices[$0.path] ?? true }
         return all.isEmpty ? s.rootVolume.map { [$0] } ?? [] : all
+    }
+
+    /// The drives of the overview: the ones that are on (at first every one inside the Mac), and an
+    /// external one that is nearly full. With none of them, the first of the list.
+    static func watched(_ s: Snapshot, _ choices: [String: Bool]) -> [VolumeReading] {
+        let on = listed(s, choices), all = on.filter { isChosen($0, choices) || Warnings.isNearlyFull($0) }
+        return all.isEmpty ? Array(on.prefix(1)) : all
     }
 
     static func isChosen(_ v: VolumeReading, _ choices: [String: Bool]) -> Bool { choices[v.path] ?? (v.isInternal || v.isRoot) }
@@ -25,10 +32,10 @@ enum DriveSummary {
 
     static func nearlyFull(_ s: Snapshot) -> [VolumeReading] { (s.disk?.volumes ?? []).filter { Warnings.isNearlyFull($0) } }
 
-    /// The one drive of a place that shows one number: the first that is nearly full, else the startup disk.
-    static func main(_ s: Snapshot) -> VolumeReading? { nearlyFull(s).first ?? s.rootVolume }
+    /// The one drive of a place that shows one number: the first that is nearly full, else the startup disk, else the first.
+    static func main(_ s: Snapshot) -> VolumeReading? { nearlyFull(s).first ?? s.rootVolume ?? s.disk?.volumes.first }
 
-    /// "Disk nearly full" on a Mac with one drive, else "Backup nearly full" or "2 drives nearly full".
+    /// "Disk nearly full" with one drive, else "Backup nearly full" or "2 drives nearly full".
     static func fullText(_ s: Snapshot) -> String {
         let full = nearlyFull(s)
         if full.count > 1 { return "\(full.count) drives nearly full" }
@@ -45,6 +52,15 @@ enum DriveSummary {
 
     /// A drive's name as a menu bar label: long ones are cut, so that one name cannot fill the bar.
     static func menuTag(_ v: VolumeReading) -> String { v.name.count > 12 ? "\(v.name.prefix(11))…" : v.name }
+}
+
+extension Snapshot {
+    /// These readings without the drives the user turned off: what the popover, the panels and the pages draw.
+    func showing(_ drives: [String: Bool]) -> Snapshot {
+        var shown = self
+        shown.disk?.volumes = DriveSummary.listed(self, drives)
+        return shown
+    }
 }
 
 /// The names of the parts, for the overview's cards and the panels' subtitles.

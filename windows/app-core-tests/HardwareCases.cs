@@ -373,17 +373,39 @@ static partial class Cases
         Check.Equal("C: D: F: | 3 of 5 drives", Card(), "drives in this PC, three at most");
         w.Model.ShowDrive("E:", true);
         w.Model.ShowDrive("D:", false);
-        Check.Equal("C: E: F: | 3 of 5 drives", Card());
+        Check.Equal("C: E: F: | 3 of 4 drives", Card());
         Check.Sequence(["C: True", "D: False", "E: True", "F: True", "G: True"], w.Model.Drives.Select(d => $"{d.Name} {d.InOverview}"));
         w.Read(With(Volume("C:", 300), Volume("D:", 2), Volume("E:", 100, external: true), Volume("F:", 90), Volume("G:", 3)));
-        Check.Equal("C: D: G: | 3 of 5 drives", Card(), "a full drive takes the place of another");
+        Check.Equal("C: E: G: | 3 of 4 drives", Card(), "a full drive takes the place of another, but not one that is off");
         await w.Restart();
         w.Read(drives);
-        Check.Equal("C: E: F: | 3 of 5 drives", Card(), "after a restart");
+        Check.Equal("C: E: F: | 3 of 4 drives", Card(), "after a restart");
         foreach (var name in new[] { "C:", "E:", "F:", "G:" }) w.Model.ShowDrive(name, false);
         Check.Equal((" | C:", "300 GB free of 500 GB"), (Card(), Whole(w.Model.CardOf(Section.Disk)!.Figure)), "with none it is the drive of Windows");
         w.Model.ResetSettings();
         Check.Equal(0, w.Model.Settings.Drives.Count);
+    }
+
+    public static void Drives_OneThatIsOffShowsNowhereAlsoWhenItIsFull()
+    {
+        using var w = new World();
+        var m = w.Model;
+        w.Read(With(Volume("C:", 300), Volume("D:", 5)));
+        m.ShowDrive("D:", false);
+        Check.Equal((" free of 500 GB", 0, Level.Normal), (m.CardOf(Section.Disk)!.Figure!.Unit, m.CardOf(Section.Disk)!.Drives.Count, m.CardOf(Section.Disk)!.Level), "card");
+        Check.Equal("C:", m.CardOf(Section.Disk)!.Note);
+        var page = m.Detail(Section.Disk, TenMinutes)!;
+        Check.Sequence(["C:"], page.Drives.Select(d => d.Name), "panel");
+        Check.Equal(("1 drive", "300 GB free of 500 GB"), (page.Subtitle, page.About));
+        Check.Sequence(["C:"], page.Groups[0].Rows.Select(r => r.Key), "page");
+        Check.Equal(("300 GB", "Free of 500 GB"), (m.TileOf(Section.Disk)!.Value, m.TileOf(Section.Disk)!.Note));
+        Check.Equal((false, false), (m.Overview.Status.Contains("full"), m.Home.Headline.Contains("full")), "no warning");
+        Check.Sequence(["C: True", "D: False"], m.Drives.Select(d => $"{d.Name} {d.InOverview}"), "the menu still has it");
+        m.ShowDrive("C:", false);
+        m.ShowDrive("D:", true);
+        Check.Equal(("5.00 GB", "D:"), (m.TileOf(Section.Disk)!.Value, m.CardOf(Section.Disk)!.Note), "without the drive of Windows");
+        w.Read(With(Volume("C:", 300), Volume("D:", 200)));
+        Check.Equal("200 GB", m.TileOf(Section.Disk)!.Value);
     }
 
     public static void Drives_TwoOnOneDiskHaveTheirOwnNames()

@@ -300,8 +300,9 @@ drive come from `IOCTL_STORAGE_QUERY_PROPERTY`, which needs no administrator, an
 the counter `LogicalDisk`. `PartNames` makes the short name ("Ryzen 5 3600"), on both systems.
 
 One rule says which drives show, on both systems (`HeronModel.Drives.cs`, `DriveSummary` in `Drives.swift`): each
-internal drive is in the overview until the user turns it off, and the drives in the taskbar or the menu bar are the ones
-the user chose. A drive that is nearly full shows in the overview in any case.
+internal drive is in the overview until the user turns it off (View options › Show Drives). One that is off shows nowhere
+and warns nowhere, also when it is nearly full; an external one that the user never chose shows in the overview only when
+it is nearly full. The drives in the taskbar or the menu bar are a list of their own, and so are the alerts.
 
 Drive sizes are those of File Explorer: 1 GB is 1,073,741,824 bytes, cut to three digits (`Text.DiskBytes`). The
 "10 GB" of the warning and of the alert is that GB too. The Mac counts 1,000,000,000 bytes, as macOS does, so

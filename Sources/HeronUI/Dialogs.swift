@@ -742,6 +742,18 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.8.1", date: "December 2026",
+            groups: [
+                (
+                    "FIXED",
+                    [
+                        ChangelogItem(
+                            "A drive you turn off stays off", "It shows nowhere and gives no warning, also when it is nearly full. Turn it on again in the view options of the Storage page.",
+                            icon: .disk, color: Theme.network)
+                    ]
+                )
+            ]),
+        ChangelogEntry(
             version: "1.8.0", date: "December 2026",
             groups: [
                 (

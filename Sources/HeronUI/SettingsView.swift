@@ -334,7 +334,7 @@ struct ViewOptions: View {
             Toggle("Show Rates in Bits", isOn: $settings.networkInBits)
         case .disk:
             Toggle("Hide Disk Images", isOn: $settings.hideDiskImages)
-            Section("Drives in the Overview") {
+            Section("Show Drives") {
                 ForEach(monitor?.snapshot.disk?.volumes ?? []) { volume in
                     Toggle(
                         volume.name,

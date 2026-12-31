@@ -72,7 +72,7 @@ sealed class HardwarePage : IPage
         if (section == Section.Disk)
         {
             // The drives can change while Heron runs, so their list is made each time the menu opens.
-            var list = new MenuFlyoutSubItem { Text = "Drives in the Overview" };
+            var list = new MenuFlyoutSubItem { Text = "Show Drives" };
             menu.Opening += (_, _) =>
             {
                 list.Items.Clear();

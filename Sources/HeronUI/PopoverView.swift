@@ -34,7 +34,7 @@ public struct PopoverView: View {
         self.kind = kind; self.snapshot = snapshot; self.debugMenu = debugMenu
     }
 
-    private var s: Snapshot { snapshot ?? monitor.snapshot }
+    private var s: Snapshot { (snapshot ?? monitor.snapshot).showing(settings.overviewDrives) }
 
     /// The width of the popover and of every panel.
     public static let width: CGFloat = 360
@@ -160,7 +160,7 @@ public struct PopoverView: View {
         case .disk:
             let volumes = s.disk?.volumes.count ?? 0
             if volumes > 1 { return "\(volumes) drives" }
-            return s.rootVolume.map { "\($0.name) · \($0.format), \($0.isInternal ? "internal" : "external")" } ?? ""
+            return DriveSummary.main(s).map { "\($0.name) · \($0.format), \($0.isInternal ? "internal" : "external")" } ?? ""
         case .network: return PartNames.network(s)
         case .sensors: return PartNames.sensors(s, hideUnknown: settings.hideUnknownSensors)
         case .battery: return s.battery.map { $0.onAC ? "On power adapter" : "On battery" } ?? ""
