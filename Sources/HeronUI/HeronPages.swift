@@ -217,8 +217,10 @@ struct DetailPageModel {
         if !totals.isEmpty {
             blocks.append(Block(title: "Since the Mac Started", caption: SystemInfo.bootDate.map { Format.uptime(since: $0, now: s.date) }, content: .rows, rows: totals))
         }
-        return DetailPageModel(
-            part: .disk, about: s.rootVolume.map { "\(Format.diskBytes($0.available)) free of \(Format.diskBytes($0.total))" } ?? "Hardware", readings: readings, blocks: blocks)
+        let about = DriveSummary.main(s).map {
+            (volumes.count > 1 ? "\($0.name), " : "") + "\(Format.diskBytes($0.available)) free of \(Format.diskBytes($0.total))"
+        }
+        return DetailPageModel(part: .disk, about: about ?? "Hardware", readings: readings, blocks: blocks)
     }
 
     @MainActor private static func network(_ s: Snapshot, _ settings: AppSettings) -> DetailPageModel? {

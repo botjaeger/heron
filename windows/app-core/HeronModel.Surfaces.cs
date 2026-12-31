@@ -38,7 +38,7 @@ public sealed partial class HeronModel
     {
         Section.Cpu when _snapshot?.Cpu is not null && Text.IsBusy(_history.LowestLastMinute(Graph.Cpu)) => Level.Warning,
         Section.Gpu when _snapshot?.Gpu is not null && Text.IsBusy(_history.LowestLastMinute(Graph.Gpu)) => Level.Warning,
-        Section.Disk when _snapshot?.Disk?.System() is { } v && Text.IsNearlyFull(v) => Level.Warning,
+        Section.Disk when FullDrives.Count > 0 => Level.Warning,
         Section.Battery when _snapshot?.Battery is { } b && Text.IsLow(b) => Level.Warning,
         Section.Ai when AiLines.Count > 0 => AiLines.Max(l => l.Level),
         _ => Level.Normal,
@@ -50,7 +50,7 @@ public sealed partial class HeronModel
         {
             Section.Cpu => "CPU busy for a minute",
             Section.Gpu => "GPU busy for a minute",
-            Section.Disk => "Disk nearly full",
+            Section.Disk => FullText,
             _ => "Battery low",
         }))];
 
@@ -84,33 +84,72 @@ public sealed partial class HeronModel
                 var system = _history.Parts(Graph.CpuSystem, span, CardBars, now);
                 return card with
                 {
-                    Fraction = null,
+                    Fraction = null, Note = CpuNote(s.Cpu!),
                     Bars = [.. _history.Parts(Graph.Cpu, span, CardBars, now).Select((all, i) => ((all ?? 0) / 100, Math.Min(all ?? 0, system[i] ?? 0) / 100))],
                     Parts = s.Cpu is { User: { } user, System: { } windows } ? [new("User", Text.Percent(user)), new("System", Text.Percent(windows))] : [],
-                    Foot = s.Cpu!.User is null ? Threads(s.Cpu) : null,
                 };
             case Section.Gpu:
-                return card with { Fraction = null, Note = GpuMemory(s.Gpu!), Spark = ShareChart(span, "GPU", Graph.Gpu) };
+                return card with
+                {
+                    Fraction = null, Note = s.Gpu!.Name is { } gpu ? PartNames.Gpu(gpu) : null, Parts = GpuMemory(s.Gpu) is { } inUse ? [new("Memory", inUse)] : [],
+                    Spark = ShareChart(span, "GPU", Graph.Gpu),
+                };
             case Section.Memory:
                 var m = s.Memory!;
                 var (used, total) = (Text.Bytes(m.Used), Text.Bytes(m.Total));
                 var figure = Text.Of(used, total);
                 var end = figure.IndexOf(" of ", StringComparison.Ordinal);
-                return card with { Figure = new(figure[..end], figure[end..]), Parts = MemoryParts(m) };
+                return card with { Figure = new(figure[..end], figure[end..]), Note = Modules(m), Parts = MemoryParts(m) };
             case Section.Network:
                 var (down, up) = (NetRate(s.Network!.DownPerSecond), NetRate(s.Network.UpPerSecond));
-                return card with { Figure = new($"↓ {down}"), Second = $"↑ {up}", Spark = RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload)) };
+                return card with { Figure = new($"↓ {down}"), Note = Join(s.Network.Name, s.Network.Adapter is { } adapter ? PartNames.Adapter(adapter) : null), Second = $"↑ {up}", Spark = RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload)) };
             case Section.Disk:
-                var (d, v) = (s.Disk!, s.Disk!.System()!);
+                var shown = OnCard;
+                var foot = Rates(s.Disk!.ReadPerSecond, s.Disk.WritePerSecond);
+                if (shown.Count > 1)
+                    return card with
+                    {
+                        Figure = null, Fraction = null, Foot = foot, Drives = [.. shown.Select(Drive)],
+                        Note = shown.Count < AllDrives.Count ? $"{shown.Count} of {AllDrives.Count} drives" : $"{shown.Count} drives",
+                    };
+                var only = Drive(shown[0]);
                 return card with
                 {
-                    Figure = new(Text.DiskBytes(v.Free), $" free of {Text.DiskBytes(v.Total)}"),
-                    Foot = Join(d.ReadPerSecond is { } r ? $"Read {Text.Rate(r)}" : null, d.WritePerSecond is { } w ? $"Write {Text.Rate(w)}" : null),
+                    Figure = new(only.Free, $" free of {only.Total}"), Fraction = only.Used, Note = Join(only.Name, only.About), Foot = foot,
                 };
             default:
                 var b = s.Battery!;
                 return card with { Note = Left(b) is { } left ? $"About {left} left" : Power(b) };
         }
+    }
+
+    /// <summary>"Ryzen 5 3600 · 12 threads".</summary>
+    private static string CpuNote(CpuReading c) => c.Name is { } name ? $"{PartNames.Cpu(name)} · {c.Logical} threads" : Threads(c);
+
+    /// <summary>"DDR4 · 3600 MHz · 2 × 8 GB"; what the firmware does not tell is not there.</summary>
+    private static string Modules(MemoryReading m)
+    {
+        if (m.Modules.Count == 0) return $"{Text.Bytes(m.Total)} installed";
+        var sizes = m.Modules.GroupBy(x => x.Bytes).OrderByDescending(g => g.Key).Select(g => $"{g.Count()} × {Whole(g.Key)}");
+        return Join(Kind(m), Speed(m), string.Join(" + ", sizes))!;
+    }
+
+    private static string? Kind(MemoryReading m) => m.Modules.Select(x => x.Kind).Distinct().ToList() is [{ } one] ? one : null;
+    /// <summary>All modules run at the speed of the slowest one.</summary>
+    private static string? Speed(MemoryReading m) => m.Modules.Min(x => x.Speed) is { } speed ? $"{speed} MHz" : null;
+
+    /// <summary>A module has a whole number of GB: "16 GB".</summary>
+    private static string Whole(ulong bytes) => bytes >= 1UL << 30 && bytes % (1UL << 30) == 0 ? $"{bytes >> 30} GB" : Text.Bytes(bytes);
+
+    private static PageGroup? Made(Section section, Snapshot s)
+    {
+        if (section == Section.Gpu && s.Gpu!.Others.Count > 0)
+            return new(s.Gpu.Others.Count == 1 ? "Other GPU" : "Other GPUs", null, [.. s.Gpu.Others.Select(o => new PageRow(PartNames.Gpu(o.Name), Text.Percent(o.Percent)))]);
+        if (section != Section.Memory || s.Memory!.Modules is not { Count: > 0 } modules) return null;
+        List<PageRow> rows = [];
+        if (string.Join(", ", new[] { Kind(s.Memory), Speed(s.Memory) }.OfType<string>()) is { Length: > 0 } kind) rows.Add(new("Kind", kind));
+        rows.AddRange(modules.Select((x, i) => new PageRow(x.Slot is { } slot ? PartNames.Slot(slot) : $"Module {i + 1}", Join(Whole(x.Bytes), x.Maker is null ? x.Part : Join(PartNames.Maker(x.Maker), x.Part))!)));
+        return new("Modules", null, rows);
     }
 
     /// <summary>What is in the memory. Windows does not always give the cached part: then the rest is one part.</summary>
@@ -155,9 +194,9 @@ public sealed partial class HeronModel
             case Section.Network when s?.Network is { } n:
                 var (down, up) = (NetRate(n.DownPerSecond), NetRate(n.UpPerSecond));
                 return new(null, down, "download", $"Upload {up}", $"↓ {down} ↑ {up}");
-            case Section.Disk when s?.Disk?.System() is { } v:
+            case Section.Disk when MainDrive is { } v:
                 var free = Text.DiskBytes(v.Free);
-                return new(Share(v) / 100, free, $"free on {v.Name}", $"Free of {Text.DiskBytes(v.Total)}", $"{v.Name} {free} free");
+                return new(Share(v) / 100, free, $"free on {v.Name}", AllDrives.Count > 1 ? $"Free on {v.Name}, of {Text.DiskBytes(v.Total)}" : $"Free of {Text.DiskBytes(v.Total)}", $"{v.Name} {free} free");
             case Section.Battery when s?.Battery is { } b:
                 var (charge, left) = (Text.Percent(b.Percent), Left(b));
                 return new(b.Percent / 100, charge, left is null ? Power(b).ToLowerInvariant() : $"{left} left",
@@ -204,11 +243,12 @@ public sealed partial class HeronModel
         switch (section)
         {
             case Section.Cpu:
-                subtitle = Threads(s.Cpu!);
+                subtitle = s.Cpu!.Name ?? Threads(s.Cpu);
                 chart = ShareChart(span, "CPU", Graph.Cpu);
-                Row("Processor", s.Cpu!.Name);
                 Row("User", s.Cpu.User is { } user ? Text.Percent(user) : null);
                 Row("System", s.Cpu.System is { } system ? Text.Percent(system) : null);
+                if (s.Cpu.Cores is { } cores) Row("Cores", $"{cores}, with {s.Cpu.Logical} threads");
+                else if (s.Cpu.Name is not null) Row("Threads", $"{s.Cpu.Logical}");
                 Row("Speed", s.Cpu.Ghz is { } ghz ? Text.Gigahertz(ghz) : null);
                 if (_settings.ShowCores) processors = [.. (s.Cpu.Loads ?? []).Select((load, i) =>
                     new ProcessorView($"CPU {i}", Text.Percent(load), load / 100, ShareChart(span, $"CPU {i}", Graph.Processor(i))))];
@@ -221,7 +261,7 @@ public sealed partial class HeronModel
                 break;
             case Section.Memory:
                 var m = s.Memory!;
-                subtitle = $"{Text.Bytes(m.Total)} installed";
+                subtitle = Modules(m);
                 chart = ShareChart(span, "Memory", Graph.Memory);
                 rows.AddRange(MemoryParts(m));
                 Row("Committed", Committed(m));
@@ -229,7 +269,7 @@ public sealed partial class HeronModel
                 break;
             case Section.Network:
                 var net = s.Network!;
-                subtitle = net.Name;
+                subtitle = Join(net.Name, net.Adapter is { } card ? PartNames.Adapter(card) : null);
                 chart = RateChart(span, NetRate, ("Download", Graph.Download), ("Upload", Graph.Upload));
                 Row("Download", n.Hero);
                 Row("Upload", NetRate(net.UpPerSecond));
@@ -239,11 +279,10 @@ public sealed partial class HeronModel
                 break;
             case Section.Disk:
                 var d = s.Disk!;
-                subtitle = d.Volumes.Count == 1 ? "1 volume" : $"{d.Volumes.Count} volumes";
+                subtitle = d.Volumes.Count == 1 ? "1 drive" : $"{d.Volumes.Count} drives";
                 chart = RateChart(span, v => Text.Rate(v), ("Read", Graph.DiskRead), ("Write", Graph.DiskWrite));
-                foreach (var v in d.Volumes)
-                    Row(v.Label is { } label ? $"{label} ({v.Name})" : v.Name, $"{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
-                        Text.IsNearlyFull(v) ? Level.Warning : Level.Normal);
+                // The drives have a list of their own, so the large number is the rate.
+                n = n with { Hero = d.ReadPerSecond is { } rate ? Text.Rate(rate) : "", HeroNote = "read" };
                 Row("Read", d.ReadPerSecond is { } read ? Text.Rate(read) : null);
                 Row("Write", d.WritePerSecond is { } write ? Text.Rate(write) : null);
                 break;
@@ -257,8 +296,9 @@ public sealed partial class HeronModel
                 Row("Charge cycles", b.Cycles?.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
         }
-        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, LevelOf(section))
+        return new(section, Title(section), subtitle, Text.Figure(n.Hero), n.HeroNote, chart, rows, processes, section == Section.Disk ? Level.Normal : LevelOf(section))
         {
+            Drives = section == Section.Disk ? [.. AllDrives.Select(Drive)] : [], Made = Made(section, s),
             Processors = processors, About = About(section), Readings = Readings(section, span), Groups = Groups(section, processes),
         };
     }
@@ -306,9 +346,9 @@ public sealed partial class HeronModel
     {
         Section.Cpu => _snapshot!.Cpu!.Name is { } name ? $"{name}, {_snapshot.Cpu.Logical} threads" : Threads(_snapshot.Cpu),
         Section.Gpu => _snapshot!.Gpu!.Name,
-        Section.Memory => $"{Text.Bytes(_snapshot!.Memory!.Total)} installed",
-        Section.Disk when _snapshot!.Disk!.System() is { } v => $"{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
-        Section.Network => _snapshot!.Network!.Name,
+        Section.Memory => Join($"{Text.Bytes(_snapshot!.Memory!.Total)} installed", _snapshot.Memory.Modules.Count > 0 ? Modules(_snapshot.Memory) : null),
+        Section.Disk when MainDrive is { } v => $"{(AllDrives.Count > 1 ? v.Name + " " : "")}{Text.DiskBytes(v.Free)} free of {Text.DiskBytes(v.Total)}",
+        Section.Network => Join(_snapshot!.Network!.Name, _snapshot.Network.Adapter is { } adapter ? PartNames.Adapter(adapter) : null),
         Section.Battery => Power(_snapshot!.Battery!),
         _ => null,
     };
@@ -376,9 +416,8 @@ public sealed partial class HeronModel
                 Add("Largest Apps", null, programs);
                 break;
             case Section.Disk:
-                Add("Volumes", s.Disk!.Volumes.Count > 1 ? $"{s.Disk.Volumes.Count} volumes" : null, s.Disk.Volumes.Select(v => new PageRow(
-                    v.Label is { } label ? $"{label} ({v.Name})" : v.Name, $"{Text.Of(Text.DiskBytes(v.Total - v.Free), Text.DiskBytes(v.Total))} used", null, Share(v) / 100,
-                    Text.IsNearlyFull(v) ? Level.Warning : Level.Normal)));
+                Add("Drives", s.Disk!.Volumes.Count > 1 ? $"{s.Disk.Volumes.Count} drives" : null, AllDrives.Select(Drive).Select(d => new PageRow(
+                    d.Label is { } label ? $"{label} ({d.Name})" : d.Name, $"{d.Free} free of {d.Total}", Join(d.Hardware, d.Rates), d.Used, d.Level)));
                 Add("Since Heron Started", null, [Fact("Read", s.Disk.ReadPerSecond is null ? null : Text.Bytes((ulong)_diskRead)),
                     Fact("Written", s.Disk.WritePerSecond is null ? null : Text.Bytes((ulong)_diskWritten))]);
                 break;
@@ -393,6 +432,7 @@ public sealed partial class HeronModel
                 Add("Power", null, [Fact("Power", Power(b)), Fact("Time left", Left(b))]);
                 break;
         }
+        if (Made(section, s) is { } made) groups.Add(made);
         return groups;
     }
 
@@ -437,8 +477,9 @@ public sealed partial class HeronModel
                     [$"{Title(section)} {n.Hero} now", $"Busy from {Text.Percent(Text.BusyLoad * 100)} for a minute", "Last 10 min"],
                     section == Section.Cpu ? Graph.Cpu : Graph.Gpu, History.Fine);
             case Section.Disk:
-                var v = _snapshot!.Disk!.System()!;
-                return (Make("Disk nearly full", $"{(v.Label is { } label ? $"{label} ({v.Name})" : v.Name)} has {n.Hero} free of {Text.DiskBytes(v.Total)}."),
+                var v = MainDrive!;
+                return (Make(FullText, $"{(v.Label is { } label ? $"{label} ({v.Name})" : v.Name)} has {n.Hero} free of {Text.DiskBytes(v.Total)}."
+                    + string.Concat(FullDrives.Skip(1).Select(o => $" {o.Name} has {Text.DiskBytes(o.Free)} free."))),
                     [$"Used {Text.Percent(Share(v))} now", $"Nearly full under {Text.DiskBytes(Text.NearlyFullUnder(v))} free"], null, default);
             default:
                 return (Make("Low battery", $"{n.Hero} left. The PC is not plugged in."),

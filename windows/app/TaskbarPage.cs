@@ -4,6 +4,7 @@ using Heron.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -409,6 +410,7 @@ sealed class ItemDetail
         (Section, this.shell, this.change) = (section, shell, change);
         var column = Ui.Column(4, Ui.Label("Selected item"), Ui.Heading(TaskbarPage.Name(section), 22), about);
         if (section == Section.Ai) AddLimits(column); else AddLooks(column);
+        if (section == Section.Disk) AddDrives(column);
         if (section == Section.Network)
         {
             var units = new Segments<bool>("Units", [(false, "Bytes"), (true, "Bits")],
@@ -428,7 +430,7 @@ sealed class ItemDetail
             Section.Gpu => "How busy the graphics card is",
             Section.Memory => "How much of the memory is in use",
             Section.Network => "Download and upload speed",
-            Section.Disk => "Space on the drive of Windows",
+            Section.Disk => "Space on your drives",
             Section.Battery => "Charge",
             _ => "The AI limits you choose",
         };
@@ -436,9 +438,38 @@ sealed class ItemDetail
         foreach (var update in updates) update(item, strip);
     }
 
+    /// <summary>Which drives the item reads. The list is made each time it opens: a drive can come and go.</summary>
+    void AddDrives(StackPanel column)
+    {
+        var text = Ui.Text();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            foreach (var drive in shell.Model.Drives)
+            {
+                var item = new ToggleMenuFlyoutItem { Text = drive.About is { } about ? $"{drive.Name} {about}" : drive.Name, IsChecked = drive.OnStrip };
+                item.Click += (_, _) => shell.Model.ShowDriveOnStrip(drive.Name, item.IsChecked);
+                menu.Items.Add(item);
+            }
+        };
+        var button = Ui.Button("Drives", () => { });
+        button.Content = Ui.Row(8, text, Icons.Icon(Icons.PopUp, 13, Theme.Muted).Quiet());
+        button.Padding = new(11, 3, 7, 4);
+        button.MinHeight = 28;
+        button.Flyout = menu;
+        column.Children.Add(new Option("Drives", "Each one is its own item", button).Element.Margin(0, 8, 0, 0));
+        updates.Add((_, _) =>
+        {
+            var names = shell.Model.Drives.Where(d => d.OnStrip).Select(d => d.Name).ToList();
+            text.Set(names.Count > 1 ? $"{string.Join(", ", names[..^1])} and {names[^1]}" : names.FirstOrDefault() ?? "None");
+            button.Named($"Drives: {text.Text}");
+        });
+    }
+
     void AddLooks(StackPanel column)
     {
-        var word = Looks.Word(Section);
+        var word = Section == Section.Disk ? shell.Model.Drives.FirstOrDefault(d => d.OnStrip)?.Name ?? "C:" : Looks.Word(Section);
         var text = PageParts.About();
         var label = new Switch($"Show the label of {TaskbarPage.Name(Section)}", on => change(s => s.Change(Section, i => i with { Label = on })));
         column.Children.Add(Ui.Columns("*,Auto,Auto", 8, Ui.Label("Shows as"), text, label.Element).Margin(0, 8, 0, 0));

@@ -37,7 +37,7 @@ public final class DiskSampler {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
             .volumeAvailableCapacityKey, .volumeIsInternalKey, .volumeIsBrowsableKey,
-            .volumeLocalizedFormatDescriptionKey, .volumeIsRootFileSystemKey,
+            .volumeLocalizedFormatDescriptionKey, .volumeIsRootFileSystemKey, .volumeIsReadOnlyKey,
         ]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         return urls.compactMap { url in
@@ -49,9 +49,11 @@ public final class DiskSampler {
             if hideDiskImages && isImage { return nil }
             // "Important usage" includes purgeable space macOS will free on demand, like Finder shows.
             let available = v.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) } ?? UInt64(v.volumeAvailableCapacity ?? 0)
-            return VolumeReading(
+            var volume = VolumeReading(
                 name: v.volumeName ?? url.lastPathComponent, path: url.path, total: UInt64(total),
                 available: available, isInternal: v.volumeIsInternal ?? false, format: format)
+            volume.isReadOnly = v.volumeIsReadOnly == true && !volume.isRoot
+            return volume
         }
     }
 

@@ -12,18 +12,26 @@ static unsafe class Sampler
         Native.GetSystemTimes(out var idle, out var kernel, out var user) ? (idle, kernel, user) : null;
 
     /// api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable
-    /// The name is the field that Win32_Processor.Name comes from: cimwin32prov/win32-processor
-    public static string? CpuName()
+    static byte[] Firmware()
     {
         var size = Native.GetSystemFirmwareTable(Native.RawSmbios, 0, null, 0);
-        if (size == 0) return null;
+        if (size == 0) return [];
         var table = new byte[size];
         fixed (byte* buffer = table)
         {
             var written = Native.GetSystemFirmwareTable(Native.RawSmbios, 0, buffer, size);
-            return written == 0 || written > size ? null : ProbeMath.CpuName(table.AsSpan(0, (int)written));
+            return written == 0 || written > size ? [] : table[..(int)written];
         }
     }
+
+    /// The name is the field that Win32_Processor.Name comes from: cimwin32prov/win32-processor
+    public static string? CpuName() => ProbeMath.CpuName(Firmware());
+
+    /// The field that Win32_Processor.NumberOfCores comes from.
+    public static int? CpuCores() => ProbeMath.CpuCores(Firmware());
+
+    /// The fields that Win32_PhysicalMemory comes from: cimwin32prov/win32-physicalmemory
+    public static IReadOnlyList<MemoryModule> MemoryModules() => ProbeMath.MemoryModules(Firmware());
 
     /// api/dxgi/nf-dxgi-idxgifactory1-enumadapters1 and api/dxgi/nf-dxgi-idxgiadapter1-getdesc1
     /// DXGI is a COM interface. The numbers are the places of the methods in dxgi.h.
@@ -97,6 +105,32 @@ static unsafe class Sampler
             if (ProbeMath.MakeVolume(root, named ? Text(label, 261) : null, total, free) is { } volume) volumes.Add(volume);
         }
         return volumes;
+    }
+
+    /// The disk that a drive letter is on. The drive is opened with no access at all: that is enough to ask what it is,
+    /// and it needs no administrator rights.
+    /// api/winioctl/ni-winioctl-ioctl_storage_query_property and api/winioctl/ns-winioctl-storage_device_descriptor
+    public static DriveModel? Drive(string letter)
+    {
+        const uint queryProperty = 0x2D1400; // IOCTL_STORAGE_QUERY_PROPERTY
+        const int device = 0, seekPenalty = 7; // StorageDeviceProperty, StorageDeviceSeekPenaltyProperty
+        var drive = Native.CreateFile($@"\\.\{letter}", 0, Native.ShareReadWrite, 0, Native.OpenExisting, 0, 0);
+        if (drive == Native.InvalidHandle) return null;
+        try
+        {
+            // STORAGE_PROPERTY_QUERY: the property, the kind of query (0 is the standard one), one more byte.
+            var query = stackalloc int[3] { device, 0, 0 };
+            var answer = new byte[1024];
+            uint size;
+            fixed (byte* buffer = answer)
+                if (!Native.DeviceIoControl(drive, queryProperty, query, 12, buffer, (uint)answer.Length, out size, 0)) return null;
+            query[0] = seekPenalty;
+            // DEVICE_SEEK_PENALTY_DESCRIPTOR: version, size, then one byte.
+            var seek = stackalloc byte[12];
+            bool? seeks = Native.DeviceIoControl(drive, queryProperty, query, 12, seek, 12, out var got, 0) && got >= 9 ? seek[8] != 0 : null;
+            return ProbeMath.Drive(answer.AsSpan(0, (int)Math.Min(size, (uint)answer.Length)), seeks);
+        }
+        finally { Native.CloseHandle(drive); }
     }
 
     /// The interface with the best route to the internet. The call asks for a route; it sends nothing.

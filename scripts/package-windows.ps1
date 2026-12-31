@@ -36,7 +36,7 @@ try {
 
 # No debug files: they and the paths to them name the folders of this PC.
 Invoke-Tool 'dotnet' @('publish', "$root/windows/app", '-c', 'Release', '-r', 'win-x64', '-warnaserror', '--nologo',
-    '-p:DebugType=none', '-p:DebugSymbols=false', "-p:PathMap=$root=heron", "-p:CoreLibrary=$out/core/release/heron_core.dll", '-o', $app)
+    '-p:HeronUpdates=true', '-p:DebugType=none', '-p:DebugSymbols=false', "-p:PathMap=$root=heron", "-p:CoreLibrary=$out/core/release/heron_core.dll", '-o', $app)
 Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
 Copy-Item "$root/LICENSE" "$app/LICENSE.txt"
 

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -216,7 +218,10 @@ sealed class World : IDisposable
     public double Now => Time.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;
 
     public HeronModel Model => _model ??= new(
-        Hardware, Secrets, System, Http, Time, Path.Combine(Folder, "data"), Path.Combine(Folder, "claude"), Path.Combine(Folder, "codex"), "1.0.0", "Test PC");
+        Hardware, Secrets, System, Http, Time, Path.Combine(Folder, "data"), Path.Combine(Folder, "claude"), Path.Combine(Folder, "codex"), "1.0.0", "Test PC", App);
+
+    /// <summary>The folder of this Heron. With one it is a release, and updates itself.</summary>
+    public string? App;
 
     /// <summary>Quits Heron and starts it again.</summary>
     public async Task<HeronModel> Restart()
@@ -227,9 +232,15 @@ sealed class World : IDisposable
     }
 
     public static readonly Snapshot Full = new(
-        default, new(45.2, "Fast CPU", 16, 8, 3.41, null, 30.1, 15.1), new(29, "Fast GPU", 31 * GB / 10, 8 * GB),
-        new(174 * GB / 10, 32 * GB, 98 * GB / 10, 221 * GB / 10, 38 * GB), new("Wi-Fi", "Radio 7", 4_200_000, 310_000),
-        new([new("C:", "Windows", 953 * GB, 341 * GB), new("D:", "Data", 1800 * GB, 1200 * GB)], 8_500_000, 2_000_000),
+        default, new(45.2, "Fast CPU", 16, 8, 3.41, null, 30.1, 15.1), new(29, "NVIDIA Fast GPU", 31 * GB / 10, 8 * GB) { Others = [("AMD Radeon Graphics", 2)] },
+        new(174 * GB / 10, 32 * GB, 98 * GB / 10, 221 * GB / 10, 38 * GB)
+        {
+            Modules = [new("DIMM_A2", 16 * GB, "DDR5", 6000, "Fast Memory", "FM-6000"), new("DIMM_B2", 16 * GB, "DDR5", 6000, "Fast Memory", "FM-6000")],
+        }, new("Wi-Fi", "Radio 7 Network Adapter #2", 4_200_000, 310_000),
+        new([
+            new("C:", "Windows", 953 * GB, 341 * GB) { Model = "Samsung SSD 990 PRO 1TB", Kind = "NVMe SSD", ReadPerSecond = 8_500_000, WritePerSecond = 1_900_000 },
+            new("D:", "Data", 1800 * GB, 1200 * GB) { Model = "KINGSTON KC600", Kind = "SATA SSD", ReadPerSecond = 0, WritePerSecond = 100_000 },
+        ], 8_500_000, 2_000_000),
         new(72, false, false, TimeSpan.FromMinutes(250), 91, 212), TimeSpan.FromHours(76.5),
         [new("Chrome", 31, 9, 47 * GB / 10), new("Code", 14, 6, 29 * GB / 10), new("Idle tool", 1, 0.1, GB / 100)]);
 
@@ -241,6 +252,43 @@ sealed class World : IDisposable
     {
         Read(s);
         for (var i = 0; i < seconds; i += 5) { Time.Advance(TimeSpan.FromSeconds(5)); Read(s); }
+    }
+
+    // MARK: Updates
+
+    /// <summary>A zip as scripts/package-windows.ps1 makes it, with files of the test.</summary>
+    public static byte[] Zip(params (string Name, string Text)[] files)
+    {
+        using var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in files)
+            {
+                using var to = new StreamWriter(zip.CreateEntry(name).Open());
+                to.Write(text);
+            }
+        return bytes.ToArray();
+    }
+
+    /// <summary>One release in the list of GitHub.</summary>
+    public static JsonObject Release(string tag, byte[] zip, string? digest = null, string? address = null, bool draft = false, bool beta = false) => new()
+    {
+        ["tag_name"] = tag, ["draft"] = draft, ["prerelease"] = beta,
+        ["assets"] = new JsonArray(new JsonObject
+        {
+            ["name"] = "Heron-Windows.zip", ["size"] = zip.Length,
+            ["digest"] = digest ?? "sha256:" + Convert.ToHexStringLower(SHA256.HashData(zip)),
+            ["browser_download_url"] = address ?? $"https://github.com/botjaeger/heron/releases/download/{tag}/Heron-Windows.zip",
+        }),
+    };
+
+    /// <summary>GitHub has these releases, and sends each download on to its file server.</summary>
+    public void GitHubHas(byte[] file, params JsonObject[] releases)
+    {
+        var list = new JsonArray([.. releases]).ToJsonString();
+        Http.Answer = r => Task.FromResult(r.Url.StartsWith("https://api.github.com/") ? FakeHttp.Json(list)
+            : r.Url.StartsWith("https://github.com/") ? FakeHttp.Json("", 302, ("Location", "https://release-assets.githubusercontent.com/file"))
+            : r.Url.StartsWith("https://release-assets.githubusercontent.com/") ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(file) }
+            : FakeHttp.Json("{}", 404));
     }
 
     // MARK: AI

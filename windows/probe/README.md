@@ -6,8 +6,10 @@ It takes about 2 seconds, because a rate needs two samples 1 second apart.
 It only reads. It needs no administrator rights and no driver. It changes nothing on the PC.
 It hides the user name, the computer name, IP addresses and MAC addresses (`[hidden]`).
 
-**No line of the output has been checked on a real PC yet.** The code compiles on a Mac, and the tests cover
-the arithmetic and the missing readings. The check list below is the proof that is still open.
+It never reads out the serial number of a part.
+
+The names, the sizes, the cores, the memory modules and the drives were compared with Windows on one real PC
+(an AMD desktop with two drives, 2026-12-31). The check list below is for the other lines and for other PCs.
 
 ## Run it on a PC
 
@@ -46,6 +48,7 @@ and during a large copy or download. Rates and loads move all the time, so look 
 | Done | Line | Task Manager field | It is right when |
 |---|---|---|---|
 | [ ] | `CPU` | Performance > CPU, name at the top right | same name |
+| [x] | `CPU cores` | Performance > CPU > Cores | same number |
 | [ ] | `CPU load` | Performance > CPU > Utilization | within about 5 points at rest. Under load, a Windows version that weighs the load by the clock can show more |
 | [ ] | `CPU load parts` | Performance > CPU, right click on the chart > Show kernel times | user and system together are the `CPU load` line |
 | [ ] | `Load of each core` | Performance > CPU, right click the graph > Change graph to > Logical processors | same number of processors, the same ones are busy |
@@ -54,6 +57,8 @@ and during a large copy or download. Rates and loads move all the time, so look 
 | [ ] | `GPU dedicated memory` | Performance > GPU > Dedicated GPU memory | same used value and total, to about 0.2 GB |
 | [ ] | `Memory` | Performance > Memory > In use | same used value, to about 0.2 GB. The total is the usable memory: a little less than the installed memory |
 | [ ] | `Committed memory` | Performance > Memory > Committed | same two values |
+| [x] | `Memory module` | Performance > Memory > Speed, Slots used | one line for each module, same size and speed |
+| [x] | `Drive` | Performance > Disk, name at the top right | same model and kind for each letter |
 | [ ] | `Volume` | File Explorer > This PC | each fixed drive with a letter, same free and total |
 | [ ] | `Disk rate` | Performance > Disk > Read speed, Write speed | same size during a large copy; same disk number and letters |
 | [ ] | `Network` | Performance > Wi-Fi or Ethernet | the adapter in use. With a VPN on, the line can show the VPN adapter |

@@ -33,10 +33,11 @@ public sealed partial class HeronModel : IHeronModel
     /// <param name="dataFolder">Heron's own folder: settings, history and AI accounts (without a token).</param>
     /// <param name="claudeFolder">The folder of Claude Code: see <see cref="ClaudeFolder"/>.</param>
     /// <param name="codexFolder">The folder of Codex: see <see cref="CodexFolder"/>.</param>
+    /// <param name="appFolder">The folder that an update replaces; null when this Heron is not a release.</param>
     /// <param name="pcName">Null takes the name that Windows has for this PC.</param>
     public HeronModel(
         IHardwareSource hardware, ISecretStore secrets, ISystem system, HttpMessageHandler http, TimeProvider time,
-        string dataFolder, string claudeFolder, string codexFolder, string appVersion, string? pcName = null)
+        string dataFolder, string claudeFolder, string codexFolder, string appVersion, string? pcName = null, string? appFolder = null)
     {
         _ui = SynchronizationContext.Current ?? throw new InvalidOperationException("Make HeronModel on the UI thread, after its SynchronizationContext is set.");
         (_system, _time, Version, _pcName) = (system, time, appVersion, pcName ?? Environment.MachineName);
@@ -51,6 +52,7 @@ public sealed partial class HeronModel : IHeronModel
         _ai.Changed += AiChanged;
         _signIn = new(_ai, _http, borrowed, time, OpenBrowser);
         _signIn.Changed += Raise;
+        _updater = new(http, time, dataFolder, appFolder, appVersion, Raise);
         _sampler = new(hardware, time, s => _ui.Post(_ => { if (!_ended) Apply(s); }, null));
     }
 
@@ -84,6 +86,7 @@ public sealed partial class HeronModel : IHeronModel
         SetSampler();
         _sampler.Start();
         _ = _ai.RefreshAll(force: false);
+        if (_settings.UpdateChecks) _ = CheckForUpdates(asked: false);
         _timer = _time.CreateTimer(_ => _ui.Post(_ => Each5Minutes(), null), null, Every5Minutes, Every5Minutes);
     }
 
@@ -94,6 +97,7 @@ public sealed partial class HeronModel : IHeronModel
         TimeZoneInfo.ClearCachedData();
         SaveHistory();
         _ = _ai.RefreshAll(force: false);
+        if (_settings.UpdateChecks) _ = CheckForUpdates(asked: false);
     }
 
     public void Show(bool overviewOpen, Section? detail, bool windowOpen)
@@ -166,7 +170,8 @@ public sealed partial class HeronModel : IHeronModel
             Memory = s.Memory is { Total: > 0 } m ? m with { Used = Math.Min(m.Used, m.Total) } : null,
             Network = s.Network is { } n && Number(n.DownPerSecond) is { } down && Number(n.UpPerSecond) is { } up
                 ? n with { DownPerSecond = down, UpPerSecond = up } : null,
-            Disk = s.Disk is { } d ? new([.. d.Volumes.Where(v => v.Total > 0).Select(v => v with { Free = Math.Min(v.Free, v.Total) })],
+            Disk = s.Disk is { } d ? new([.. d.Volumes.Where(v => v.Total > 0).Select(v => v with
+                { Free = Math.Min(v.Free, v.Total), ReadPerSecond = Number(v.ReadPerSecond), WritePerSecond = Number(v.WritePerSecond) })],
                 Number(d.ReadPerSecond), Number(d.WritePerSecond)) : null,
             Battery = s.Battery is { } b && Percent(b.Percent) is { } charge
                 ? b with { Percent = charge, HealthPercent = Percent(b.HealthPercent), Left = b.Left > TimeSpan.Zero ? b.Left : null } : null,
@@ -185,6 +190,7 @@ public sealed partial class HeronModel : IHeronModel
             _aiLines = null;
             SettingsFile.Save(_settingsPath, _settings);
             SetSampler();
+            _ = InstallByItself();
             Raise();
         }
     }
@@ -302,6 +308,7 @@ public sealed partial class HeronModel : IHeronModel
         _timer?.Dispose();
         _signIn.Dispose();
         _ai.Dispose();
+        _updater.Dispose();
         SaveHistory();
         // Not back on the UI thread: at the end of the app it can wait here.
         await _sampler.Stop().ConfigureAwait(false);

@@ -1,3 +1,5 @@
+using System.Reflection;
+using Heron.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -9,21 +11,29 @@ static class Program
     public static string DataFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Heron");
 
+    /// <summary>Only the zip that scripts/package-windows.ps1 makes updates itself, not a build of a developer.</summary>
+    public static bool IsRelease { get; } = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(a => a is { Key: "Updates", Value: "true" });
+
     [STAThread]
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
+        // This is the new Heron, started by the old one from the folder of the download.
+        if (args.FirstOrDefault() == UpdateInstaller.Argument) return UpdateInstaller.Install(AppContext.BaseDirectory, args) ? 0 : 1;
         // One Heron for each user session. A second start opens the window of the first.
         using var only = new Mutex(initiallyOwned: true, @"Local\app.heron.windows", out var first);
         if (!first)
         {
-            if (args.Contains(WindowsSystem.Background)) return;
+            if (args.Contains(WindowsSystem.Background)) return 0;
             // The first one can still be on its way up, or on its way out: then this one takes its place.
             for (var i = 0; !Take(only); i++)
             {
-                if (i == 50 || MessageWindow.AskToOpen()) return;
+                if (i == 50 || MessageWindow.AskToOpen()) return 0;
                 Thread.Sleep(100);
             }
         }
+        // Downloaded before the PC was turned off: it goes in now, before anything is open.
+        if (IsRelease && UpdateInstaller.Waiting(DataFolder, typeof(Program).Assembly.GetName().Version!.ToString(3)) is { } update
+            && UpdateInstaller.Begin(update, AppContext.BaseDirectory, args)) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // Windows starts Heron for a click on a notification that is older than this Heron.
@@ -33,6 +43,7 @@ static class Program
             SynchronizationContext.SetSynchronizationContext(new UiContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App(openWindow: !background);
         });
+        return 0;
     }
 
     static bool Take(Mutex only)

@@ -30,6 +30,8 @@ public sealed record StripSettings
     public IReadOnlyList<string> Chosen { get; init; } = [];
     public bool ProviderNames { get; init; }
     public bool LimitNames { get; init; } = true;
+    /// <summary>The drives that the Disk item shows, each as its own item. Empty: the drive of Windows.</summary>
+    public IReadOnlyList<string> Drives { get; init; } = [];
 
     public StripItem Of(Section section) => Items.First(i => i.Section == section);
 
@@ -39,6 +41,7 @@ public sealed record StripSettings
             .DistinctBy(i => i.Section).Select(i => Looks.Of(i.Section).Contains(i.Look) ? i : i with { Look = Looks.Of(i.Section)[0] })],
         Limits = Math.Clamp(Limits, 0, 5),
         Chosen = [.. Chosen.Where(c => c is not null).Distinct()],
+        Drives = [.. Drives.Where(d => d is not null).Distinct()],
     };
 
     /// <summary>Puts an item in the place of another one; those between them move by one.</summary>
@@ -86,7 +89,7 @@ public static class Looks
     public static LabelPlace? Label(Section section, Look look) => (section, look) switch
     {
         (Section.Cpu or Section.Gpu or Section.Memory or Section.Disk, Look.Bar) => LabelPlace.OverBar,
-        (Section.Cpu or Section.Gpu or Section.Memory or Section.Disk, Look.Percent) => LabelPlace.Tag,
+        (Section.Cpu or Section.Gpu or Section.Memory or Section.Disk, Look.Percent) or (Section.Disk, Look.Free or Look.Used) => LabelPlace.Tag,
         _ => null,
     };
 
@@ -136,7 +139,7 @@ public sealed partial class HeronModel
     public Strip Strip(bool busy = false)
     {
         var s = _settings.Strip;
-        return new(HasReadings ? [.. s.Items.Where(i => i.On).Select(i => Part(i, busy)).OfType<StripPart>()] : [],
+        return new(HasReadings ? [.. s.Items.Where(i => i.On).SelectMany(i => i.Section == Section.Disk ? DriveParts(i) : Part(i, busy) is { } part ? [part] : [])] : [],
             s.Icon, s.MetricColours, s.Spacing, s.LabelsAbove, s.ProviderNames);
     }
 
@@ -175,18 +178,22 @@ public sealed partial class HeronModel
                     Look.Graph => Make(down, widest, $"Network {down}") with { Values = LastMinute(Graph.Download) },
                     _ => Make(down, widest, $"Network {down}"),
                 };
-            case Section.Disk:
-                var v = _snapshot!.Disk!.System()!;
-                if (look is Look.Percent or Look.Bar)
-                {
-                    var share = Text.Percent(HeronModel.Share(v));
-                    return Make(share, "100%", $"{v.Name} {share} used");
-                }
-                var space = look == Look.Used ? $"{Text.DiskBytes(v.Total - v.Free)} used" : $"{Text.DiskBytes(v.Free)} free";
-                return Make(space, look == Look.Used ? "99.9 GB used" : "99.9 GB free", $"{v.Name} {space}");
             default: return Make(n.Hero, "100%", n.Short);
         }
     }
+
+    /// <summary>One item for each drive. Its letter is its label.</summary>
+    private IEnumerable<StripPart> DriveParts(StripItem item) => OnStrip.Select(v =>
+    {
+        var (text, widest) = item.Look switch
+        {
+            Look.Percent or Look.Bar => (Text.Percent(Share(v)), "100%"),
+            Look.Used => ($"{Text.DiskBytes(v.Total - v.Free)} used", "99.9 GB used"),
+            _ => ($"{Text.DiskBytes(v.Free)} free", "99.9 GB free"),
+        };
+        return new StripPart(Section.Disk, item.Look, item.Label ? v.Name : null, text, widest, $"{v.Name} {text}{(item.Look is Look.Percent or Look.Bar ? " used" : "")}",
+            _settings.RedWarnings && Text.IsNearlyFull(v) ? Level.Warning : Level.Normal) { Fraction = Share(v) / 100 };
+    });
 
     /// <summary>The download of the last minute as parts of its highest value.</summary>
     private IReadOnlyList<double> LastMinute(string graph)

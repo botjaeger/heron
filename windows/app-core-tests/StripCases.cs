@@ -18,7 +18,7 @@ static partial class Cases
             (Section.Cpu, "CPU;45% | CPU;45% | 45% | 45%"), (Section.Gpu, "GPU;29% | GPU;29% | 29% | 29%"),
             (Section.Memory, "MEM;54% | MEM;54% | 17.4 GB used | 14.6 GB available | 54% | 54%"),
             (Section.Network, "↓ 4.2 MB/s;↑ 310 KB/s | ↓ 4.2 MB/s | ↑ 310 KB/s | ↓ 4.2 MB/s"),
-            (Section.Disk, "341 GB free | 612 GB used | DISK;64% | DISK;64%"), (Section.Battery, "72% | 72% | 72%"),
+            (Section.Disk, "C:;341 GB free | C:;612 GB used | C:;64% | C:;64%"), (Section.Battery, "72% | 72% | 72%"),
         })
             Check.Equal(wanted, string.Join(" | ", Looks.Of(section).Select(look => { m.Show((section, look)); return m.Strip().Line(); })), $"{section}");
         m.Show((Section.Cpu, Look.Graph));
@@ -39,6 +39,27 @@ static partial class Cases
         Check.Equal("CPU;45%", m.Strip().Line());
         m.Settings = m.Settings with { Strip = new() };
         Check.Equal(0, m.Strip().Parts.Count, "every item is off until the user wants it");
+    }
+
+    public static async Task Strip_HasAnItemForEachChosenDrive()
+    {
+        using var w = new World();
+        w.Read(With(Volume("C:", 300), Volume("D:", 5), Volume("E:", 100)));
+        w.Model.Show((Section.Disk, Look.Free));
+        Check.Equal("C:;300 GB free", w.Model.Strip().Line());
+        Check.Equal(Level.Normal, w.Model.Strip().Parts[0].Level, "the red of another drive");
+        w.Model.ShowDriveOnStrip("D:", true);
+        Check.Equal(("C:;300 GB free | D:;5.00 GB free", "C: 300 GB free, D: 5.00 GB free"), (w.Model.Strip().Line(), w.Model.Strip().Spoken));
+        Check.Sequence([Level.Normal, Level.Warning], w.Model.Strip().Parts.Select(p => p.Level));
+        w.Model.ShowDriveOnStrip("C:", false);
+        await w.Restart();
+        w.Read(With(Volume("C:", 300), Volume("D:", 5)));
+        Check.Equal("D:;5.00 GB free", w.Model.Strip().Line(), "after a restart");
+        w.Model.ShowDriveOnStrip("D:", false);
+        Check.Equal("C:;300 GB free", w.Model.Strip().Line(), "with none it is the drive of Windows");
+        w.Model.ShowDriveOnStrip("D:", true);
+        w.Read(With(Volume("C:", 300)));
+        Check.Equal("C:;300 GB free", w.Model.Strip().Line(), "a drive that went away");
     }
 
     public static void Strip_ItsKeyChangesWithThePictureOnly()

@@ -154,15 +154,15 @@ public struct PopoverView: View {
     private var subtitle: String {
         switch kind {
         case .overview: return [SystemInfo.friendlyName, upTime].filter { !$0.isEmpty }.joined(separator: " · ")
-        // "M3 Max", not "Apple M3 Max": this Mac's chip is Apple's.
-        case .cpu: return "\(SystemInfo.shortChip(SystemInfo.chipName)) · \(SystemInfo.logicalCores) cores"
-        case .gpu: return [SystemInfo.shortChip(SystemInfo.chipName), s.gpu?.cores.map { "\($0) cores" }].compactMap { $0 }.joined(separator: " · ")
+        case .cpu: return PartNames.cpu
+        case .gpu: return PartNames.gpu(s)
         case .memory: return "\(MemorySummary.installed(SystemInfo.physicalMemory)) unified memory"
-        case .disk: return s.rootVolume.map { "\($0.name) · \($0.format), \($0.isInternal ? "internal" : "external")" } ?? ""
-        case .network: return [s.network?.interfaceKind, s.network?.interface].compactMap { $0 }.joined(separator: " · ")
-        case .sensors:
-            let sensors = s.sensors.filter { $0.isKnown || !settings.hideUnknownSensors }.count, fans = s.fans.count
-            return "\(sensors) sensors" + (fans == 0 ? "" : " · \(fans) fan\(fans == 1 ? "" : "s")")
+        case .disk:
+            let volumes = s.disk?.volumes.count ?? 0
+            if volumes > 1 { return "\(volumes) drives" }
+            return s.rootVolume.map { "\($0.name) · \($0.format), \($0.isInternal ? "internal" : "external")" } ?? ""
+        case .network: return PartNames.network(s)
+        case .sensors: return PartNames.sensors(s, hideUnknown: settings.hideUnknownSensors)
         case .battery: return s.battery.map { $0.onAC ? "On power adapter" : "On battery" } ?? ""
         case .ai: return AIText.accountsLine(ai?.accounts ?? [])
         }

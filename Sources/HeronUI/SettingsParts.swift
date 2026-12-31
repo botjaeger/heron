@@ -63,7 +63,8 @@ extension SettingsPane {
         case .general: return ["appearance", "temperatureUnit", "interval", "graphRange", "slowOnLowBattery"]
         case .menuBar:
             return [
-                "menuItems", "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "aiUsage", "hiddenSections", "sensorCard", "sensorCardFans", "nameHottest",
+                "menuItems", "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "menuDrives", "aiUsage", "hiddenSections",
+                "sensorCard", "sensorCardFans", "nameHottest",
             ]
         case .aiUsage: return ["aiUsage"]
         case .alerts: return ["alertRules", "alertCooldown", "recentAlerts", "aiUsage"]
@@ -105,7 +106,7 @@ extension HeronPage {
         case .cpu: return ["CPU", "Cores", "Performance", "Efficiency", "Load average", "Top processes", "Show cores", "Clock"]
         case .gpu: return ["GPU", "Renderer", "Tiler"]
         case .memory: return ["Pressure", "Swap", "Cached files", "Largest apps", "Top processes"]
-        case .disk: return ["Disk", "Volumes", "SSD temperature", "Hide disk images"]
+        case .disk: return ["Disk", "Drives", "Volumes", "SSD temperature", "Hide disk images"]
         case .network: return ["Download", "Upload", "Units", "Rates in bits", "Bytes", "Public IP address", "Local IP"]
         case .battery: return ["Charge limit", "Open Battery Settings", "Cycle count", "Battery health", "Power adapter"]
         case .sensors: return ["Temperatures", "Fan speed", "Fans", "Package power", "Hide unnamed sensors"]

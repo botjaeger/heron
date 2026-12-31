@@ -57,12 +57,12 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
         model = new HeronModel(new WindowsHardware(), new CredentialStore(), system,
             // An address that sends a sign-in on to another server gets no answer from Heron.
             new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
-            TimeProvider.System, Program.DataFolder, HeronModel.ClaudeFolder, HeronModel.CodexFolder, Version);
+            TimeProvider.System, Program.DataFolder, HeronModel.ClaudeFolder, HeronModel.CodexFolder, Version, appFolder: Program.IsRelease ? AppContext.BaseDirectory : null);
         Theme.Apply(model.Settings.Appearance);
 
         messages = new MessageWindow();
         tray = new TaskbarIcon(messages);
-        flyouts = new Flyouts(model, tray, Version, system.TwelveHour, section => Open(PageId.Of(section)), () => Open(null), WindowsSystem.OpenTaskManager, Quit);
+        flyouts = new Flyouts(model, tray, Version, system.TwelveHour, section => Open(PageId.Of(section)), () => Open(null), WindowsSystem.OpenTaskManager, () => Quit(), () => Open(PageId.Updates));
         flyouts.Changed += TellModel;
 
         messages.IconPressed += () => wasOpen = flyouts.IsOpen || Environment.TickCount64 - flyouts.ClosedAt < 300;
@@ -160,11 +160,16 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
     void ShowMenu(NativePoint at)
     {
         flyouts.Close();
-        switch (messages.Ask(at, "Open Heron", "Settings", null, "Quit"))
+        var update = model.Update;
+        switch (messages.Ask(at, "Open Heron", "Settings", update.Waiting ? $"Update to Heron {update.Version}…" : "Check for Updates…", null, "Quit"))
         {
             case 0: Open(null); break;
             case 1: Open(PageId.General); break;
-            case 3: Quit(); break;
+            case 2:
+                if (!update.Waiting) model.CheckForUpdates();
+                Open(PageId.Updates);
+                break;
+            case 4: Quit(); break;
         }
     }
 
@@ -185,7 +190,9 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
 
     // MARK: End
 
-    async void Quit()
+    void IShell.RestartToUpdate() => Quit(restart: true);
+
+    async void Quit(bool restart = false)
     {
         if (quitting) return;
         quitting = true;
@@ -194,10 +201,12 @@ sealed partial class App : Application, IXamlMetadataProvider, IShell
         tray.Dispose();
         // Without this window, a new start does not take this Heron for a running one.
         messages.Dispose();
+        var update = model.ReadyUpdate;
         try { await model.DisposeAsync(); }
         finally
         {
             system.Dispose();
+            if (update is not null) UpdateInstaller.Begin(update, AppContext.BaseDirectory, restart ? [] : null);
             Exit();
         }
     }

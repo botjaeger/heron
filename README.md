@@ -24,9 +24,10 @@ It idles at about 1% CPU. Distributed outside the Mac App Store (it reads privat
 For Windows 11, and Windows 10 from version 2004, on a 64-bit Intel or AMD PC: the same overview,
 pages, charts, alerts and AI plan limits, from an icon beside the clock, with live readings on the
 taskbar if you want them. It shows no temperatures, fans or memory pressure, because Windows gives no
-safe reading of them, and it does not update itself yet. Extract `Heron-Windows.zip`, move the folder
-`Heron` to a place where it can stay, and open `Heron.exe`. The app is not signed: if Windows stops
-it, choose More info, then Run anyway. The rest of this page is about the Mac app.
+safe reading of them. Extract `Heron-Windows.zip`, move the folder `Heron` to a place where it can
+stay, and open `Heron.exe`. The app is not signed: if Windows stops it, choose More info, then Run
+anyway. It checks for a new version once a day and installs it when you say, or on its own (Settings ›
+Updates); version 1.7.1 and older cannot, so replace their folder by hand one last time. The rest of this page is about the Mac app.
 
 ## Features
 
@@ -37,7 +38,9 @@ it, choose More info, then Run anyway. The rest of this page is about the Mac ap
   the fans near full speed, memory or a disk runs short, or an AI limit runs low. Drag the items
   into your order in Settings › Menu Bar, which previews the item live on a light or dark bar.
 - **Overview.** Every section as a card, in your order (drag to move); hide the ones you don't
-  need. Top processes carry their app's icon.
+  need. Top processes carry their app's icon. Each card names its part: the chip, the memory, the
+  network, the drive. Several drives show at the same time, each with its free space; choose them for
+  the overview and for the menu bar.
 - **Detail panels.** Hover, click or use the arrow keys: the reading, its last 10 minutes, then
   the rows. Rest on a row with a history (or click it) and the history opens beside the panel,
   like a submenu.

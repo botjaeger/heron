@@ -68,8 +68,8 @@ jobs:
           1. Extract \`Heron-Windows.zip\` and move the folder \`Heron\` to a place where it can stay, for example \`%LocalAppData%\\Programs\`.
           2. Open \`Heron.exe\`. The app is not signed, so Windows may stop it the first time: choose **More info**, then **Run anyway**.
 
-          To update, quit Heron and replace the folder. Your settings, history and sign-ins are not in it.
-          This version does not update itself, and it shows no temperatures or fans: Windows gives no safe reading of them.
+          Heron finds the next version by itself: Settings, Updates. To update from 1.7.1 or older, quit Heron and replace the folder. Your settings, history and sign-ins are not in it.
+          It shows no temperatures or fans: Windows gives no safe reading of them.
 
           SHA-256: \`$sum\`
           NOTES

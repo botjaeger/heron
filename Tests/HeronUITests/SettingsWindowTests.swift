@@ -58,7 +58,7 @@ import Testing
             "overviewOrder": "settings.setTileOrder(", "fansTileAfter": "settings.setTileOrder(", "fansTileHidden": "settings.fansTileHidden = ",
             "hiddenSections": "settings.setHidden(", "hiddenTiles": "settings.setTileHidden(",
             "showIcon": "settings.showIcon = ", "alertRules": "settings.alertRules[", "sensorCard": "settings.sensorCard = ",
-            "recentAlerts": "settings.clearRecentAlerts(",
+            "recentAlerts": "settings.clearRecentAlerts(", "menuDrives": "settings.setDriveInMenuBar(", "overviewDrives": "settings.setDriveInOverview(",
         ]
         for keys in SettingsPane.allCases.map(\.keys) + [HeronPage.pageKeys] {
             for key in keys {

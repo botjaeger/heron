@@ -31,6 +31,8 @@ interface IShell
     void PauseShortcut(bool paused);
     /// <summary>The items of the strip are on, but the taskbar has no room for them now.</summary>
     bool StripHasNoRoom { get; }
+    /// <summary>Ends Heron, puts the downloaded one in its place and opens that.</summary>
+    void RestartToUpdate();
 }
 
 sealed class MainWindow
@@ -76,7 +78,7 @@ sealed class MainWindow
         {
             Part("Accounts"), Link(PageId.Ai, Theme.Mark(Core.Section.Ai)), Part("Settings"),
             Link(PageId.General, Theme.Muted), Link(PageId.Taskbar, Theme.Muted), Link(PageId.Alerts, Theme.Muted),
-            Link(PageId.Accounts, Theme.Muted), Link(PageId.About, Theme.Muted),
+            Link(PageId.Accounts, Theme.Muted), Link(PageId.Updates, Theme.Muted), Link(PageId.About, Theme.Muted),
         }) top.Children.Add(child);
         top.Padding = new(10, 8, 10, 12);
         nav = new ScrollViewer { Content = top, IsTabStop = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -200,6 +202,7 @@ sealed class MainWindow
         : id == PageId.Alerts ? new AlertsPage(shell)
         : id == PageId.General ? new GeneralPage(shell)
         : id == PageId.Accounts ? new AccountsPage(shell)
+        : id == PageId.Updates ? new UpdatesPage(shell)
         : id == PageId.About ? new AboutPage(shell)
         : new HardwarePage(shell, id);
 

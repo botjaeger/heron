@@ -17,6 +17,7 @@ static class Icons
     public const string Bell = "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4";
     public const string Gear = "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1";
     public const string Info = "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 7.8v.2";
+    public const string Refresh = "M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5";
     public const string Search = "M10.5 17a6.5 6.5 0 1 0 0-13a6.5 6.5 0 1 0 0 13M15.5 15.5 20 20";
     public const string Sidebar = "M3 5h18v14H3zM9 5v14";
     public const string ViewOptions = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
@@ -41,7 +42,8 @@ static class Icons
     };
 
     public static string Of(PageId page) => page.Section is { } section ? Of(section) : page == PageId.Home ? Home : page == PageId.General ? Gear
-        : page == PageId.Taskbar ? Tray : page == PageId.Alerts ? Bell : page == PageId.Accounts ? Of(Section.Ai) : Info;
+        : page == PageId.Taskbar ? Tray : page == PageId.Alerts ? Bell : page == PageId.Accounts ? Of(Section.Ai)
+        : page == PageId.Updates ? Refresh : Info;
 
     /// <summary>XAML's own reader of path data. A geometry belongs to one shape, so each shape gets its own.</summary>
     static Geometry Parse(string data) => (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data);

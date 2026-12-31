@@ -246,11 +246,14 @@ struct MenuBarStylePopUp: View {
                     ForEach(looks, id: \.self) { Text(kind.title(of: $0)).tag($0) }
                 }
                 .pickerStyle(.inline).labelsHidden()
-                if kind.label(of: style) != nil || kind == .network { Divider() }
-                if kind.label(of: style) != nil {
+                // A chosen drive has its name as a label in every look.
+                let labelled = kind.label(of: style) != nil || (kind == .disk && !settings.menuDrives.isEmpty)
+                if labelled || kind == .network { Divider() }
+                if labelled {
                     Toggle("Show Label", isOn: Binding(get: { settings.showsLabel(kind) }, set: { settings.setLabel(kind, $0) }))
                 }
                 if kind == .network { Toggle("Show Rates in Bits", isOn: $settings.networkInBits) }
+                if kind == .disk { drives }
             }
         } label: {
             Text(kind.title(of: style))
@@ -261,6 +264,22 @@ struct MenuBarStylePopUp: View {
         .fixedSize()
         .accessibilityLabel("Style of \(kind.pageTitle) in the menu bar")
         .accessibilityValue(kind.title(of: style))
+    }
+
+    /// The drives of the Disk item: each one that is on is its own item.
+    @ViewBuilder private var drives: some View {
+        let volumes = monitor.snapshot.disk?.volumes ?? []
+        if volumes.count > 1 {
+            Section("Drives, Each Its Own Item") {
+                ForEach(volumes) { volume in
+                    Toggle(
+                        volume.name,
+                        isOn: Binding(
+                            get: { settings.isDriveInMenuBar(volume) },
+                            set: { settings.setDriveInMenuBar(volume, $0, among: volumes) }))
+                }
+            }
+        }
     }
 
     /// Every limit with a percentage, grouped by account; a new one goes last in the menu bar.

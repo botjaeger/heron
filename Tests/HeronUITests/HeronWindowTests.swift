@@ -52,11 +52,10 @@ import Testing
         #expect(DetailPageModel.make(.battery, snapshot(battery: false), AppSettings(defaults: scratchDefaults("page-battery"))) == nil)
     }
 
-    /// The Disk panel lists the volumes beside the startup one, whose free space its lead shows. The Storage page shows free once (over its title), volumes as used.
+    /// The Storage page shows free once (over its title), volumes as used.
     @Test func freeSpaceIsShownOnce() {
         let s = snapshot()
         let root = s.disk!.volumes[0]
-        #expect(DiskSection.others(s).map(\.name) == ["Backup"])
         let model = DetailPageModel.make(.disk, s, AppSettings(defaults: scratchDefaults("page-disk")))!
         let free = Format.diskBytes(root.available)
         let volumes = model.blocks.first { $0.title == "Volumes" }!.rows.map(\.row)

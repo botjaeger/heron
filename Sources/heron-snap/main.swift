@@ -415,6 +415,20 @@ MainActor.assumeIsolated {
     var hot = monitor.snapshot
     // Heat the known sensors (readings' initialisers are internal to HeronCore, so edit live ones).
     for i in hot.sensors.indices where hot.sensors[i].isKnown { hot.sensors[i].celsius = max(hot.sensors[i].celsius, 95) }
+    // A second drive: the menu bar gives it an item of its own.
+    var drives = monitor.snapshot
+    if let root = drives.rootVolume {
+        var backup = root
+        backup.name = "Backup"; backup.path = "/Volumes/Backup"; backup.isInternal = false; backup.available = 6_000_000_000
+        drives.disk?.volumes = [root, backup]
+        render(PopoverView(kind: .overview, snapshot: drives), "overview-drives")
+        render(PopoverView(kind: .disk, snapshot: drives), "panel-disk-drives")
+        for style in MenuItemKind.disk.styles {
+            row("two drives, \(style.rawValue)", snapshot: drives) { s in
+                s.setShown(.disk, true); s.setStyle(.disk, style); s.setDriveInMenuBar(backup, true, among: [root, backup])
+            }
+        }
+    }
     if var disk = hot.disk, let i = disk.volumes.firstIndex(where: \.isRoot) {
         disk.volumes[i].available = 6_000_000_000
         hot.disk = disk

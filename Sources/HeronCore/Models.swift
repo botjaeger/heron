@@ -58,6 +58,9 @@ public struct VolumeReading: Sendable, Equatable, Identifiable {
     public var available: UInt64
     public var isInternal: Bool
     public var format: String
+    /// Nothing can be written to it (a disk image), so it cannot run out of space. Never set for the
+    /// startup disk, which macOS mounts read-only too.
+    public var isReadOnly = false
     public var used: UInt64 { total > available ? total - available : 0 }
     public var usedFraction: Double { total == 0 ? 0 : Double(used) / Double(total) }
     /// The startup disk, mounted at "/". The one place that path is compared (`RootVolumeTests`).

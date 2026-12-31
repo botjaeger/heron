@@ -449,8 +449,8 @@ struct StatusPill: View {
         case .warning: list.append(Issue(text: "Memory pressure high", level: .caution, subject: .memory))
         default: break
         }
-        if let root = s.rootVolume, Warnings.isNearlyFull(root) {
-            list.append(Issue(text: "Disk nearly full", level: .alarm, subject: .disk))
+        if !DriveSummary.nearlyFull(s).isEmpty {
+            list.append(Issue(text: DriveSummary.fullText(s), level: .alarm, subject: .disk))
         }
         if let b = s.battery, Warnings.isLow(b) { list.append(Issue(text: "Battery low", level: .alarm, subject: .battery)) }
         return list.enumerated().sorted { $0.element.level != $1.element.level ? $0.element.level > $1.element.level : $0.offset < $1.offset }.map(\.element)

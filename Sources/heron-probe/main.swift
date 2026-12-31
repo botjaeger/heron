@@ -127,7 +127,11 @@ if let m = memory.sample() {
         "pressure %", m.pressurePercent.map(pct) ?? "unavailable (kern.memorystatus_level)")
 }
 let d = disk.sample()
-for v in d.volumes { print("== Volume", v.name, v.path, gb(v.used), "/", gb(v.total), "avail", gb(v.available), v.isInternal ? "internal" : "external", v.format) }
+for v in d.volumes {
+    print(
+        "== Volume", v.name, v.path, gb(v.used), "/", gb(v.total), "avail", gb(v.available), v.isInternal ? "internal" : "external", v.format,
+        v.isReadOnly ? "read-only" : "")
+}
 print(
     "   disk read", Int(d.readBytesPerSecond), "B/s write", Int(d.writeBytesPerSecond), "B/s",
     "· since boot read", d.bytesReadSinceBoot.map(gb) ?? "unavailable", "written", d.bytesWrittenSinceBoot.map(gb) ?? "unavailable")

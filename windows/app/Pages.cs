@@ -163,6 +163,69 @@ sealed class WaveView
     }
 }
 
+/// <summary>This version and whether it is the newest, the automatic updates, and what is new.</summary>
+sealed class UpdatesPage : IPage
+{
+    readonly IShell shell;
+    readonly TextBlock line = PageParts.About();
+    readonly Button next, plain, notes;
+    readonly Bar bar = new(4);
+    readonly Switch checks, installs;
+    readonly Grid installRow;
+
+    public FrameworkElement Element { get; }
+    public string About => "Settings";
+
+    public UpdatesPage(IShell shell)
+    {
+        this.shell = shell;
+        // The main button is navy only when a new version waits.
+        next = Ui.Button("Install Update", Next, primary: true);
+        plain = Ui.Button("Check Now", Next);
+        notes = Ui.Button("Release Notes…", () => shell.System.OpenBrowser(shell.Model.Update.Notes));
+        checks = new("Check for updates", on => Change(s => s with { UpdateChecks = on }));
+        installs = new("Install updates", on => Change(s => s with { UpdateInstalls = on }));
+        installRow = PageParts.Setting("Install updates", PageParts.About("When you quit Heron, or at its next start"), installs.Element);
+        AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        Element = PageParts.Page(PageParts.SettingsWidth,
+            PageParts.Settings(PageParts.Setting($"Heron {shell.Version}", line, new Grid { Children = { next, plain } }, first: true), bar.Element.Margin(0, 0, 0, 12)),
+            PageParts.Group("Automatic Updates", PageParts.Settings(
+                PageParts.Setting("Check for updates", PageParts.About("Once a day, at GitHub. Heron sends nothing about you or this PC."), checks.Element, first: true), installRow)),
+            PageParts.Settings(PageParts.Setting("What’s new in Heron", PageParts.About("On the web page of the release"), notes, first: true)));
+    }
+
+    void Change(Func<Settings, Settings> change) => shell.Model.Settings = change(shell.Model.Settings);
+
+    void Next()
+    {
+        if (shell.Model.Update.Step == UpdateStep.Ready) shell.RestartToUpdate();
+        else shell.Model.NextUpdateStep();
+    }
+
+    public void Update()
+    {
+        var (update, settings) = (shell.Model.Update, shell.Model.Settings);
+        line.Set(update.Line);
+        var primary = update.Step is UpdateStep.Available or UpdateStep.Ready;
+        next.Visible(primary);
+        plain.Visible(!primary);
+        var button = primary ? next : plain;
+        ((TextBlock)button.Content).Set(update.Button);
+        AutomationProperties.SetName(button, update.Button);
+        plain.IsEnabled = update.Step is UpdateStep.Idle or UpdateStep.Failed;
+        bar.Element.Visible(update.Progress is not null);
+        bar.Set(update.Progress ?? 0, Theme.Navy);
+        var on = update.Step != UpdateStep.Off;
+        checks.Set(on && settings.UpdateChecks);
+        installs.Set(on && settings.UpdateChecks && settings.UpdateInstalls);
+        checks.Enabled = on;
+        // An install needs the check.
+        installs.Enabled = on && settings.UpdateChecks;
+        installRow.Opacity = on && settings.UpdateChecks ? 1 : 0.45;
+        notes.Visible(on);
+    }
+}
+
 sealed class AboutPage : IPage
 {
     public FrameworkElement Element { get; }

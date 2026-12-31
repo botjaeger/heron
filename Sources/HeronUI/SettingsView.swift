@@ -320,6 +320,7 @@ struct ViewOptions: View {
     var part: OverviewPart
     var menuBar: () -> Void
     @Environment(AppSettings.self) private var settings
+    @Environment(Monitor.self) private var monitor: Monitor?
 
     var body: some View {
         @Bindable var settings = settings
@@ -331,7 +332,17 @@ struct ViewOptions: View {
         case .network:
             Toggle("Show Public IP Address", isOn: $settings.showPublicIP)
             Toggle("Show Rates in Bits", isOn: $settings.networkInBits)
-        case .disk: Toggle("Hide Disk Images", isOn: $settings.hideDiskImages)
+        case .disk:
+            Toggle("Hide Disk Images", isOn: $settings.hideDiskImages)
+            Section("Drives in the Overview") {
+                ForEach(monitor?.snapshot.disk?.volumes ?? []) { volume in
+                    Toggle(
+                        volume.name,
+                        isOn: Binding(
+                            get: { DriveSummary.isChosen(volume, settings.overviewDrives) },
+                            set: { settings.setDriveInOverview(volume, $0) }))
+                }
+            }
         case .sensors: Toggle("Hide Unnamed Sensors", isOn: $settings.hideUnknownSensors)
         case .ai: Toggle("Show Pace Marks", isOn: $settings.aiUsage.paceMarks)
         case .gpu, .battery: EmptyView()
@@ -348,7 +359,7 @@ extension HeronPage {
         case .cpu: return ["showCores", "showCPUProcesses", "graphRange"]
         case .memory: return ["showMemoryProcesses", "graphRange"]
         case .network: return ["networkInBits", "showPublicIP", "graphRange"]
-        case .disk: return ["hideDiskImages", "graphRange"]
+        case .disk: return ["hideDiskImages", "overviewDrives", "graphRange"]
         case .sensors: return ["hideUnknownSensors", "graphRange"]
         case .gpu, .battery: return ["graphRange"]
         case .ai: return ["aiUsage"]

@@ -55,6 +55,11 @@
     <ProjectReference Include="../app-core/Heron.Core.csproj" />
   </ItemGroup>
 
+  <!-- A release updates itself (scripts/package-windows.ps1 sets this); a build of a developer does not. -->
+  <ItemGroup Condition="'$(HeronUpdates)' == 'true'">
+    <AssemblyMetadata Include="Updates" Value="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="*.cs" />
     <!-- The readings are the probe's, so the app and the probe cannot differ. -->

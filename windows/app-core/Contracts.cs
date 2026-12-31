@@ -20,13 +20,31 @@ public sealed record ProcessUse(string Name, int Count, double? CpuPercent, ulon
 public sealed record CpuReading(double Percent, string? Name, int Logical, int? Cores, double? Ghz, IReadOnlyList<double>? Loads = null,
     double? User = null, double? System = null);
 
-public sealed record GpuReading(double Percent, string? Name, ulong? MemoryUsed, ulong? MemoryTotal);
+public sealed record GpuReading(double Percent, string? Name, ulong? MemoryUsed, ulong? MemoryTotal)
+{
+    /// <summary>The other graphics parts of this PC. The readings above are of the one with the most memory.</summary>
+    public IReadOnlyList<(string Name, double Percent)> Others { get; init; } = [];
+}
 
-public sealed record MemoryReading(ulong Used, ulong Total, ulong? Cached, ulong? CommitUsed, ulong? CommitLimit);
+public sealed record ModuleReading(string? Slot, ulong Bytes, string? Kind, int? Speed, string? Maker, string? Part);
+
+public sealed record MemoryReading(ulong Used, ulong Total, ulong? Cached, ulong? CommitUsed, ulong? CommitLimit)
+{
+    public IReadOnlyList<ModuleReading> Modules { get; init; } = [];
+}
 
 public sealed record NetworkReading(string Name, string? Adapter, double DownPerSecond, double UpPerSecond);
 
-public sealed record VolumeReading(string Name, string? Label, ulong Total, ulong Free);
+public sealed record VolumeReading(string Name, string? Label, ulong Total, ulong Free)
+{
+    /// <summary>The model of its disk, and "NVMe SSD" or "Hard drive".</summary>
+    public string? Model { get; init; }
+    public string? Kind { get; init; }
+    /// <summary>On a cable: it can go away.</summary>
+    public bool External { get; init; }
+    public double? ReadPerSecond { get; init; }
+    public double? WritePerSecond { get; init; }
+}
 
 public sealed record DiskReading(IReadOnlyList<VolumeReading> Volumes, double? ReadPerSecond, double? WritePerSecond);
 
@@ -88,6 +106,8 @@ public sealed record Card(Section Section, string Title, Figure? Figure, double?
     /// <summary>The small line beside the figure.</summary>
     public Chart? Spark { get; init; }
     public IReadOnlyList<LimitRow> Limits { get; init; } = [];
+    /// <summary>The drives, when the card is about more than one.</summary>
+    public IReadOnlyList<DriveRow> Drives { get; init; } = [];
     /// <summary>"1 running out · 1 used up".</summary>
     public string? Pill { get; init; }
     public Level PillLevel { get; init; }
@@ -115,6 +135,10 @@ public sealed record Detail(
 {
     /// <summary>Each logical processor. Empty for every other section.</summary>
     public IReadOnlyList<ProcessorView> Processors { get; init; } = [];
+    /// <summary>Each drive of this PC. Empty for every other section.</summary>
+    public IReadOnlyList<DriveRow> Drives { get; init; } = [];
+    /// <summary>What the part is made of: the modules of the memory, the other GPU.</summary>
+    public PageGroup? Made { get; init; }
     /// <summary>What this PC has, over the title of the page.</summary>
     public string? About { get; init; }
     /// <summary>What the chart of the page can draw, the main one first.</summary>
@@ -214,6 +238,8 @@ public sealed record Settings
     public IReadOnlyList<Section> Hidden { get; init; } = [];
     /// <summary>The tiles that the Overview page leaves out. The cards of the overview have their own list, Hidden.</summary>
     public IReadOnlyList<Section> HiddenTiles { get; init; } = [];
+    /// <summary>The drives that the user turned on or off for the overview. One that is not in it follows the default.</summary>
+    public IReadOnlyDictionary<string, bool> Drives { get; init; } = new Dictionary<string, bool>();
     /// <summary>The time that each graph shows: one of <see cref="GraphTimes"/>.</summary>
     public int GraphSeconds { get; init; } = 600;
     public bool SidebarHidden { get; init; }
@@ -242,6 +268,11 @@ public sealed record Settings
     public bool AiPaceMarks { get; init; } = true;
     /// <summary>At most one notification for each rule in 10 minutes.</summary>
     public bool LimitRepeats { get; init; } = true;
+
+    /// <summary>Heron looks for a newer Heron once a day.</summary>
+    public bool UpdateChecks { get; init; } = true;
+    /// <summary>It also downloads one and installs it when Heron quits. It needs the checks.</summary>
+    public bool UpdateInstalls { get; init; }
 
     /// <summary>A minute, ten minutes, an hour, a day.</summary>
     public static IReadOnlyList<int> GraphTimes { get; } = [60, 600, 3600, 86400];
@@ -273,6 +304,10 @@ public interface IHeronModel : IAsyncDisposable
     Tray Tray { get; }
     Strip Strip(bool busy = false);
     IReadOnlyList<StripChoice> StripChoices { get; }
+    /// <summary>The drives of this PC, for the lists of the settings.</summary>
+    IReadOnlyList<DriveChoice> Drives { get; }
+    void ShowDrive(string name, bool on);
+    void ShowDriveOnStrip(string name, bool on);
     /// <param name="span">A minute, ten minutes, an hour or 24 hours.</param>
     Detail? Detail(Section section, TimeSpan span);
 
@@ -298,5 +333,15 @@ public interface IHeronModel : IAsyncDisposable
     Levels AiLevels { get; }
     /// <summary>Every setting back to its default. The accounts and the history stay.</summary>
     void ResetSettings();
+
+    /// <summary>The version of this Heron.</summary>
+    string Version { get; }
+    UpdateState Update { get; }
+    void CheckForUpdates();
+    /// <summary>The next step of an update: a check, or the download. The install needs the end of the app: see <see cref="ReadyUpdate"/>.</summary>
+    void NextUpdateStep();
+    /// <summary>The folder of a downloaded Heron that can take the place of this one.</summary>
+    string? ReadyUpdate { get; }
+
     void ClearHistory();
 }

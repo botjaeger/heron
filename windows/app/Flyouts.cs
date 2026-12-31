@@ -26,11 +26,11 @@ sealed class Flyouts
     /// <summary>A surface opened or closed: the model has to know.</summary>
     public event Action? Changed;
 
-    public Flyouts(IHeronModel model, TaskbarIcon tray, string version, bool twelveHour, Action<Section> openPage, Action openHeron, Action taskManager, Action quit)
+    public Flyouts(IHeronModel model, TaskbarIcon tray, string version, bool twelveHour, Action<Section> openPage, Action openHeron, Action taskManager, Action quit, Action openUpdates)
     {
         (this.model, this.tray) = (model, tray);
         void Then(Action act) { Close(); act(); }
-        overview = new OverviewView(model, Pick, Enter, () => Then(taskManager), () => Then(openHeron), quit);
+        overview = new OverviewView(model, Pick, Enter, () => Then(taskManager), () => Then(openHeron), quit, () => Then(openUpdates));
         panel = new PanelView(model, twelveHour, section => Then(() => openPage(section)));
         overviewWindow = new FlyoutWindow("Heron overview", overview.Element);
         panelWindow = new FlyoutWindow("Heron details", panel.Element);

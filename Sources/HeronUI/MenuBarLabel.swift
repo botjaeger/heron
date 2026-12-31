@@ -33,8 +33,17 @@ public struct MenuBarLabel: View {
     private(set) var segments: [MenuBarSegment]
 
     private func makeSegments() -> [MenuBarSegment] {
-        settings.shownItems.filter { Self.hasSource($0.kind, style: settings.style(of: $0.kind), in: snapshot, ai: ai) }.map {
-            MenuBarSegment(kind: $0.kind, style: settings.style(of: $0.kind), snapshot: snapshot, history: history, settings: settings, ink: ink, dark: dark, ai: ai)
+        settings.shownItems.filter { Self.hasSource($0.kind, style: settings.style(of: $0.kind), in: snapshot, ai: ai) }.flatMap { item -> [MenuBarSegment] in
+            let segment = MenuBarSegment(
+                kind: item.kind, style: settings.style(of: item.kind), snapshot: snapshot, history: history, settings: settings, ink: ink, dark: dark, ai: ai)
+            // One segment for each drive the user chose; without a choice, the startup disk.
+            let drives = item.kind == .disk ? DriveSummary.inMenuBar(snapshot, settings.menuDrives) : []
+            if drives.isEmpty { return [segment] }
+            return drives.map { drive in
+                var one = segment
+                one.drivePath = drive.path
+                return one
+            }
         }
         .filter { !$0.drawsNothing }
     }
@@ -110,7 +119,7 @@ public struct MenuBarLabel: View {
                         if updateWaiting { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
                     }
             }
-            ForEach(segments, id: \.kind) { $0 }
+            ForEach(segments, id: \.identity) { $0 }
         }
         .frame(height: 18)
         .fixedSize()
@@ -130,6 +139,10 @@ public struct MenuBarSegment: View {
     public var dark: Bool = false
     /// The AI accounts, for the AI usage item only.
     public var ai: AIUsageService? { didSet { aiItem = makeAIItem() } }
+    /// The drive a Disk segment reads, when the user chose drives; nil: the startup disk.
+    var drivePath: String?
+    /// Two drives are two segments of one kind.
+    var identity: String { "\(kind.rawValue) \(drivePath ?? "")" }
 
     public init(
         kind: MenuItemKind, style: MenuItemStyle, snapshot: Snapshot, history: MetricHistory, settings: AppSettings, ink: Color = .black, dark: Bool = false,
@@ -185,7 +198,7 @@ public struct MenuBarSegment: View {
         case (.gpu, .graph): return history[.gpu].last(8)
         case (.memory, .graph): return history[.memory].last(8)
         case (.network, .graph): return history.series(.networkDown, seconds: 60, points: 20)
-        case (.disk, .bar): return [rootVolume?.usedFraction ?? 0]
+        case (.disk, .bar): return [volume?.usedFraction ?? 0]
         case (.battery, .percent): return []
         case (.battery, _): return [battery?.percent ?? 0, battery?.chargeLimit ?? -1]
         default: return []
@@ -207,7 +220,7 @@ public struct MenuBarSegment: View {
         switch kind {
         case .temperature: return SensorSummary.value(sensor, in: snapshot).map(Warnings.isHot) ?? false
         case .memory: return snapshot.memory?.pressure == .critical
-        case .disk: return rootVolume.map(Warnings.isNearlyFull) ?? false
+        case .disk: return volume.map(Warnings.isNearlyFull) ?? false
         case .battery: return snapshot.battery.map(Warnings.isLow) ?? false
         case .ai: return aiItem?.isWarning ?? false
         case .cpu: return Warnings.isBusy(lowestLastMinute: snapshot.cpuLowestLastMinute)
@@ -326,7 +339,7 @@ public struct MenuBarSegment: View {
         case .gpu: return "GPU"
         case .memory: return variant == .pressure ? "PRESSURE" : "MEM"
         case .temperature: return sensorTag
-        case .disk: return "DISK"
+        case .disk: return drivePath == nil ? "DISK" : volume.map(DriveSummary.menuTag) ?? "DISK"
         case .fans: return "FAN"
         case .network, .battery, .ai: return ""
         }
@@ -340,7 +353,7 @@ public struct MenuBarSegment: View {
         case .gpu: return Format.percent(s.gpu?.device ?? 0)
         case .memory: return variant == .pressure ? pressureText : Format.percent(s.memory?.usedFraction ?? 0)
         case .temperature: return (sensor == .hottest ? "▲" : "") + temperatureText
-        case .disk: return rootVolume.map { Format.percent($0.usedFraction) } ?? "–"
+        case .disk: return volume.map { Format.percent($0.usedFraction) } ?? "–"
         case .fans: return fanPercent
         case .network, .battery, .ai: return ""
         }
@@ -374,7 +387,16 @@ public struct MenuBarSegment: View {
         SensorSummary.value(sensor, in: snapshot).map { Format.temperature($0, unit: settings.temperatureUnit) } ?? "–"
     }
 
-    private var rootVolume: VolumeReading? { snapshot.rootVolume }
+    private var volume: VolumeReading? {
+        guard let drivePath else { return snapshot.rootVolume }
+        return snapshot.disk?.volumes.first { $0.path == drivePath }
+    }
+
+    /// "351 GB free": the words say what it is, so it has a label only when it is one of several drives.
+    @ViewBuilder
+    private func space(_ text: String, ink: Color, widest: String) -> some View {
+        if drivePath == nil { number(text, ink: ink, widest: widest) } else { tagged(labelWord, text, ink: ink, widest: widest) }
+    }
     private var battery: BatteryReading? { snapshot.battery.flatMap { $0.present ? $0 : nil } }
 
     /// Memory pressure as a percentage, or the level word when the kernel gives no number.
@@ -417,11 +439,12 @@ public struct MenuBarSegment: View {
             default: return "Network down \(rate(s.network?.downBytesPerSecond))"
             }
         case .disk:
-            guard let root = rootVolume else { return "Startup disk" }
+            guard let root = volume else { return "Startup disk" }
+            let name = root.isRoot ? "Startup disk" : root.name
             switch variant {
-            case .used: return "Startup disk \(Format.diskBytes(root.used)) used"
-            case .percent, .bar: return "Startup disk \(Format.percent(root.usedFraction)) used"
-            default: return "Startup disk \(Format.diskBytes(root.available)) free"
+            case .used: return "\(name) \(Format.diskBytes(root.used)) used"
+            case .percent, .bar: return "\(name) \(Format.percent(root.usedFraction)) used"
+            default: return "\(name) \(Format.diskBytes(root.available)) free"
             }
         case .fans:
             guard !s.fans.isEmpty else { return "No fans" }
@@ -473,13 +496,13 @@ public struct MenuBarSegment: View {
         case (.network, _):
             number("↓ \(rate(s.network?.downBytesPerSecond))", ink: ink, widest: "↓ \(Widest.rate)")
         case (.disk, .used):
-            number("\(rootVolume.map { Format.diskBytes($0.used) } ?? "–") used", ink: ink, widest: "\(Widest.disk) used")
+            space("\(volume.map { Format.diskBytes($0.used) } ?? "–") used", ink: ink, widest: "\(Widest.disk) used")
         case (.disk, .percent):
-            tagged(labelWord, rootVolume.map { Format.percent($0.usedFraction) } ?? "–", ink: ink, widest: Widest.percent)
+            tagged(labelWord, volume.map { Format.percent($0.usedFraction) } ?? "–", ink: ink, widest: Widest.percent)
         case (.disk, .bar):
-            LabelledBar(label: labelWord, fraction: rootVolume?.usedFraction ?? 0, ink: ink, showLabel: settings.showsLabel(kind))
+            LabelledBar(label: labelWord, fraction: volume?.usedFraction ?? 0, ink: ink, showLabel: settings.showsLabel(kind))
         case (.disk, _):
-            number("\(rootVolume.map { Format.diskBytes($0.available) } ?? "–") free", ink: ink, widest: "\(Widest.disk) free")
+            space("\(volume.map { Format.diskBytes($0.available) } ?? "–") free", ink: ink, widest: "\(Widest.disk) free")
         case (.fans, .percent):
             tagged(labelWord, fanPercent, ink: ink, widest: Widest.percent)
         case (.fans, _):
@@ -735,7 +758,8 @@ struct LabelledBar: View {
             }
             .frame(width: Self.size.width, height: Self.size.height)
         }
-        .frame(width: Self.size.width)
+        // At least the track: a drive's name can be wider.
+        .frame(minWidth: Self.size.width)
     }
 }
 
@@ -809,6 +833,7 @@ extension MenuBarLabel {
         _ = settings.showIcon
         _ = settings.networkInBits
         _ = settings.menuLabelPlacement
+        _ = settings.menuDrives
         _ = settings.aiUsage
         return settings
     }

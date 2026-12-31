@@ -69,14 +69,13 @@ static unsafe class StripPicture
             {
                 case Look.Limits: Limits(p); break;
                 case Look.Bar: Bar(p); break;
-                case Look.Percent: Tagged(p.Label, p.Text, p.Widest); break;
                 case Look.Graph when p.Section == Section.Network: Line(p.Values); x += Gap; Number(p.Text, p.Widest); break;
                 case Look.Graph: Bars(p.Values); x += Gap; Number(p.Text, p.Widest); break;
                 case Look.Gauge: Gauge(p.Fraction); x += Gap; Number(p.Text, p.Widest); break;
                 case Look.Both when p.Second is { } second: Lines(p.Text, second, p.Widest); break;
                 case Look.Icon: Battery(p.Fraction); break;
                 case Look.Both: Battery(p.Fraction); x += Gap; Number(p.Text, p.Widest); break;
-                default: Number(p.Text, p.Widest); break;
+                default: Tagged(p.Label, p.Text, p.Widest); break;
             }
         }
 

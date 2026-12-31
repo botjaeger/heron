@@ -6,13 +6,17 @@ namespace Heron.Probe;
 public sealed record Readings
 {
     public string? CpuName { get; init; }
+    public int? CpuCores { get; init; }
     public double? CpuLoad { get; init; }
     public (double User, double System)? CpuParts { get; init; }
     public IReadOnlyList<double> CoreLoads { get; init; } = [];
     public IReadOnlyList<Gpu> Gpus { get; init; } = [];
     public (ulong Total, ulong Used)? Memory { get; init; }
     public (ulong Used, ulong Limit)? Commit { get; init; }
+    public IReadOnlyList<MemoryModule> Modules { get; init; } = [];
     public IReadOnlyList<Volume> Volumes { get; init; } = [];
+    public IReadOnlyDictionary<string, DriveModel> Drives { get; init; } = new Dictionary<string, DriveModel>();
+    public IReadOnlyDictionary<string, DiskRate> DriveRates { get; init; } = new Dictionary<string, DiskRate>();
     public IReadOnlyList<DiskRate> DiskRates { get; init; } = [];
     public (string Name, string? Adapter)? Network { get; init; }
     public (double Down, double Up)? NetworkRate { get; init; }
@@ -41,6 +45,7 @@ public static class Report
         void Add(string name, string? line) { if (line is null) missing.Add(name); else lines.Add(line); }
 
         Add("CPU name", r.CpuName is { } cpu ? $"CPU: {cpu}" : null);
+        Add("CPU cores", r.CpuCores is { } cores ? $"CPU cores: {cores}" : null);
         Add("CPU load", r.CpuLoad is { } load ? $"CPU load: {Percent(load)}" : null);
         Add("CPU load parts", r.CpuParts is { } parts ? $"CPU load parts: user {Percent(parts.User)}, system {Percent(parts.System)}" : null);
         Add("load of each core", r.CoreLoads.Count > 0
@@ -60,9 +65,21 @@ public static class Report
         Add("memory", r.Memory is { } m ? $"Memory: {Bytes(m.Used)} used of {Bytes(m.Total)}" : null);
         Add("committed memory", r.Commit is { } c2 ? $"Committed memory: {Bytes(c2.Used)} of {Bytes(c2.Limit)}" : null);
 
+        if (r.Modules.Count == 0) missing.Add("memory modules");
+        foreach (var x in r.Modules)
+            lines.Add("Memory module: " + string.Join(", ", new[] { x.Slot, Bytes(x.Bytes), x.Kind, x.Speed is { } mhz ? $"{mhz.ToString(Invariant)} MHz" : null, x.Maker, x.Part }.OfType<string>()));
+
         if (r.Volumes.Count == 0) missing.Add("volumes");
         foreach (var v in r.Volumes)
             lines.Add($"Volume {v.Name}{(v.Label is { } label ? $" \"{label}\":" : "")} {Bytes(v.Free)} free of {Bytes(v.Total)}");
+
+        foreach (var v in r.Volumes)
+        {
+            Add($"model of {v.Name[..1]}", r.Drives.GetValueOrDefault(v.Name) is { } d
+                ? $"Drive {v.Name[..1]}: {string.Join(", ", new[] { d.Model, d.Kind, d.External ? "external" : null }.OfType<string>())}" : null);
+            Add($"rate of {v.Name[..1]}", r.DriveRates.GetValueOrDefault(v.Name) is { } rate
+                ? $"Drive {v.Name[..1]}: read {Bytes(rate.Read)}/s, write {Bytes(rate.Write)}/s" : null);
+        }
 
         if (r.DiskRates.Count == 0) missing.Add("disk rate");
         foreach (var d in r.DiskRates)

@@ -108,10 +108,12 @@ struct RightNow: Equatable {
                         nowLabel: (pressure.map { "Pressure \(Format.percent($0))" } ?? "Used \(Format.percent(m.usedFraction))") + " now",
                         span: pressure == nil ? nil : lastTen))
             case .disk:
-                guard let root = s.rootVolume else { continue }
+                guard let root = DriveSummary.main(s) else { continue }
+                let others = DriveSummary.nearlyFull(s).dropFirst().map { " \($0.name) has \(Format.diskBytes($0.available)) free." }.joined()
                 states.append(
                     RightNow(
-                        kind: .disk, title: "Disk nearly full", line: "\(root.name) has \(Format.diskBytes(root.available)) free of \(Format.diskBytes(root.total)).",
+                        kind: .disk, title: DriveSummary.fullText(s),
+                        line: "\(root.name) has \(Format.diskBytes(root.available)) free of \(Format.diskBytes(root.total))." + others,
                         page: .section(.disk), level: root.usedFraction, nowLabel: "Used \(Format.percent(root.usedFraction)) now",
                         thresholdLabel: "Nearly full under \(Format.diskBytes(Warnings.nearlyFullBytes)) free"))
             case .battery:
@@ -508,9 +510,10 @@ struct GlanceTile: Identifiable {
                 Format.bytes(m.used), "Pressure " + (m.pressurePercent.map { "\(Format.percent($0)), " } ?? "") + m.pressure.rawValue, now(.memory, top: 1),
                 warns: m.pressure != .normal)
         case .disk:
-            guard let root = s.rootVolume else { return nil }
+            guard let root = DriveSummary.main(s) else { return nil }
+            let place = (s.disk?.volumes.count ?? 0) > 1 ? "on \(root.name), of" : "of"
             return make(
-                Format.diskBytes(root.available), "Free of \(Format.diskBytes(root.total))", now(.diskRead), color: Warnings.color(volume: root),
+                Format.diskBytes(root.available), "Free \(place) \(Format.diskBytes(root.total))", now(.diskRead), color: Warnings.color(volume: root),
                 warns: Warnings.isNearlyFull(root))
         case .network:
             guard let n = s.network else { return nil }

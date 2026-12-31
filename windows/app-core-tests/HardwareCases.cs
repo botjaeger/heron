@@ -38,17 +38,18 @@ static partial class Cases
     {
         using var w = new World();
         w.Read(World.Full, 5);
-        static string Line(Card c) => string.Join("; ", c.Title, Whole(c.Figure), c.Second, c.Note, c.Foot, c.Fraction?.ToString("0.00"), string.Join(", ", c.Parts.Select(p => $"{p.Key} {p.Value}")));
+        static string Line(Card c) => string.Join("; ", c.Title, Whole(c.Figure), c.Second, c.Note, c.Foot, c.Fraction?.ToString("0.00"), string.Join(", ", [.. c.Parts.Select(p => $"{p.Key} {p.Value}"), .. c.Drives.Select(d => $"{d.Name} {d.About} {d.Used:0.00} {d.Free}")]));
         Check.Sequence(
         [
-            "CPU; 45%; ; ; ; ; User 30%, System 15%", "GPU; 29%; ; 3.1 of 8.0 GB; ; ; ",
-            "Memory; 17.4 of 32.0 GB; ; ; ; 0.54; In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB", "Network; ↓ 4.2 MB/s; ↑ 310 KB/s; ; ; ; ",
-            "Disk; 341 GB free of 953 GB; ; ; Read 8.5 MB/s · Write 2.0 MB/s; 0.64; ", "Battery; 72%; ; About 4h 10m left; ; 0.72; ",
+            "CPU; 45%; ; Fast · 16 threads; ; ; User 30%, System 15%", "GPU; 29%; ; Fast GPU; ; ; Memory 3.1 of 8.0 GB",
+            "Memory; 17.4 of 32.0 GB; ; DDR5 · 6000 MHz · 2 × 16 GB; ; 0.54; In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB",
+            "Network; ↓ 4.2 MB/s; ↑ 310 KB/s; Wi-Fi · Radio 7; ; ; ",
+            "Disk; ; ; 2 drives; Read 8.5 MB/s · Write 2.0 MB/s; ; C: Samsung 990 PRO 0.64 341 GB, D: Kingston KC600 0.33 1.17 TB", "Battery; 72%; ; About 4h 10m left; ; 0.72; ",
         ], w.Model.Overview.Cards.Select(Line));
         Check.Sequence(
         [
             "Processor; 45%; User 30%, system 15%", "Graphics; 29%; 3.1 of 8.0 GB memory", "Memory; 17.4 GB; 54% of 32.0 GB",
-            "Network; 4.2 MB/s; Upload 310 KB/s", "Storage; 341 GB; Free of 953 GB", "Battery; 72%; On battery, 4h 10m left",
+            "Network; 4.2 MB/s; Upload 310 KB/s", "Storage; 341 GB; Free on C:, of 953 GB", "Battery; 72%; On battery, 4h 10m left",
         ], w.Model.Home.Tiles.Select(t => $"{t.Title}; {t.Value}; {t.Note}"));
         Check.Equal(("Test PC", "up 3d 4h", "All normal"), (w.Model.Overview.PcName, w.Model.Overview.Uptime, w.Model.Overview.Status));
         Check.Equal(new PcSummary("Test PC", "16 threads · 32.0 GB", "up 3d 4h"), w.Model.Pc);
@@ -60,8 +61,17 @@ static partial class Cases
         w.Read(World.Full, 5);
         string Rows(Section s) => string.Join("; ", w.Model.Detail(s, TenMinutes)!.Rows.Select(r => $"{r.Key} {r.Value}"));
         Check.Equal("In use 17.4 GB; Cached 9.8 GB; Free 4.8 GB; Committed 22.1 of 38.0 GB", Rows(Section.Memory));
-        Check.Equal("Windows (C:) 341 GB free of 953 GB; Data (D:) 1.17 TB free of 1.75 TB; Read 8.5 MB/s; Write 2.0 MB/s", Rows(Section.Disk));
-        Check.Equal("Download 4.2 MB/s; Upload 310 KB/s; Since Heron started ↓ 20 MB · ↑ 1 MB; Interface Wi-Fi; Adapter Radio 7", Rows(Section.Network));
+        Check.Equal("Read 8.5 MB/s; Write 2.0 MB/s", Rows(Section.Disk));
+        Check.Sequence(["C: Windows, 341 GB of 953 GB, Samsung 990 PRO 1TB · NVMe SSD, Read 8.5 MB/s · Write 1.9 MB/s", "D: Data, 1.17 TB of 1.75 TB, Kingston KC600 · SATA SSD, Read 0 B/s · Write 100 KB/s"],
+            w.Model.Detail(Section.Disk, TenMinutes)!.Drives.Select(d => $"{d.Name} {d.Label}, {d.Free} of {d.Total}, {d.Hardware}, {d.Rates}"));
+        string Made(Section s) => w.Model.Detail(s, TenMinutes)!.Made is { } made ? $"{made.Title}: {string.Join("; ", made.Rows.Select(r => $"{r.Key} {r.Value}"))}" : "none";
+        Check.Equal("Modules: Kind DDR5, 6000 MHz; Slot A2 16 GB · Fast Memory · FM-6000; Slot B2 16 GB · Fast Memory · FM-6000", Made(Section.Memory));
+        Check.Equal("Other GPU: Radeon Graphics 2%", Made(Section.Gpu));
+        Check.Equal("none", Made(Section.Cpu));
+        Check.Sequence(["Fast CPU", "NVIDIA Fast GPU", "DDR5 · 6000 MHz · 2 × 16 GB", "Wi-Fi · Radio 7", "2 drives"],
+            new[] { Section.Cpu, Section.Gpu, Section.Memory, Section.Network, Section.Disk }.Select(s => w.Model.Detail(s, TenMinutes)!.Subtitle));
+        Check.Equal("User 30%; System 15%; Cores 8, with 16 threads; Speed 3.4 GHz", Rows(Section.Cpu));
+        Check.Equal("Download 4.2 MB/s; Upload 310 KB/s; Since Heron started ↓ 20 MB · ↑ 1 MB; Interface Wi-Fi; Adapter Radio 7 Network Adapter #2", Rows(Section.Network));
         Check.Equal("Power On battery; Time left 4h 10m; Health 91%; Charge cycles 212", Rows(Section.Battery));
         var cpu = w.Model.Detail(Section.Cpu, TenMinutes)!;
         // The idle program would be a row with 0%.
@@ -177,14 +187,14 @@ static partial class Cases
 
     public static void R6b_ADriveIsNearlyFullUnderTenGigabytesOrOver95Percent()
     {
-        Snapshot Disk(ulong total, ulong free) => World.Full with { Disk = new([new("C:", null, total, free), new("D:", null, 100, 0)], null, null) };
+        Snapshot Disk(ulong total, ulong free) => World.Full with { Disk = new([new("C:", null, total, free), new("D:", null, 500 * World.GB, 400 * World.GB)], null, null) };
         using var w = new World();
         Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB)), "exactly 10 GB free");
         Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(100 * World.GB, 10 * World.GB - 1)), "one byte less");
-        Check.Equal("Disk nearly full", w.Model.Overview.Status);
+        Check.Equal("C: nearly full", w.Model.Overview.Status);
         Check.Equal(Level.Normal, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB)), "exactly 95% used");
         Check.Equal(Level.Warning, w.LevelAt(Section.Disk, Disk(1000 * World.GB, 50 * World.GB - 1024)), "more than 95% used");
-        Check.Sequence([Level.Warning, Level.Warning], w.Model.Detail(Section.Disk, TenMinutes)!.Rows.Take(2).Select(r => r.Level), "rows");
+        Check.Sequence([Level.Warning, Level.Normal], w.Model.Detail(Section.Disk, TenMinutes)!.Drives.Select(r => r.Level), "drives");
     }
 
     /// <summary>What StrFormatByteSize of Windows gives for each size; File Explorer shows the same.</summary>
@@ -328,6 +338,89 @@ static partial class Cases
         bars = [.. w.Model.CardOf(Section.Cpu)!.Bars.Select(b => b.All)];
         // Ten seconds each: a minute at 100%, a minute of pause, half a minute at 50%.
         Check.True(bars.Count(b => b == 1) is 6 or 7 && bars.Count(b => b == 0.5) is 3 or 4 && bars[^1] == 0.5 && bars[0] == 0, $"got {string.Join(" ", bars)}");
+    }
+
+    // MARK: Drives
+
+    static VolumeReading Volume(string name, ulong free, bool external = false, string? model = null, string? label = null) =>
+        new(name, label, 500 * World.GB, free * World.GB) { External = external, Model = model };
+
+    static Snapshot With(params VolumeReading[] drives) => World.Full with { Disk = new(drives, 1000, 0) };
+
+    public static void Drives_AnyDriveThatIsNearlyFullWarnsOnEachSurface()
+    {
+        using var w = new World();
+        w.Read(With(Volume("C:", 300), Volume("D:", 5)));
+        var m = w.Model;
+        m.Settings = m.Settings with { Tooltip = [Section.Disk] };
+        Check.Equal(("D: nearly full", Level.Warning), (m.Overview.Status, m.CardOf(Section.Disk)!.Level));
+        Check.Sequence(["C: Normal", "D: Warning"], m.CardOf(Section.Disk)!.Drives.Select(d => $"{d.Name} {d.Level}"));
+        Check.Equal(("D: nearly full", "D: has 5.00 GB free of 500 GB."), (m.Home.Headline, m.Home.Sentence));
+        Check.Equal(("5.00 GB", "Free on D:, of 500 GB"), (m.TileOf(Section.Disk)!.Value, m.TileOf(Section.Disk)!.Note));
+        Check.Equal("Heron · D: 5.00 GB free", m.Tray.Tooltip);
+        w.Read(With(Volume("C:", 6), Volume("D:", 5)));
+        Check.Equal(("2 drives nearly full", "C: has 6.00 GB free of 500 GB. D: has 5.00 GB free."), (m.Overview.Status, m.Home.Sentence));
+        w.Read(With(Volume("C:", 6)));
+        Check.Equal("Disk nearly full", m.Overview.Status, "a PC with one drive");
+    }
+
+    public static async Task Drives_TheOverviewHasTheChosenOnesAndEachFullOne()
+    {
+        using var w = new World();
+        var drives = With(Volume("C:", 300), Volume("D:", 200), Volume("E:", 100, external: true), Volume("F:", 90), Volume("G:", 80));
+        w.Read(drives);
+        string Card() { var c = w.Model.CardOf(Section.Disk)!; return $"{string.Join(' ', c.Drives.Select(d => d.Name))} | {c.Note}"; }
+        Check.Equal("C: D: F: | 3 of 5 drives", Card(), "drives in this PC, three at most");
+        w.Model.ShowDrive("E:", true);
+        w.Model.ShowDrive("D:", false);
+        Check.Equal("C: E: F: | 3 of 5 drives", Card());
+        Check.Sequence(["C: True", "D: False", "E: True", "F: True", "G: True"], w.Model.Drives.Select(d => $"{d.Name} {d.InOverview}"));
+        w.Read(With(Volume("C:", 300), Volume("D:", 2), Volume("E:", 100, external: true), Volume("F:", 90), Volume("G:", 3)));
+        Check.Equal("C: D: G: | 3 of 5 drives", Card(), "a full drive takes the place of another");
+        await w.Restart();
+        w.Read(drives);
+        Check.Equal("C: E: F: | 3 of 5 drives", Card(), "after a restart");
+        foreach (var name in new[] { "C:", "E:", "F:", "G:" }) w.Model.ShowDrive(name, false);
+        Check.Equal((" | C:", "300 GB free of 500 GB"), (Card(), Whole(w.Model.CardOf(Section.Disk)!.Figure)), "with none it is the drive of Windows");
+        w.Model.ResetSettings();
+        Check.Equal(0, w.Model.Settings.Drives.Count);
+    }
+
+    public static void Drives_TwoOnOneDiskHaveTheirOwnNames()
+    {
+        using var w = new World();
+        w.Read(With(Volume("C:", 300, model: "ACME SSD 1TB", label: "Windows"), Volume("D:", 200, model: "ACME SSD 1TB", label: "Games"), Volume("E:", 100, model: "WDC WD10EZEX", label: "Films"), Volume("F:", 90)));
+        Check.Sequence(["C: Windows", "D: Games", "E: WDC WD10EZEX", "F: "], w.Model.Detail(Section.Disk, TenMinutes)!.Drives.Select(d => $"{d.Name} {d.About}"));
+    }
+
+    public static void Names_AreShortOnACard()
+    {
+        foreach (var (name, wanted) in new[]
+        {
+            ("AMD Ryzen 5 3600 6-Core Processor", "Ryzen 5 3600"), ("AMD Ryzen 7 5700U with Radeon Graphics", "Ryzen 7 5700U"),
+            ("13th Gen Intel(R) Core(TM) i7-1360P", "Core i7-1360P"), ("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz", "Core i7-9700K"),
+            ("Intel(R) Core(TM) Ultra 7 155H", "Core Ultra 7 155H"), ("Snapdragon(R) X Elite - X1E78100", "Snapdragon X Elite - X1E78100"), ("Processor", "Processor"),
+        }) Check.Equal(wanted, PartNames.Cpu(name));
+        foreach (var (name, wanted) in new[] { ("NVIDIA GeForce RTX 2070", "GeForce RTX 2070"), ("AMD Radeon(TM) Graphics", "Radeon Graphics"), ("Intel(R) UHD Graphics 630", "Intel UHD Graphics 630") })
+            Check.Equal(wanted, PartNames.Gpu(name));
+        foreach (var (name, wanted) in new[] { ("Realtek PCIe GBE Family Controller", "Realtek PCIe GBE"), ("Intel(R) Ethernet Controller (3) I226-V #2", "Intel Ethernet I226-V"), ("Intel(R) Wi-Fi 6 AX200 160MHz", "Intel Wi-Fi 6 AX200 160MHz") })
+            Check.Equal(wanted, PartNames.Adapter(name));
+        foreach (var (name, wanted) in new[] { ("Samsung SSD 990 PRO 1TB", "Samsung 990 PRO"), ("KINGSTON SA400M8120G", "Kingston SA400M8120G"), ("WDC WD10EZEX-08WN4A0", "WDC WD10EZEX-08WN4A0"), ("NVMe SSD 512GB", "NVMe SSD 512GB"), ("CT1000P3PSSD8", "CT1000P3PSSD8") })
+            Check.Equal(wanted, PartNames.Drive(name));
+    }
+
+    public static void Names_TheMemoryLineLeavesOutWhatIsNotKnown()
+    {
+        using var w = new World();
+        string Note(params ModuleReading[] modules) { w.Read(World.Full with { Memory = World.Full.Memory! with { Modules = modules } }); return w.Model.CardOf(Section.Memory)!.Note!; }
+        Check.Equal("32.0 GB installed", Note());
+        Check.Equal("2 × 16 GB", Note(new(null, 16 * World.GB, null, null, null, null), new(null, 16 * World.GB, null, null, null, null)));
+        Check.Equal("DDR4 · 2666 MHz · 1 × 16 GB + 2 × 8 GB", Note(new("A", 16 * World.GB, "DDR4", 3200, null, null), new("B", 8 * World.GB, "DDR4", 2666, null, null), new("C", 8 * World.GB, "DDR4", null, null, null)));
+        Check.Equal("Kind DDR4, 2666 MHz; Module 1 16 GB; B 8 GB · Kingston · K8", string.Join("; ", ((Func<PageGroup>)(() =>
+        {
+            Note(new(null, 16 * World.GB, "DDR4", 3200, null, null), new("B", 8 * World.GB, "DDR4", 2666, "KINGSTON", "K8"));
+            return w.Model.Detail(Section.Memory, TenMinutes)!.Made!;
+        }))().Rows.Select(r => $"{r.Key} {r.Value}")));
     }
 
     // MARK: Sampling
@@ -484,15 +577,16 @@ static partial class Cases
             + string.Join("; ", d.Groups.Select(g => $"{g.Title}: {string.Join(", ", g.Rows.Select(r => $"{r.Key} {r.Value}"))}"));
         string Of(Section s) => Page(w.Model.Detail(s, TenMinutes)!);
         Check.True(Of(Section.Cpu).StartsWith("Fast CPU, 16 threads | All Cores 45%, User 30%, System 15% | Top Processes: "), Of(Section.Cpu));
-        Check.True(Of(Section.Memory).StartsWith("32.0 GB installed | Used 17.4 GB, Cached 9.8 GB, Committed 22.1 GB | What Fills It: In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB; Largest Apps: "), Of(Section.Memory));
-        Check.True(Of(Section.Disk).StartsWith("341 GB free of 953 GB | Read 8.5 MB/s, Write 2.0 MB/s | Volumes: "), Of(Section.Disk));
+        Check.True(Of(Section.Memory).StartsWith("32.0 GB installed · DDR5 · 6000 MHz · 2 × 16 GB | Used 17.4 GB, Cached 9.8 GB, Committed 22.1 GB | What Fills It: In use 17.4 GB, Cached 9.8 GB, Free 4.8 GB; Largest Apps: "), Of(Section.Memory));
+        Check.True(Of(Section.Disk).StartsWith("C: 341 GB free of 953 GB | Read 8.5 MB/s, Write 2.0 MB/s | Drives: "), Of(Section.Disk));
         Check.Equal("On battery | Charge 72% | Battery: Health 91%, Charge cycles 212; Power: Power On battery, Time left 4h 10m", Of(Section.Battery));
         // The chart of a reading ends at the value beside it.
         foreach (var section in w.Model.Parts)
             foreach (var r in w.Model.Detail(section, TenMinutes)!.Readings)
                 Check.Equal(r.Value, r.Chart!.Text(r.Chart.Series[0].Points[^1].Value!.Value), $"{section} {r.Key}");
         w.Model.Settings = w.Model.Settings with { ShowCpuProcesses = false, ShowMemoryProcesses = false };
-        Check.Equal((0, 1), (w.Model.Detail(Section.Cpu, TenMinutes)!.Groups.Count, w.Model.Detail(Section.Memory, TenMinutes)!.Groups.Count), "lists that the user turned off");
+        string Titles(Section s) => string.Join(", ", w.Model.Detail(s, TenMinutes)!.Groups.Select(g => g.Title));
+        Check.Equal(("", "What Fills It, Modules"), (Titles(Section.Cpu), Titles(Section.Memory)), "lists that the user turned off");
     }
 
     public static void R6a_AReadingThatWindowsDoesNotGiveIsNotOnThePage()
@@ -532,7 +626,7 @@ static partial class Cases
         var full = World.Full.Disk! with { Volumes = [new("C:", "Windows", World.Full.Disk!.Volumes[0].Total, 6 * World.GB)] };
         w.Read(World.Full with { Disk = full with { ReadPerSecond = null, WritePerSecond = null } });
         var d = w.Model.Detail(Section.Disk, TenMinutes)!;
-        Check.Equal((0, "Volumes"), (d.Readings.Count, d.Groups[0].Title));
+        Check.Equal((0, "Drives"), (d.Readings.Count, d.Groups[0].Title));
         w.Read(World.Full with { Disk = full });
         d = w.Model.Detail(Section.Disk, TenMinutes)!;
         Check.Equal((Level.Normal, Level.Warning), (d.Readings[0].Level, d.Groups[0].Rows[0].Level));

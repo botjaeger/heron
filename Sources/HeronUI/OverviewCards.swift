@@ -26,14 +26,14 @@ struct OverviewSection: View {
 
     /// A card that needs attention (red border and ›): a hot CPU, GPU or sensor, a CPU or GPU busy
     /// for a whole minute, fans near full speed (Sensors card, where they show), critical memory
-    /// pressure, a nearly full startup disk, a low battery. Thresholds from `Warnings` only.
+    /// pressure, a nearly full drive, a low battery. Thresholds from `Warnings` only.
     static func isHot(_ part: OverviewPart, in s: Snapshot) -> Bool {
         guard !s.awaitingReadings else { return false }  // no warning before the numbers it is about
         switch part {
         case .cpu: return SensorSummary.value(.cpu, in: s).map(Warnings.isHot) ?? false || Warnings.isBusy(lowestLastMinute: s.cpuLowestLastMinute)
         case .gpu: return SensorSummary.value(.gpu, in: s).map(Warnings.isHot) ?? false || Warnings.isBusy(lowestLastMinute: s.gpuLowestLastMinute)
         case .memory: return s.memory?.pressure == .critical
-        case .disk: return s.rootVolume.map(Warnings.isNearlyFull) ?? false
+        case .disk: return !DriveSummary.nearlyFull(s).isEmpty
         case .sensors: return SensorSummary.value(.hottest, in: s).map(Warnings.isHot) ?? false || Warnings.fansAtMax(s.fans)
         case .battery: return s.battery.map(Warnings.isLow) ?? false
         case .network, .ai: return false
@@ -129,7 +129,11 @@ struct OverviewSection: View {
             return
                 "down \(Format.rate(s.network?.downBytesPerSecond ?? 0, bits: settings.networkInBits)), up \(Format.rate(s.network?.upBytesPerSecond ?? 0, bits: settings.networkInBits))"
         case .disk:
-            guard let root = s.rootVolume else { return "–" }
+            let shown = DriveSummary.onCard(s, settings.overviewDrives)
+            guard let root = shown.first else { return "–" }
+            if shown.count > 1 {
+                return shown.map { "\($0.name) \(Format.diskBytes($0.available)) free\(Warnings.isNearlyFull($0) ? ", nearly full" : "")" }.joined(separator: ", ")
+            }
             return "\(Format.diskBytes(root.available)) free of \(Format.diskBytes(root.total))"
         case .sensors:
             if let t = SensorSummary.cardTemperatures(settings.sensorCard, nameHottest: settings.nameHottest, in: s).first {
@@ -216,7 +220,7 @@ struct OverviewSection: View {
         let user = s.cpu?.user ?? 0, system = s.cpu?.system ?? 0, total = s.cpu?.total ?? 0
         let trail = joined([temperature(SensorSummary.value(.cpu, in: s)), s.power?.cpu.map { Text(Format.watts($0)) }])
         HStack {
-            title(.cpu)
+            title(.cpu, note: Text(PartNames.cpu))
             Spacer(minLength: 8)
             percent(total)
         }
@@ -228,16 +232,17 @@ struct OverviewSection: View {
 
     @ViewBuilder private var gpuCard: some View {
         let hot = SensorSummary.value(.gpu, in: s)
-        let note = joined([
+        let foot = joined([
             hot.map { Text(Format.temperature($0, unit: settings.temperatureUnit)).foregroundStyle(Warnings.isHot($0) ? Theme.warning : Theme.muted) },
             s.power?.gpu.map { Text(Format.watts($0)) },
         ])
         HStack(spacing: 12) {
-            title(.gpu, note: note)
+            title(.gpu, note: Text(PartNames.gpu(s)))
             Spacer(minLength: 0)
-            spark([(.gpu, Theme.gpu)], width: 142)
+            spark([(.gpu, Theme.gpu)], width: 90)
             percent(s.gpu?.device ?? 0)
         }
+        if let foot { foot.font(.system(size: 12)).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1) }
     }
 
     /// Memory's chip after the title: the pressure level when it is not normal.
@@ -252,7 +257,7 @@ struct OverviewSection: View {
     @ViewBuilder private var memoryCard: some View {
         let m = s.memory
         HStack {
-            title(.memory, chip: pressureChip)
+            title(.memory, note: Text("Unified memory"), chip: pressureChip)
             Spacer(minLength: 8)
             BigNumber(number: String(format: "%.1f", Double(m?.used ?? 0) / 1_073_741_824), unit: "of \(MemorySummary.installed(m?.total ?? 0))")
         }
@@ -266,9 +271,9 @@ struct OverviewSection: View {
 
     @ViewBuilder private var networkCard: some View {
         HStack(spacing: 12) {
-            title(.network)
+            title(.network, note: Text(PartNames.network(s)))
             Spacer(minLength: 0)
-            spark([(.networkDown, Theme.network), (.networkUp, Theme.upload)], width: 80)
+            spark([(.networkDown, Theme.network), (.networkUp, Theme.upload)], width: 70)
             VStack(alignment: .trailing, spacing: 1) {
                 rate("↓", s.network?.downBytesPerSecond ?? 0, Theme.network)
                 rate("↑", s.network?.upBytesPerSecond ?? 0, Theme.upload)
@@ -285,16 +290,19 @@ struct OverviewSection: View {
     }
 
     @ViewBuilder private var diskCard: some View {
-        let root = s.rootVolume
+        let shown = DriveSummary.onCard(s, settings.overviewDrives)
+        let root = shown.count == 1 ? shown.first : nil
         let full = root.map(Warnings.isNearlyFull) ?? false
+        let note = shown.count > 1 ? DriveSummary.count(shown.count, of: s.disk?.volumes.count ?? 0) : root?.name
         HStack {
-            title(.disk)
+            title(.disk, note: note.map { Text($0) })
             Spacer(minLength: 8)
             if let root {
                 BigNumber(number: Format.diskBytes(root.available), unit: "free of \(Format.diskBytes(root.total))", color: full ? Theme.warning : .primary)
             }
         }
         if let root { Meter(fraction: root.usedFraction, color: full ? Theme.warning : OverviewPart.disk.color) }
+        if shown.count > 1 { ForEach(shown) { DriveLine(volume: $0) } }
         if let d = s.disk {
             Text("Read \(Format.rate(d.readBytesPerSecond)) · Write \(Format.rate(d.writeBytesPerSecond))").font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .monospacedDigit().lineLimit(1)
@@ -310,7 +318,7 @@ struct OverviewSection: View {
     @ViewBuilder private var sensorsCard: some View {
         let fans = s.fans
         HStack {
-            title(.sensors)
+            title(.sensors, note: Text(PartNames.sensors(s, hideUnknown: settings.hideUnknownSensors)))
             Spacer(minLength: 8)
             // Settings › Menu Bar › Fans, Dropdown: each fan in the title row, or not at all.
             if settings.sensorCardFans, let rpm = FanSummary.rpm(fans) {

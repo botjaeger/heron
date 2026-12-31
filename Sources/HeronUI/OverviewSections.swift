@@ -171,17 +171,20 @@ struct DiskSection: View {
     /// The readings drawn (the monitor's latest, or heron-snap's edge cases).
     var snapshot: Snapshot
 
-    /// The volumes listed under the lead: every one but the startup volume, whose free space the
-    /// lead says: said once, not twice.
-    static func others(_ s: Snapshot) -> [VolumeReading] {
-        (s.disk?.volumes ?? []).filter { !$0.isRoot || s.rootVolume == nil }
-    }
-
     @Environment(AppSettings.self) private var settings
     var body: some View {
         let s = snapshot
+        let drives = s.disk?.volumes ?? []
         VStack(spacing: 9) {
-            if let root = s.rootVolume {
+            if drives.count > 1 {
+                Card(spacing: 0) {
+                    PanelCaption(text: "Drives")
+                    ForEach(drives) { drive in
+                        DriveLine(volume: drive, inPanel: true).padding(.vertical, 9)
+                            .overlay(alignment: .top) { if drive.id != drives.first?.id { DashedRule() } }
+                    }
+                }
+            } else if let root = drives.first {
                 // No history of free space: the number and the bar of what is used.
                 Card(spacing: 8) {
                     PanelHero(
@@ -190,21 +193,9 @@ struct DiskSection: View {
                     Meter(fraction: root.usedFraction, color: Warnings.isNearlyFull(root) ? Theme.warning : OverviewPart.disk.color)
                 }
             }
-            let others = Self.others(s)
-            if !others.isEmpty {
-                Card(spacing: 4) {
-                    PanelCaption(text: s.rootVolume == nil ? "Volumes" : "Other volumes")
-                    PanelRowList(
-                        rows: others.map {
-                            PanelRow(
-                                id: $0.id, key: $0.name, value: "\(Format.diskBytes($0.available)) free", hint: "of \(Format.diskBytes($0.total))",
-                                share: $0.usedFraction, barColor: Warnings.isNearlyFull($0) ? Theme.warning : OverviewPart.disk.color)
-                        })
-                }
-            }
             if let d = s.disk {
                 Card(spacing: 8) {
-                    PanelCaption(text: "Activity")
+                    PanelCaption(text: drives.count > 1 ? "All drives" : "Activity")
                     ActivityChart(
                         title: "Read", value: Format.rate(d.readBytesPerSecond),
                         item: HistoryItem(part: .disk, metric: .diskRead, title: "Read", unit: .rate, color: OverviewPart.disk.color))

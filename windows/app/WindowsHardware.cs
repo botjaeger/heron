@@ -15,6 +15,8 @@ public sealed class WindowsHardware : IHardwareSource
     const string GpuMemory = @"\GPU Adapter Memory(*)\Dedicated Usage";
     const string DiskRead = @"\PhysicalDisk(*)\Disk Read Bytes/sec";
     const string DiskWrite = @"\PhysicalDisk(*)\Disk Write Bytes/sec";
+    const string DriveRead = @"\LogicalDisk(*)\Disk Read Bytes/sec";
+    const string DriveWrite = @"\LogicalDisk(*)\Disk Write Bytes/sec";
     const string ProcessId = @"\Process(*)\ID Process";
     const string ProcessTime = @"\Process(*)\% Processor Time";
     const string ProcessMemory = @"\Process(*)\Working Set - Private";
@@ -24,18 +26,24 @@ public sealed class WindowsHardware : IHardwareSource
     // Each group has its own query, so a broken group does not spoil another.
     readonly CounterQuery gpu = new(EngineLoad, GpuMemory);
     readonly CounterQuery disks = new(DiskRead, DiskWrite);
+    readonly CounterQuery drives = new(DriveRead, DriveWrite);
     readonly CounterQuery cores = new(CoreTime);
     /// <summary>Open only while a surface shows the processes: it is the costly one.</summary>
     CounterQuery? processes;
 
     readonly int processors = (int)Probe.Native.GetActiveProcessorCount(Probe.Native.AllProcessorGroups);
+    // These cannot change while the PC runs.
     readonly string? cpuName = Try(Sampler.CpuName);
+    readonly int? cpuCores = Try(Sampler.CpuCores);
+    readonly IReadOnlyList<ModuleReading> modules =
+        [.. (Try(Sampler.MemoryModules) ?? []).Select(m => new ModuleReading(m.Slot, m.Bytes, m.Kind, m.Speed, m.Maker, m.Part))];
     readonly Dictionary<string, string> programNames = [];
 
     (ulong Idle, ulong Kernel, ulong User)? cpuBefore;
     (uint? Index, ulong In, ulong Out, long At)? networkBefore;
     (IReadOnlyList<ProcessSample> Rows, long At)? processesBefore;
     (IReadOnlyList<GpuAdapter>? List, long At)? adapters;
+    (string Letters, Dictionary<string, DriveModel> Of, long At)? models;
     (double? Health, long At)? batteryHealth;
 
     public Snapshot Read(bool withProcesses) => new(
@@ -70,8 +78,8 @@ public sealed class WindowsHardware : IHardwareSource
             parts = cpuBefore is { } b && now is { } a ? ProbeMath.CpuParts(b, a) : null;
             cpuBefore = now;
         }
-        // The probe does not read the number of cores and the clock, so Heron does not show them.
-        return load is { } percent ? new(percent, cpuName, processors, null, null, loads, parts?.User, parts?.System) : null;
+        // The probe does not read the clock, so Heron does not show it.
+        return load is { } percent ? new(percent, cpuName, processors, cpuCores, null, loads, parts?.User, parts?.System) : null;
     }
 
     GpuReading? Gpu()
@@ -82,14 +90,17 @@ public sealed class WindowsHardware : IHardwareSource
         var all = ProbeMath.Gpus(known.List, ProbeMath.GpuLoads(gpu.Values(EngineLoad) ?? []), ProbeMath.GpuMemory(gpu.Values(GpuMemory) ?? []));
         // One GPU: the one with the most memory of its own. The busiest one would change from read to read.
         return all.Where(g => g.Load is not null).MaxBy(g => g.DedicatedTotal ?? 0) is { } main
-            ? new(main.Load!.Value, main.Name, main.DedicatedUsed, main.DedicatedTotal) : null;
+            ? new(main.Load!.Value, main.Name, main.DedicatedUsed, main.DedicatedTotal)
+            {
+                Others = [.. all.Where(g => g != main).SelectMany(g => g is { Name: { } name, Load: { } load } ? [(name, load)] : Array.Empty<(string, double)>())],
+            } : null;
     }
 
-    static MemoryReading? Memory()
+    MemoryReading? Memory()
     {
         if (Sampler.Memory() is not { } memory) return null;
         var commit = Sampler.Commit();
-        return new(memory.Used, memory.Total, null, commit?.Used, commit?.Limit);
+        return new(memory.Used, memory.Total, null, commit?.Used, commit?.Limit) { Modules = modules };
     }
 
     NetworkReading? Network()
@@ -107,7 +118,23 @@ public sealed class WindowsHardware : IHardwareSource
 
     DiskReading? Disk()
     {
-        var volumes = Sampler.Volumes().Select(v => new VolumeReading(v.Name, v.Label, v.Total, v.Free)).ToList();
+        var found = Sampler.Volumes();
+        var letters = string.Concat(found.Select(v => v.Name));
+        if (models is not { } known || known.Letters != letters || Stopwatch.GetElapsedTime(known.At) > TimeSpan.FromMinutes(5))
+        {
+            Dictionary<string, DriveModel> of = [];
+            foreach (var v in found) if (Try(() => Sampler.Drive(v.Name)) is { } model) of[v.Name] = model;
+            models = known = (letters, of, Stopwatch.GetTimestamp());
+        }
+        var rates = drives.Collect() ? ProbeMath.DriveRates(drives.Values(DriveRead) ?? [], drives.Values(DriveWrite) ?? []) : [];
+        var volumes = found.Select(v =>
+        {
+            var (model, own) = (known.Of.GetValueOrDefault(v.Name), rates.GetValueOrDefault(v.Name));
+            return new VolumeReading(v.Name, v.Label, v.Total, v.Free)
+            {
+                Model = model?.Model, Kind = model?.Kind, External = model?.External == true, ReadPerSecond = own?.Read, WritePerSecond = own?.Write,
+            };
+        }).ToList();
         // The sum of all disks comes first.
         var rate = disks.Collect() ? ProbeMath.DiskRates(disks.Values(DiskRead) ?? [], disks.Values(DiskWrite) ?? []).FirstOrDefault() : null;
         return volumes.Count > 0 ? new(volumes, rate?.Read, rate?.Write) : null;
@@ -169,6 +196,7 @@ public sealed class WindowsHardware : IHardwareSource
     {
         gpu.Dispose();
         disks.Dispose();
+        drives.Dispose();
         cores.Dispose();
         processes?.Dispose();
     }

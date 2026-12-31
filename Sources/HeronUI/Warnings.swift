@@ -7,17 +7,17 @@ import SwiftUI
 enum Warnings {
     /// Too hot, in °C (shown in the user's unit).
     static let hotCelsius = 90.0
-    /// Under this much free space the startup disk is nearly full (the default "almost full" alert).
+    /// Under this much free space a drive is nearly full (the default "almost full" alert).
     static let nearlyFullBytes: UInt64 = 10_000_000_000
 
     static func isHot(_ celsius: Double) -> Bool { celsius >= hotCelsius }
 
-    /// Over this share used, the startup disk is nearly full too.
+    /// Over this share used, it is nearly full too.
     static let nearlyFullUsed = 0.95
 
-    /// Over 95% used, or under 10 GB free, whichever comes first.
+    /// Over 95% used, or under 10 GB free, whichever comes first. Never a drive that cannot be written to.
     static func isNearlyFull(_ volume: VolumeReading) -> Bool {
-        volume.usedFraction > nearlyFullUsed || volume.available < nearlyFullBytes
+        !volume.isReadOnly && (volume.usedFraction > nearlyFullUsed || volume.available < nearlyFullBytes)
     }
 
     /// Where a volume turns nearly full, as a share used: 95%, or earlier when 10 GB is less.

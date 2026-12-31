@@ -32,12 +32,18 @@ public final class AppSettings {
     public var showIcon: Bool { didSet { save(showIcon, "showIcon") } }
     public var colourMode: MenuBarColour { didSet { save(colourMode.rawValue, "colourMode") } }
     public var spacing: MenuBarSpacing { didSet { save(spacing.rawValue, "spacing") } }
-    /// Values turn red when `Warnings` says so: hot, critical memory pressure, a nearly full startup disk, a low battery.
+    /// Values turn red when `Warnings` says so: hot, critical memory pressure, a nearly full drive, a low battery.
     public var warnRed: Bool { didSet { save(warnRed, "warnRed") } }
     /// Where a value's label sits: beside it ("CPU 18%") or small, stacked above it.
     public var menuLabelPlacement: MenuLabelPlacement { didSet { save(menuLabelPlacement.rawValue, "menuLabelPlacement") } }
 
+    /// The drives the Disk item shows, each as its own item, by path. Empty: the startup disk.
+    public private(set) var menuDrives: [String] { didSet { save(menuDrives, "menuDrives") } }
+
     // Overview
+    /// The drives turned on or off for the overview, by path. One that is not in it follows the
+    /// default: on inside the Mac, off outside it.
+    public private(set) var overviewDrives: [String: Bool] { didSet { saveJSON(overviewDrives, "overviewDrives") } }
     /// The overview's sections, top to bottom. Always every section exactly once.
     public private(set) var overviewOrder: [OverviewPart] { didSet { save(overviewOrder.map(\.rawValue), "overviewOrder") } }
     /// Cards left out of the dropdown. Never all of them. The Overview page has its own list, `hiddenTiles`.
@@ -127,6 +133,8 @@ public final class AppSettings {
         spacing = MenuBarSpacing(rawValue: get("spacing", "regular")) ?? .regular
         warnRed = get("warnRed", true)
         menuLabelPlacement = MenuLabelPlacement(rawValue: get("menuLabelPlacement", "beside")) ?? .beside
+        menuDrives = get("menuDrives", [String]())
+        overviewDrives = json("overviewDrives", [String: Bool]())
         overviewOrder = OverviewPart.ordered(get("overviewOrder", [String]()))
         // A dropdown or a page with every section hidden would be empty: show them all again.
         func hidden(_ key: String) -> Set<OverviewPart> {
@@ -177,7 +185,7 @@ public final class AppSettings {
         appearance = fresh.appearance; temperatureUnit = fresh.temperatureUnit; interval = fresh.interval
         slowOnLowBattery = fresh.slowOnLowBattery; menuItems = fresh.menuItems
         showIcon = fresh.showIcon; colourMode = fresh.colourMode; spacing = fresh.spacing; warnRed = fresh.warnRed
-        menuLabelPlacement = fresh.menuLabelPlacement
+        menuLabelPlacement = fresh.menuLabelPlacement; menuDrives = fresh.menuDrives; overviewDrives = fresh.overviewDrives
         overviewOrder = fresh.overviewOrder; hiddenSections = fresh.hiddenSections; hiddenTiles = fresh.hiddenTiles
         fansTileAfter = fresh.fansTileAfter; fansTileHidden = fresh.fansTileHidden; sidebarHidden = fresh.sidebarHidden
         graphRange = fresh.graphRange; showCPUProcesses = fresh.showCPUProcesses; showMemoryProcesses = fresh.showMemoryProcesses; showCores = fresh.showCores
@@ -217,7 +225,7 @@ public final class AppSettings {
 
     static let keys = [
         "appearance", "temperatureUnit", "interval", "slowOnLowBattery", "menuItems",
-        "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "overviewOrder", "hiddenSections", "hiddenTiles",
+        "showIcon", "colourMode", "spacing", "warnRed", "menuLabelPlacement", "menuDrives", "overviewDrives", "overviewOrder", "hiddenSections", "hiddenTiles",
         "fansTileAfter", "fansTileHidden", "sidebarHidden", "graphRange",
         "showCPUProcesses", "showMemoryProcesses", "showCores", "networkInBits", "showPublicIP", "hideDiskImages", "hideUnknownSensors",
         "sensorCard", "sensorCardFans", "nameHottest", "alertRules", "alertCooldown", "recentAlerts", "aiUsage", "betaUpdates", "onboardingDone", "lastSeenVersion",
@@ -271,6 +279,19 @@ public final class AppSettings {
         guard hiddenTiles.contains(part) || hiddenTiles.count + 1 < OverviewPart.allCases.count else { return false }
         hiddenTiles.insert(part)
         return true
+    }
+
+    /// Shows or hides a drive on the overview's Disk card. One that is nearly full shows anyway.
+    public func setDriveInOverview(_ volume: VolumeReading, _ shown: Bool) { overviewDrives[volume.path] = shown }
+
+    /// Whether the menu bar's Disk item shows the drive: chosen, or the startup disk when none is.
+    public func isDriveInMenuBar(_ volume: VolumeReading) -> Bool { menuDrives.isEmpty ? volume.isRoot : menuDrives.contains(volume.path) }
+
+    /// Puts a drive in the menu bar or takes it away. With none left the startup disk shows again.
+    public func setDriveInMenuBar(_ volume: VolumeReading, _ shown: Bool, among volumes: [VolumeReading]) {
+        let chosen = volumes.filter { $0.path == volume.path ? shown : isDriveInMenuBar($0) }
+        // The startup disk alone is the default, with the label it has always had.
+        menuDrives = chosen.allSatisfy(\.isRoot) ? [] : chosen.map(\.path)
     }
 
     /// Sets the overview order; duplicates are dropped and missing sections added at the end.

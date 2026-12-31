@@ -69,7 +69,23 @@ sealed class HardwarePage : IPage
         }
         if (section == Section.Memory) Add("Show Largest Apps", s => s.ShowMemoryProcesses, (s, on) => s with { ShowMemoryProcesses = on });
         if (section == Section.Network) Add("Show Rates in Bits", s => s.NetworkInBits, (s, on) => s with { NetworkInBits = on });
-        if (all.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        if (section == Section.Disk)
+        {
+            // The drives can change while Heron runs, so their list is made each time the menu opens.
+            var list = new MenuFlyoutSubItem { Text = "Drives in the Overview" };
+            menu.Opening += (_, _) =>
+            {
+                list.Items.Clear();
+                foreach (var drive in shell.Model.Drives)
+                {
+                    var item = new ToggleMenuFlyoutItem { Text = drive.About is { } about ? $"{drive.Name} {about}" : drive.Name, IsChecked = drive.InOverview };
+                    item.Click += (_, _) => shell.Model.ShowDrive(drive.Name, item.IsChecked);
+                    list.Items.Add(item);
+                }
+            };
+            menu.Items.Add(list);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         var bar = new MenuFlyoutItem { Text = "Taskbar Settings" };
         bar.Click += (_, _) => shell.Go(PageId.Taskbar);
         menu.Items.Add(bar);
@@ -224,7 +240,7 @@ sealed class GroupView : IView<PageGroup>
     sealed class RowView : IView<PageRow>
     {
         readonly Brush colour;
-        readonly TextBlock key = Ui.Text(), value = Ui.Text("", 13, Theme.Muted);
+        readonly TextBlock key = Ui.Text(), value = Ui.Text("", 13, Theme.Muted), hint = Ui.Text("", 11, Theme.Muted);
         readonly Bar bar = new(4);
         readonly FrameworkElement line = PageParts.Line(1);
         public FrameworkElement Element { get; }
@@ -232,7 +248,7 @@ sealed class GroupView : IView<PageGroup>
         public RowView(Brush colour)
         {
             this.colour = colour;
-            var words = Ui.Column(5, Ui.Columns("*,Auto", 10, key, value), bar.Element);
+            var words = Ui.Column(5, Ui.Columns("*,Auto", 10, key, value), bar.Element, hint);
             words.VerticalAlignment = VerticalAlignment.Center;
             Element = new Grid { MinHeight = 38, Padding = new(0, 7, 0, 7), Children = { words } };
             ((Grid)Element).Children.Add(line.Margin(0, -7, 0, 0));
@@ -243,6 +259,7 @@ sealed class GroupView : IView<PageGroup>
             key.Set(row.Key);
             value.Set(row.Value);
             value.Foreground = Theme.Value(row.Level, Theme.Muted);
+            hint.Show(row.Hint);
             bar.Element.Visible(row.Fraction is not null);
             if (row.Fraction is { } share) bar.Set(share, Theme.Value(row.Level, (SolidColorBrush)colour));
             line.Visible(index > 0);

@@ -108,7 +108,7 @@ anything `@unchecked Sendable` or `nonisolated(unsafe)` carries a comment saying
 |---|---|---|
 | CPU per core | `host_processor_info`; P/E cores from `IODeviceTree:/cpus` `cluster-type` | yes |
 | Memory | `host_statistics64(HOST_VM_INFO64)`, swap `vm.swapusage`, pressure `kern.memorystatus_vm_pressure_level`, pressure % from `kern.memorystatus_level` | yes |
-| Disk | `FileManager.mountedVolumeURLs`, throughput and bytes since boot from `IOBlockStorageDriver` "Statistics" | yes |
+| Disk | `FileManager.mountedVolumeURLs`, throughput and bytes since boot from `IOBlockStorageDriver` "Statistics"; read-only volumes from `volumeIsReadOnlyKey` (they are never "nearly full") | yes |
 | Network | `sysctl(NET_RT_IFLIST2)` (64-bit counters), primary interface from SystemConfiguration | yes |
 | Battery | `IOPSCopyPowerSourcesInfo` + `AppleSmartBattery` registry (`BatteryData` for health) | yes |
 | Power adapter | `IOPSCopyExternalPowerAdapterDetails`: `Watts`, and the kind from `Name`, `Description` ("pd charger": USB-C Power Delivery) or `IsWireless` | yes |
@@ -241,8 +241,8 @@ Every new test is negative-controlled: break what it guards, watch it fail, rest
 
 ## Windows and the shared core
 
-The Windows app runs on Windows 11. It is a zip with no installer, no signature and no updates (see
-[Distribution](#distribution)). The Mac app does not use the Rust core: it keeps
+The Windows app runs on Windows 11. It is a zip with no installer and no signature (see
+[Distribution](#distribution)); it updates itself (see [Updates on Windows](#updates-on-windows)). The Mac app does not use the Rust core: it keeps
 its Swift code, and that code decides what is correct.
 
 - **`core/heron-core`** is pure logic: the providers' answers, pace, ranking, reset plan and AI
@@ -271,7 +271,7 @@ its Swift code, and that code decides what is correct.
 The screens of the Windows app are those of the Mac app: the sidebar, the Overview page with its hero and tiles, one
 page for each part with its readings and lists, the search and the settings panes. The Mac decides how they look.
 These differences are on purpose: no temperatures, fans or memory pressure (Windows gives none), the Taskbar page in
-place of Menu Bar, no Updates page, and the recent alerts are in memory only, so no file holds the text of an alert.
+place of Menu Bar, no beta versions, the release notes on the web page of the release, and the recent alerts are in memory only, so no file holds the text of an alert.
 
 Heron has one version for the Mac and for Windows: the newest entry of `Changelog.entries`
 (`HeronUI/Dialogs.swift`). `windows/app/Heron.csproj` reads it from there, as `packaging/make-app.sh` does.
@@ -294,6 +294,15 @@ the strip, the taskbar stopped answering and Windows ended Explorer (AppHangXPro
 `Strip.cs` in `app-core` decides what it says, `StripPicture` draws it with GDI+, for the taskbar and for the preview on the
 Taskbar page. Its sizes are those of `MenuBarLabel`.
 
+The parts have names on every card. The cores and the memory modules (size, kind, speed, maker, slot) come from the
+firmware table (SMBIOS, `GetSystemFirmwareTable`); serial numbers are never read out of it. The model and the kind of a
+drive come from `IOCTL_STORAGE_QUERY_PROPERTY`, which needs no administrator, and the rates of each drive letter from
+the counter `LogicalDisk`. `PartNames` makes the short name ("Ryzen 5 3600"), on both systems.
+
+One rule says which drives show, on both systems (`HeronModel.Drives.cs`, `DriveSummary` in `Drives.swift`): each
+internal drive is in the overview until the user turns it off, and the drives in the taskbar or the menu bar are the ones
+the user chose. A drive that is nearly full shows in the overview in any case.
+
 Drive sizes are those of File Explorer: 1 GB is 1,073,741,824 bytes, cut to three digits (`Text.DiskBytes`). The
 "10 GB" of the warning and of the alert is that GB too. The Mac counts 1,000,000,000 bytes, as macOS does, so
 this is not in the shared core.
@@ -310,6 +319,25 @@ dotnet run --project windows/app
 ```
 
 On Windows, `scripts/check.ps1` is the gate runner (`-Fast` for the quick part).
+
+### Updates on Windows
+
+`Updater` (`windows/app-core/Updater.cs`) does what Sparkle does on the Mac. Once a day, or when the user asks, it reads
+the list of releases from GitHub and takes the newest `windows-v…` that is newer than this Heron: no draft, no
+pre-release, only `Heron-Windows.zip` from this repository. The request has the name "Heron" and nothing about the user.
+The download goes to `%LocalAppData%\Heron\Update`; its size and SHA-256 must be those that GitHub gives for the file.
+Heron then unpacks it there, and the running copy is not touched.
+
+A program cannot replace its own files. So when Heron quits (or on Restart Heron Now) it starts the new `Heron.exe` with
+`--install-update`. That one waits for the end of the old one, moves each old file aside and copies the new one. Files
+that are not Heron's stay. When one file cannot be replaced, all go back, and the next start says so. If the PC was turned
+off with Heron open, the install runs at the next start.
+
+- **What protects it:** HTTPS and GitHub's own checksum. The zip has no signature, so an update is as safe as the GitHub
+  account that publishes it, the same as a download by hand. The Mac is stronger here: its feed needs the Sparkle key too.
+- **Only a release updates itself.** `scripts/package-windows.ps1` builds with `HeronUpdates=true`. Any other build says
+  "Updates are off in this build" and asks nobody.
+- **Never delete or rename the asset or the tag** of the newest Windows release: every copy looks for them.
 
 ## Updates (Sparkle)
 

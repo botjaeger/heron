@@ -15,7 +15,8 @@ sealed class OverviewView
     readonly IHeronModel model;
     readonly Action<Section> pick, open;
     readonly TextBlock pc = Ui.Text("", 12, Theme.Muted), status = Ui.Semi("", 11, Theme.PillInk), more = Ui.Semi("", 11, Theme.PillInk);
-    readonly Border pill, moreFrame;
+    readonly Border pill, moreFrame, updateStrip;
+    readonly TextBlock updateTitle = Ui.Semi(), updateLine = Ui.Text("", 11, Theme.Muted);
     readonly StackPanel cards = Ui.Column(8);
     readonly List<CardView> views = [];
     Section? chosen;
@@ -24,7 +25,7 @@ sealed class OverviewView
 
     /// <param name="pick">The user chose a card.</param>
     /// <param name="open">The user wants to go on into its details.</param>
-    public OverviewView(IHeronModel model, Action<Section> pick, Action<Section> open, Action taskManager, Action openHeron, Action quit)
+    public OverviewView(IHeronModel model, Action<Section> pick, Action<Section> open, Action taskManager, Action openHeron, Action quit, Action update)
     {
         (this.model, this.pick, this.open) = (model, pick, open);
         moreFrame = new Border { BorderBrush = Theme.PillInk, BorderThickness = new(1), CornerRadius = new(8), Padding = new(5, 0, 5, 0), Child = more };
@@ -40,7 +41,14 @@ sealed class OverviewView
         ((FrameworkElement)header.Children[1]).VerticalAlignment = VerticalAlignment.Center;
         var buttons = Ui.Columns("Auto,Auto,*,Auto", 8, Ui.Button("Open Heron", openHeron), Ui.Button("Task Manager", taskManager), new Grid(),
             Ui.Button("Quit", quit)).Margin(0, 2, 0, 0);
-        Element = Ui.Column(8, header, cards, buttons);
+        // A new version that waits for the user.
+        var words = Ui.Column(1, updateTitle, updateLine);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var show = Ui.Button("Update…", update, primary: true);
+        show.VerticalAlignment = VerticalAlignment.Center;
+        updateStrip = Ui.Sheet(Ui.Columns("Auto,*,Auto", 10, Icons.Mark(28).Quiet(), words, show), 12, 9);
+        updateStrip.Visible(false);
+        Element = Ui.Column(8, header, updateStrip, cards, buttons);
         Element.Width = Width;
         Element.Padding = new(12);
     }
@@ -55,6 +63,16 @@ sealed class OverviewView
         AutomationProperties.SetName(status, overview.More > 0 ? $"{overview.Status}, and {overview.More} more" : overview.Status);
         pill.Visible(overview.Status.Length > 0);
         Theme.SetPill(overview.StatusLevel);
+        var update = model.Update;
+        updateStrip.Visible(update.Waiting);
+        updateTitle.Set(update.Step == UpdateStep.Ready ? $"Heron {update.Version} is ready" : $"Heron {update.Version} is available");
+        updateLine.Set(update.Step switch
+        {
+            UpdateStep.Downloading or UpdateStep.Preparing => "Downloading…",
+            UpdateStep.Ready => "Installs when you quit Heron",
+            UpdateStep.Failed => "Could not be installed",
+            _ => $"You have {model.Version}",
+        });
         // A card that went away or changed its place takes its choice with it.
         cards.Sync(views, overview.Cards, () => new CardView(pick, open));
         Choose(chosen is { } section && overview.Cards.Any(c => c.Section == section) ? section : null);
@@ -112,6 +130,8 @@ sealed class CardView : IView<Card>
     readonly StackPanel limits = Ui.Column(7), legend = Ui.Row(12);
     readonly List<PartView> partViews = [];
     readonly List<LimitView> limitViews = [];
+    readonly StackPanel drives = Ui.Column(7);
+    readonly List<DriveView> driveViews = [];
     readonly TextBlock foot = Ui.Text("", 12, Theme.Muted);
     readonly Border ring;
     readonly DispatcherTimer rest = new() { Interval = TimeSpan.FromMilliseconds(120) };
@@ -129,7 +149,7 @@ sealed class CardView : IView<Card>
         var values = Ui.Column(0, big.Right(), figure.Element, second);
         figure.Element.Right();
         values.VerticalAlignment = VerticalAlignment.Center;
-        var body = Ui.Column(7, Ui.Columns("Auto,*,Auto,Auto,Auto", 10, tile, names, spark.Element, pill, values), bars.Element, bar.Element, legend, limits, foot)
+        var body = Ui.Column(7, Ui.Columns("Auto,*,Auto,Auto,Auto", 10, tile, names, spark.Element, pill, values), bars.Element, bar.Element, legend, limits, drives, foot)
             .Margin(12, 10, 28, 10);
         var chevron = Icons.Icon(Icons.ChevronRight, 14, Theme.Muted).Right().Margin(0, 0, 9, 0);
         ring = new Border { BorderBrush = Theme.NavyText, BorderThickness = new(2), CornerRadius = new(4), IsHitTestVisible = false, Opacity = 0 };
@@ -175,7 +195,8 @@ sealed class CardView : IView<Card>
         second.Show(card.Second);
         frame.Visible(card.Level == Level.Warning && card.Section != Section.Ai);
         spark.Element.Visible(card.Spark is not null);
-        spark.Element.Width = card.Second is null ? 112 : 80;
+        // Narrow, so that the name of the part has room.
+        spark.Element.Width = 64;
         if (card.Spark is { } history) spark.Update(history.Series[0].Points, history.Max, fill);
         pill.Visible(card.Pill is not null);
         pillText.Set(card.Pill);
@@ -188,9 +209,12 @@ sealed class CardView : IView<Card>
         legend.Sync(partViews, card.Parts, () => new PartView(card.Bars.Count > 0));
         limits.Visible(card.Limits.Count > 0);
         limits.Sync(limitViews, card.Limits, () => new LimitView());
+        drives.Visible(card.Drives.Count > 0);
+        drives.Sync(driveViews, card.Drives, () => new DriveView(inPanel: false));
         foot.Show(card.Foot);
         string?[] said = [card.Title, card.Figure is { } f ? f.Value + f.Unit : null, card.Second, card.Note, card.Pill, .. card.Parts.Select(p => $"{p.Key} {p.Value}"),
-            .. card.Limits.Select(l => $"{l.Title} {l.Value} {l.Note}"), card.Foot];
+            .. card.Limits.Select(l => $"{l.Title} {l.Value} {l.Note}"),
+            .. card.Drives.Select(d => $"{d.Name} {d.Free} free{(d.Level == Level.Warning ? ", nearly full" : "")}"), card.Foot];
         AutomationProperties.SetName(button, string.Join(", ", said.Where(s => !string.IsNullOrEmpty(s))));
     }
 
@@ -233,6 +257,42 @@ sealed class CardView : IView<Card>
     }
 }
 
+/// <summary>One drive: its letter, what it is, the free space and a bar. In the panel also its disk and its rates.</summary>
+sealed class DriveView : IView<DriveRow>
+{
+    readonly bool inPanel;
+    readonly TextBlock name, about, free, hardware = Ui.Text("", 11, Theme.Muted), total = Ui.Text("", 11, Theme.Muted).Right(), rates = Ui.Text("", 11, Theme.Muted);
+    readonly Bar bar = new(7);
+    readonly FrameworkElement line = Ui.Dashes();
+    public FrameworkElement Element { get; }
+
+    public DriveView(bool inPanel)
+    {
+        this.inPanel = inPanel;
+        var size = inPanel ? 13 : 12;
+        (name, about, free) = (Ui.Semi("", size), Ui.Text("", size, Theme.Muted), Ui.Semi("", size).Right());
+        var words = Ui.Column(inPanel ? 5 : 4, Ui.Columns("Auto,*,Auto", 6, name, about, free), bar.Element);
+        if (!inPanel) { Element = words; return; }
+        words.Children.Add(Ui.Columns("*,Auto", 10, hardware, total));
+        words.Children.Add(rates);
+        Element = new Grid { Children = { words.Margin(0, 9, 0, 9), line } };
+    }
+
+    public void Update(DriveRow row, int index)
+    {
+        name.Set(row.Name);
+        about.Set(inPanel ? row.Label : row.About);
+        free.Set($"{row.Free} free");
+        free.Foreground = Theme.Value(row.Level, Theme.Ink);
+        bar.Set(row.Used, Theme.Value(row.Level, Theme.Mark(Section.Disk)));
+        if (!inPanel) return;
+        hardware.Set(row.Hardware);
+        total.Set($"of {row.Total}");
+        rates.Show(row.Rates);
+        line.Visible(index > 0);
+    }
+}
+
 /// <summary>The details of one section, beside the overview.</summary>
 sealed class PanelView
 {
@@ -246,7 +306,12 @@ sealed class PanelView
     readonly StackPanel rows = Ui.Column(0);
     readonly List<KeyValueView> rowViews = [];
     readonly TextBlock advice = Ui.Text().Wrapped();
-    readonly Border adviceSheet, processSheet, ringSheet;
+    readonly Border adviceSheet, processSheet, ringSheet, driveSheet, madeSheet;
+    readonly StackPanel drives = Ui.Column(0), made = Ui.Column(0);
+    readonly List<DriveView> driveViews = [];
+    readonly List<KeyValueView> madeViews = [];
+    readonly TextBlock driveTitle = Ui.Label("Drives"), madeTitle = Ui.Label("Modules"), mainTitle = Ui.Label("All drives");
+    readonly FrameworkElement main;
     readonly TextBlock ringNote = Ui.Text("", 12, Theme.Muted);
     readonly Grid rings = new Grid { ColumnSpacing = 8, RowSpacing = 8 }.Quiet();
     readonly List<RingView> ringViews = [];
@@ -265,12 +330,14 @@ sealed class PanelView
         var header = Ui.Columns("Auto,*", 10, tile, Ui.Column(0, title, subtitle)).Margin(2, 2, 2, 2);
         heroNote.VerticalAlignment = VerticalAlignment.Bottom;
         heroNote.Margin(0, 0, 0, 5);
-        var main = Ui.Sheet(Ui.Column(8, Ui.Columns("Auto,*", 8, hero, heroNote), chart.Element, chart.Names, rows), 14, 14);
+        main = Ui.Sheet(Ui.Column(8, mainTitle, Ui.Columns("Auto,*", 8, hero, heroNote), chart.Element, chart.Names, rows), 14, 14);
         adviceSheet = Ui.Sheet(advice, 14, 12);
         ringSheet = Ui.Sheet(Ui.Column(10, Ui.Columns("*,Auto", 8, Ui.Label("Logical processors"), ringNote), rings), 14, 12);
         processSheet = Ui.Sheet(Ui.Column(2, processTitle, processes), 14, 12);
+        driveSheet = Ui.Sheet(Ui.Column(0, driveTitle, drives), 14, 12);
+        madeSheet = Ui.Sheet(Ui.Column(4, madeTitle, made), 14, 12);
         openButton = Ui.Link("Open in Heron", () => { if (section is { } s) openPage(s); }).Left();
-        Element = Ui.Column(10, header, main, ringSheet, adviceSheet, processSheet, openButton);
+        Element = Ui.Column(10, header, driveSheet, main, madeSheet, ringSheet, adviceSheet, processSheet, openButton);
         Element.Width = Width;
         Element.Padding = new(12);
     }
@@ -295,6 +362,19 @@ sealed class PanelView
         heroNote.Show(detail.HeroNote);
         chart.Update(detail.Chart, detail.Title, Theme.Mark(wanted));
         rows.Sync(rowViews, detail.Rows, () => new KeyValueView());
+        driveSheet.Visible(detail.Drives.Count > 0);
+        driveTitle.Visible(detail.Drives.Count > 1);
+        drives.Sync(driveViews, detail.Drives, () => new DriveView(inPanel: true));
+        mainTitle.Visible(detail.Drives.Count > 1);
+        // Windows can know the drives and not their rates.
+        main.Visible(detail.Drives.Count == 0 || detail.Rows.Count > 0);
+        madeSheet.Visible(detail.Made is not null);
+        if (detail.Made is { } parts)
+        {
+            madeTitle.Set(parts.Title.ToUpperInvariant());
+            madeTitle.Named(parts.Title);
+            made.Sync(madeViews, [.. parts.Rows.Select(r => new Row(r.Key, r.Value))], () => new KeyValueView());
+        }
         var said = wanted == Section.Ai ? model.Ai.Strips.FirstOrDefault(s => s.Advice is not null)?.Advice : null;
         advice.Set(said);
         adviceSheet.Visible(said is not null);

@@ -13,6 +13,10 @@ public sealed record GpuAdapter(ulong Luid, string Name, ulong DedicatedTotal, b
 public sealed record Gpu(string? Name, double? Load, ulong? DedicatedUsed, ulong? DedicatedTotal);
 public sealed record Volume(string Name, string? Label, ulong Total, ulong Free);
 public sealed record DiskRate(string Name, double Read, double Write);
+/// The model and the kind ("NVMe SSD") of the disk that a drive letter is on.
+public sealed record DriveModel(string? Model, string? Kind, bool External);
+/// Speed is in millions of transfers per second, which shops and firmware call MHz.
+public sealed record MemoryModule(string? Slot, ulong Bytes, string? Kind, int? Speed, string? Maker, string? Part);
 public sealed record ProcessSample(uint Pid, string Name, ulong? CpuTicks, ulong? Memory);
 public sealed record ProcessGroup(string Name, int Count, double? Cpu, ulong? Memory, uint LargestPid);
 
@@ -65,14 +69,23 @@ public static class ProbeMath
         return cores.OrderBy(c => c.Group).ThenBy(c => c.Number).Select(c => c.Load).ToList();
     }
 
-    // MARK: CPU name
+    // MARK: Firmware table
 
-    /// The "Processor Version" text of the first fitted processor in a raw SMBIOS table (DMTF DSP0134, type 4).
-    /// Takes the whole buffer of GetSystemFirmwareTable('RSMB'): 8 bytes of header, then the structures.
-    public static string? CpuName(ReadOnlySpan<byte> raw)
+    sealed record Structure(int Type, byte[] Data, List<string> Texts)
     {
-        const int processor = 4, endOfTable = 127, versionField = 0x10, statusField = 0x18, fitted = 0x40;
-        if (raw.Length < 8) return null;
+        /// The number of a text is in the structure; 0 and a number that is too high mean "no text".
+        public string? Text(int at) => at < Data.Length && Data[at] is > 0 and var i && i <= Texts.Count ? RealName(Texts[i - 1]) : null;
+        public int Word(int at) => at + 2 <= Data.Length ? BitConverter.ToUInt16(Data, at) : 0;
+    }
+
+    /// The structures of a raw SMBIOS table (DMTF DSP0134).
+    /// Takes the whole buffer of GetSystemFirmwareTable('RSMB'): 8 bytes of header, then the structures.
+    /// A broken table gives the structures before the break.
+    static List<Structure> Structures(ReadOnlySpan<byte> raw)
+    {
+        const int endOfTable = 127;
+        var all = new List<Structure>();
+        if (raw.Length < 8) return all;
         var length = BitConverter.ToUInt32(raw[4..8]);
         var table = raw[8..];
         if (length < table.Length) table = table[..(int)length];
@@ -81,26 +94,71 @@ public static class ProbeMath
         while (at + 4 <= table.Length)
         {
             int type = table[at], size = table[at + 1];
-            if (size < 4 || at + size > table.Length || type == endOfTable) return null;
+            if (size < 4 || at + size > table.Length || type == endOfTable) return all;
             // The texts follow the structure. Each ends with a zero; one more zero ends the set.
             var texts = new List<string>();
             var p = at + size;
             while (p < table.Length && table[p] != 0)
             {
                 var end = table[p..].IndexOf((byte)0);
-                if (end < 0) return null;
+                if (end < 0) return all;
                 texts.Add(Encoding.Latin1.GetString(table.Slice(p, end)));
                 p += end + 1;
             }
-            if (type == processor && size > statusField && (table[at + statusField] & fitted) != 0)
-            {
-                int index = table[at + versionField];
-                if (index >= 1 && index <= texts.Count && RealName(texts[index - 1]) is { } name) return name;
-            }
+            all.Add(new(type, table.Slice(at, size).ToArray(), texts));
             p += texts.Count == 0 ? 2 : 1;
             at = p;
         }
-        return null;
+        return all;
+    }
+
+    const int Processor = 4, MemoryDevice = 17;
+
+    static IEnumerable<Structure> FittedProcessors(ReadOnlySpan<byte> raw)
+    {
+        const int status = 0x18, fitted = 0x40;
+        return Structures(raw).Where(s => s.Type == Processor && s.Data.Length > status && (s.Data[status] & fitted) != 0);
+    }
+
+    /// The "Processor Version" text of the first fitted processor.
+    public static string? CpuName(ReadOnlySpan<byte> raw) => FittedProcessors(raw).Select(s => s.Text(0x10)).FirstOrDefault(n => n is not null);
+
+    /// The cores of all fitted processors. 0 means "unknown"; 255 means that the number is in the second field.
+    public static int? CpuCores(ReadOnlySpan<byte> raw)
+    {
+        const int count = 0x23, count2 = 0x2A;
+        var all = FittedProcessors(raw).Select(s => s.Data.Length <= count ? 0 : s.Data[count] == 255 ? s.Word(count2) : s.Data[count]).ToList();
+        // One that is missing would make the sum wrong.
+        return all.Count > 0 && all.All(c => c is > 0 and < 65535) ? all.Sum() : null;
+    }
+
+    /// The fitted memory modules. The serial number is in the table too: it is never read.
+    public static IReadOnlyList<MemoryModule> MemoryModules(ReadOnlySpan<byte> raw)
+    {
+        const int size = 0x0C, slot = 0x10, type = 0x12, speed = 0x15, maker = 0x17, part = 0x1A, longSize = 0x1C, setSpeed = 0x20;
+        var modules = new List<MemoryModule>();
+        foreach (var s in Structures(raw).Where(s => s.Type == MemoryDevice))
+        {
+            // 0 is an empty slot, 0xFFFF an unknown size. 0x7FFF: the size is in the long field. The top bit: KB, not MB.
+            var field = s.Word(size);
+            ulong bytes = field switch
+            {
+                0 or 0xFFFF => 0,
+                0x7FFF => s.Data.Length >= longSize + 4 ? (ulong)(BitConverter.ToUInt32(s.Data, longSize) & 0x7FFFFFFF) << 20 : 0,
+                _ => (field & 0x8000) != 0 ? (ulong)(field & 0x7FFF) << 10 : (ulong)field << 20,
+            };
+            if (bytes == 0) continue;
+            string? kind = s.Data.Length > type ? s.Data[type] switch
+            {
+                0x18 => "DDR3", 0x1A => "DDR4", 0x1D => "LPDDR3", 0x1E => "LPDDR4", 0x22 => "DDR5", 0x23 => "LPDDR5", _ => null,
+            } : null;
+            // The speed that the PC runs it at comes before the highest one of the module.
+            int? mhz = s.Word(setSpeed) is > 0 and < 65535 and var set ? set : s.Word(speed) is > 0 and < 65535 and var top ? top : null;
+            // Some firmware gives the number of the maker, not its name.
+            var by = s.Text(maker) is { } m && !Regex.IsMatch(m, "^(0x)?[0-9A-Fa-f]{4,}$") ? m : null;
+            modules.Add(new(s.Text(slot), bytes, kind, mhz, by, s.Text(part)));
+        }
+        return modules;
     }
 
     /// Some firmware leaves a filler text in the field. A filler is not a name.
@@ -191,6 +249,50 @@ public static class ProbeMath
             rates.Add((number, new(parts.Length == 2 ? $"disk {number} ({parts[1]})" : $"disk {number}", value, w)));
         }
         return rates.OrderBy(r => r.Order).Select(r => r.Rate).ToList();
+    }
+
+    /// The rate of each drive letter. The other instances ("_Total", "HarddiskVolume4") have no letter.
+    public static Dictionary<string, DiskRate> DriveRates(
+        IEnumerable<KeyValuePair<string, double>> read, IEnumerable<KeyValuePair<string, double>> write)
+    {
+        var writes = new Dictionary<string, double>();
+        foreach (var (name, value) in write) writes[name] = value;
+        var rates = new Dictionary<string, DiskRate>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in read)
+            if (name.Length == 2 && char.IsAsciiLetter(name[0]) && name[1] == ':' && writes.TryGetValue(name, out var w)
+                && double.IsFinite(value) && double.IsFinite(w) && value >= 0 && w >= 0)
+                rates[name] = new(name.ToUpperInvariant(), value, w);
+        return rates;
+    }
+
+    /// Reads STORAGE_DEVICE_DESCRIPTOR, and what the disk says of its seek time. The texts are at places given in the
+    /// structure; 0 means "no text". Its serial number is in there too: it is never read.
+    public static DriveModel Drive(ReadOnlySpan<byte> d, bool? seeks)
+    {
+        const int removable = 10, vendorAt = 12, productAt = 16, busAt = 28;
+        const int usb = 7, sata = 11, nvme = 17;
+        if (d.Length < busAt + 4) return new(null, null, false);
+        static string? Text(ReadOnlySpan<byte> d, int field)
+        {
+            var at = BitConverter.ToUInt32(d[field..]);
+            if (at < 32 || at >= d.Length) return null;
+            var text = d[(int)at..];
+            var end = text.IndexOf((byte)0);
+            return end < 0 ? null : RealName(Encoding.Latin1.GetString(text[..end]));
+        }
+        string? vendor = Text(d, vendorAt), product = Text(d, productAt);
+        // Windows puts the bus in the field of the maker when the disk gives none.
+        if (vendor is "ATA" or "NVMe" or "SCSI" or "USB") vendor = null;
+        var model = product is null ? vendor : vendor is null || product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) ? product : $"{vendor} {product}";
+        var bus = BitConverter.ToInt32(d[busAt..]);
+        var kind = bus switch
+        {
+            nvme => "NVMe SSD",
+            sata => seeks switch { false => "SATA SSD", true => "Hard drive", _ => null },
+            usb => seeks switch { false => "USB SSD", true => "USB hard drive", _ => "USB drive" },
+            _ => seeks switch { false => "SSD", true => "Hard drive", _ => null },
+        };
+        return new(model, kind, bus == usb || d[removable] != 0);
     }
 
     // MARK: Battery

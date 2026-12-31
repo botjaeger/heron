@@ -56,6 +56,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
     string? IShell.ShortcutProblem => null;
     void IShell.PauseShortcut(bool paused) { }
     bool IShell.StripHasNoRoom => false;
+    void IShell.RestartToUpdate() { }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -66,6 +67,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
             App.App.SetResources(Resources);
             Theme.Apply(Appearance.Light);
             world = new World();
+            world.App = world.Folder;
             world.SaveAccounts(("one", Provider.Claude, "Personal", false));
             world.ClaudeWorks();
             await Fill();
@@ -94,8 +96,8 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
             var wave = Math.Sin(i / 9.0) * 0.5 + 0.5;
             world.Read(World.Full with
             {
-                Cpu = new(loads.Average(), "Fast CPU 12-Thread Processor", 12, null, null, [.. loads], loads.Average() * 0.7, loads.Average() * 0.3),
-                Gpu = World.Full.Gpu! with { Percent = 12 + 30 * wave },
+                Cpu = new(loads.Average(), "AMD Ryzen 5 3600 6-Core Processor", 12, 6, null, [.. loads], loads.Average() * 0.7, loads.Average() * 0.3),
+                Gpu = World.Full.Gpu! with { Name = "NVIDIA GeForce RTX 4060", Percent = 12 + 30 * wave },
                 Network = World.Full.Network! with { DownPerSecond = 4_200_000 * wave * random.NextDouble(), UpPerSecond = 310_000 * random.NextDouble() },
                 Disk = World.Full.Disk! with { ReadPerSecond = 8_500_000 * random.NextDouble(), WritePerSecond = 2_000_000 * wave },
             });
@@ -107,7 +109,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
 
     async Task Draw()
     {
-        var overview = new OverviewView(world.Model, _ => { }, _ => { }, () => { }, () => { }, () => { });
+        var overview = new OverviewView(world.Model, _ => { }, _ => { }, () => { }, () => { }, () => { }, () => { });
         var panel = new PanelView(world.Model, twelveHour: false, _ => { });
         FlyoutWindow overviewWindow = new("Heron snap overview", overview.Element), panelWindow = new("Heron snap details", panel.Element);
         main = new MainWindow(this);
@@ -119,6 +121,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
         overview.Update();
         overviewWindow.Show(height => new(Outside, Outside, OverviewView.Width, height), activate: false);
 
+        EachLabelIsDrawn();
         var looks = new[] { Appearance.Light, Appearance.Dark }.Where(l => only is null || l.ToString().Equals(only, StringComparison.OrdinalIgnoreCase)).ToList();
         foreach (var look in looks)
         {
@@ -182,6 +185,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
     /// <summary>The surfaces that change when the PC needs a look.</summary>
     async Task DrawTrouble(OverviewView overview, FlyoutWindow overviewWindow, List<Appearance> looks)
     {
+        await Updates(looks, overview, overviewWindow);
         Trouble();
         foreach (var look in looks)
         {
@@ -208,6 +212,79 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
         main.Search("read");
         await Save(main.Handle, $"small-search-{looks[^1]}");
         await Many(looks[^1]);
+    }
+
+    /// <summary>Each step of an update, on its page and in the overview.</summary>
+    async Task Updates(IReadOnlyList<Appearance> looks, OverviewView overview, FlyoutWindow overviewWindow)
+    {
+        var ai = world.Http.Answer;
+        async Task Until(UpdateStep step)
+        {
+            for (var i = 0; i < 100 && world.Model.Update.Step != step; i++) await Task.Delay(50);
+            if (world.Model.Update.Step != step) throw new InvalidOperationException($"no update step {step}");
+        }
+        async Task Picture(string name, bool both)
+        {
+            foreach (var look in looks)
+            {
+                Theme.Apply(look);
+                main.SetTheme(Theme.Element);
+                overviewWindow.Root.RequestedTheme = Theme.Element;
+                main.Go(PageId.Updates);
+                main.Update();
+                var mode = look.ToString().ToLowerInvariant();
+                await Save(main.Handle, $"page-updates-{mode}-{name}");
+                if (!both) continue;
+                overview.Update();
+                await Save(overviewWindow.Handle, $"overview-{mode}-update-{name}");
+            }
+        }
+        // As big as a real one, so the numbers are too.
+        var file = new byte[90_000_000];
+        world.GitHubHas(file, World.Release("windows-v1.1.0", file));
+        world.Model.CheckForUpdates();
+        await Until(UpdateStep.Available);
+        await Picture("available", both: true);
+        var half = new HalfStream(file.Length / 5 * 2);
+        var github = world.Http.Answer;
+        world.Http.Answer = r => r.Url.Contains("githubusercontent") ? Task.FromResult(new HttpResponseMessage { Content = new StreamContent(half) }) : github(r);
+        world.Model.NextUpdateStep();
+        await Until(UpdateStep.Downloading);
+        for (var i = 0; i < 100 && world.Model.Update.Progress < 0.39; i++) await Task.Delay(50);
+        await Picture("downloading", both: false);
+        half.Dispose();
+        // The file is not the released one: that is the picture of a failure.
+        await Until(UpdateStep.Failed);
+        await Picture("failed", both: false);
+        world.GitHubHas([]);
+        world.Model.CheckForUpdates();
+        await Until(UpdateStep.Idle);
+        world.Http.Answer = ai;
+    }
+
+    /// <summary>A download that stops on its way until it is closed.</summary>
+    sealed class HalfStream(int length) : Stream
+    {
+        readonly TaskCompletionSource closed = new();
+        int left = length;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken stop = default)
+        {
+            var count = Math.Min(left, buffer.Length);
+            left -= count;
+            if (count == 0) await closed.Task.WaitAsync(stop);
+            return count;
+        }
+        protected override void Dispose(bool disposing) { closed.TrySetResult(); base.Dispose(disposing); }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     /// <summary>Another PC: four accounts, two of them with free resets of a limit, and 32 processors.</summary>
@@ -241,14 +318,25 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
             world.Pass(5);
             world.Read(World.Full with
             {
-                Cpu = new(97, "Fast CPU 12-Thread Processor", 12, null, null, [.. Enumerable.Repeat(97.0, 12)], 82, 15),
-                Disk = World.Full.Disk! with { Volumes = [new("C:", "Windows", World.Full.Disk!.Volumes[0].Total, 6UL << 30)] },
+                Cpu = new(97, "AMD Ryzen 5 3600 6-Core Processor", 12, 6, null, [.. Enumerable.Repeat(97.0, 12)], 82, 15),
+                Disk = World.Full.Disk! with { Volumes = [World.Full.Disk!.Volumes[0], World.Full.Disk.Volumes[1] with { Free = 6UL << 30 }] },
                 Battery = World.Full.Battery! with { Percent = 12, Charging = false, PluggedIn = false },
             });
         }
     }
 
     /// <summary>The strip with each kind of drawing in it.</summary>
+    /// <summary>For the labels beside a number: one over a bar takes no width. A label that the strip has and the picture leaves out: then nobody can tell C: from D:.</summary>
+    static void EachLabelIsDrawn()
+    {
+        foreach (var section in Enum.GetValues<Section>())
+            foreach (var look in Looks.Of(section).Where(l => Looks.Label(section, l) == LabelPlace.Tag))
+            {
+                double Width(string? label) => StripPicture.Width(new([new(section, look, label, "1%", "1%", "", Level.Normal)], false, false, StripSpacing.Regular, false, false), dark: false, 1);
+                if (Width("C:") <= Width(null)) throw new InvalidOperationException($"{section} {look}: its label is not drawn");
+            }
+    }
+
     static IEnumerable<(string Name, Section Selected, Func<StripSettings, StripSettings> Change)> Strips()
     {
         static StripSettings Show(StripSettings s, params (Section Section, Look Look)[] items) =>
@@ -260,6 +348,7 @@ sealed partial class SnapApp(string folder, string? only) : Application, IXamlMe
             with { LabelsAbove = true, ProviderNames = true, Limits = 1, Spacing = StripSpacing.Wide });
         yield return ("words", Section.Battery, s => Show(s, (Section.Memory, Look.Used), (Section.Disk, Look.Free), (Section.Battery, Look.Both))
             with { Spacing = StripSpacing.Compact });
+        yield return ("drives", Section.Disk, s => Show(s, (Section.Cpu, Look.Percent), (Section.Disk, Look.Free)) with { Drives = ["C:", "D:"] });
     }
 
     static IEnumerable<FrameworkElement> Under(DependencyObject root)

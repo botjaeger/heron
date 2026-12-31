@@ -44,7 +44,7 @@ static class Cases
 
     public static void AnEmptyPcPrintsOnlyTheMissingLine() =>
         Check.Sequence(
-            ["Not available on this PC: CPU name, CPU load, CPU load parts, load of each core, GPU, memory, committed memory, volumes, disk rate, "
+            ["Not available on this PC: CPU name, CPU cores, CPU load, CPU load parts, load of each core, GPU, memory, committed memory, memory modules, volumes, disk rate, "
                 + "network, battery, uptime, top programs by CPU, top programs by memory"], Report.Lines(new Readings()));
 
     public static void ADesktopWithoutBatteryHasNoBatteryLine()
@@ -91,10 +91,10 @@ static class Cases
     public static void AFullPcHasNoMissingLineAndNoPlaceholder() =>
         Check.Sequence(
             [
-                "CPU: Chip", "CPU load: 12.3%", "CPU load parts: user 10.0%, system 2.3%", "Load of each core: 0=1% 1=99%",
+                "CPU: Chip", "CPU cores: 8", "CPU load: 12.3%", "CPU load parts: user 10.0%, system 2.3%", "Load of each core: 0=1% 1=99%",
                 "GPU: Card", "GPU load: 0.0%", "GPU dedicated memory: 1.00 GB used of 8.00 GB",
-                "Memory: 6.00 GB used of 16.00 GB", "Committed memory: 9.00 GB of 20.00 GB",
-                "Volume C: \"Windows\": 100.00 GB free of 500.00 GB",
+                "Memory: 6.00 GB used of 16.00 GB", "Committed memory: 9.00 GB of 20.00 GB", "Memory module: A2, 16.00 GB, DDR5, 6000 MHz, Maker, Part",
+                "Volume C: \"Windows\": 100.00 GB free of 500.00 GB", "Drive C: Model, NVMe SSD", "Drive C: read 1.0 KB/s, write 0 B/s",
                 "Disk rate, all disks: read 1.0 KB/s, write 0 B/s",
                 "Network: Wi-Fi (Adapter)", "Network rate: down 122.1 KB/s (1.0 Mbps), up 125 B/s (1.0 Kbps)",
                 "Battery: 80%", "On AC power: no", "Battery charging: no", "Battery time left: 1 h 30 min",
@@ -108,10 +108,11 @@ static class Cases
         const ulong gb = 1UL << 30;
         return new()
         {
-            CpuName = "Chip", CpuLoad = 12.34, CpuParts = (10, 2.34), CoreLoads = [1, 99],
+            CpuName = "Chip", CpuCores = 8, CpuLoad = 12.34, CpuParts = (10, 2.34), CoreLoads = [1, 99],
             Gpus = [new("Card", 0, gb, 8 * gb)],
-            Memory = (16 * gb, 6 * gb), Commit = (9 * gb, 20 * gb),
-            Volumes = [new("C:", "Windows", 500 * gb, 100 * gb)], DiskRates = [new("all disks", 1024, 0)],
+            Memory = (16 * gb, 6 * gb), Commit = (9 * gb, 20 * gb), Modules = [new("A2", 16 * gb, "DDR5", 6000, "Maker", "Part")],
+            Volumes = [new("C:", "Windows", 500 * gb, 100 * gb)], Drives = new Dictionary<string, DriveModel> { ["C:"] = new("Model", "NVMe SSD", false) },
+            DriveRates = new Dictionary<string, DiskRate> { ["C:"] = new("C:", 1024, 0) }, DiskRates = [new("all disks", 1024, 0)],
             Network = ("Wi-Fi", "Adapter"), NetworkRate = (125_000, 125),
             Battery = new(80, false, false, TimeSpan.FromMinutes(90)), BatteryCapacities = [new(45000, 50000, false)],
             Uptime = new TimeSpan(1, 2, 3, 4),
@@ -300,6 +301,88 @@ static class Cases
         Check.Equal(null, ProbeMath.CpuName(Smbios(0x41, "Socket")), "missing text");
     }
 
+    /// The bytes of one structure: its type, its size, the fields, then its texts.
+    static byte[] Part(byte type, int size, Action<byte[]> fill, params string[] texts)
+    {
+        var data = new byte[size];
+        (data[0], data[1]) = (type, (byte)size);
+        fill(data);
+        return [.. data, .. texts.SelectMany(t => t.Select(c => (byte)c).Append((byte)0)), .. texts.Length == 0 ? new byte[2] : new byte[1]];
+    }
+
+    static byte[] Table(params byte[][] parts) => [0, 3, 0, 0, .. BitConverter.GetBytes(parts.Sum(p => p.Length)), .. parts.SelectMany(p => p)];
+
+    static byte[] Module(ushort size, byte type = 0x1A, ushort speed = 3600, ushort set = 3200, uint longSize = 0, params string[] texts) => Part(17, 0x22, d =>
+    {
+        BitConverter.TryWriteBytes(d.AsSpan(0x0C), size);
+        (d[0x10], d[0x12], d[0x17], d[0x18], d[0x1A]) = (1, type, 2, 3, 4);
+        BitConverter.TryWriteBytes(d.AsSpan(0x15), speed);
+        BitConverter.TryWriteBytes(d.AsSpan(0x1C), longSize);
+        BitConverter.TryWriteBytes(d.AsSpan(0x20), set);
+    }, texts.Length > 0 ? texts : ["DIMM_A2", "Maker", "SERIAL-1", "PART-1  "]);
+
+    public static void TheCoresAreTheSumOfTheFittedProcessors()
+    {
+        static byte[] Cpu(byte status, byte cores, ushort more = 0) => Part(4, 0x30, d =>
+        {
+            (d[0x18], d[0x23]) = (status, cores);
+            BitConverter.TryWriteBytes(d.AsSpan(0x2A), more);
+        });
+        Check.Equal(6, ProbeMath.CpuCores(Table(Cpu(0x41, 6))));
+        Check.Equal(12, ProbeMath.CpuCores(Table(Cpu(0x41, 6), Cpu(0x41, 6), Cpu(0x00, 6))), "two of three sockets");
+        Check.Equal(300, ProbeMath.CpuCores(Table(Cpu(0x41, 255, 300))), "more than one byte holds");
+        Check.Equal(null, ProbeMath.CpuCores(Table(Cpu(0x41, 6), Cpu(0x41, 0))), "one that is not known");
+        Check.Equal(null, ProbeMath.CpuCores(Smbios(0x41, "Socket", "Chip")), "an old, short structure");
+    }
+
+    public static void EachFittedMemoryModuleIsRead()
+    {
+        const ulong gb = 1UL << 30;
+        Check.Equal(new MemoryModule("DIMM_A2", 8 * gb, "DDR4", 3200, "Maker", "PART-1"), ProbeMath.MemoryModules(Table(Module(8192), Module(0))).Single(), "an empty slot is left out");
+        Check.Equal((64 * gb, "DDR5"), (ProbeMath.MemoryModules(Table(Module(0x7FFF, type: 0x22, longSize: 65536)))[0].Bytes, ProbeMath.MemoryModules(Table(Module(0x7FFF, type: 0x22, longSize: 65536)))[0].Kind), "the long size");
+        Check.Equal(512UL << 10, ProbeMath.MemoryModules(Table(Module(0x8200)))[0].Bytes, "a size in KB");
+        Check.Equal(0, ProbeMath.MemoryModules(Table(Module(0xFFFF))).Count, "an unknown size");
+        Check.Equal(3600, ProbeMath.MemoryModules(Table(Module(8192, set: 0)))[0].Speed, "no set speed");
+        var plain = ProbeMath.MemoryModules(Table(Module(8192, type: 2, speed: 0, set: 0, texts: ["A", "04CD", "S", "Not Specified"])))[0];
+        Check.Equal(new MemoryModule("A", 8 * gb, null, null, null, null), plain, "a number for the maker and a filler");
+        Check.Equal(false, Report.Lines(Full() with { Modules = ProbeMath.MemoryModules(Table(Module(8192))) }).Any(l => l.Contains("SERIAL")), "the serial number");
+    }
+
+    // MARK: Drives
+
+    static byte[] Descriptor(int bus, string? vendor, string? product, bool removable = false)
+    {
+        var texts = new List<byte>();
+        uint Put(string? text) { if (text is null) return 0; var at = (uint)(40 + texts.Count); texts.AddRange(text.Select(c => (byte)c)); texts.Add(0); return at; }
+        var (v, p, s) = (Put(vendor), Put(product), Put("SERIAL-1"));
+        var head = new byte[40];
+        head[10] = removable ? (byte)1 : (byte)0;
+        BitConverter.TryWriteBytes(head.AsSpan(12), v);
+        BitConverter.TryWriteBytes(head.AsSpan(16), p);
+        BitConverter.TryWriteBytes(head.AsSpan(24), s);
+        BitConverter.TryWriteBytes(head.AsSpan(28), bus);
+        return [.. head, .. texts];
+    }
+
+    public static void ADriveHasItsModelAndItsKind()
+    {
+        Check.Equal(new DriveModel("Samsung SSD 990 PRO 1TB", "NVMe SSD", false), ProbeMath.Drive(Descriptor(17, null, "Samsung SSD 990 PRO 1TB   "), false));
+        Check.Equal(new DriveModel("KINGSTON SA400", "SATA SSD", false), ProbeMath.Drive(Descriptor(11, "ATA     ", "KINGSTON SA400"), false));
+        Check.Equal(new DriveModel("WDC WD10", "Hard drive", false), ProbeMath.Drive(Descriptor(11, null, "WDC WD10"), true));
+        Check.Equal(new DriveModel("Seagate Expansion", "USB hard drive", true), ProbeMath.Drive(Descriptor(7, "Seagate ", "Expansion"), true));
+        Check.Equal(new DriveModel("Disk", null, false), ProbeMath.Drive(Descriptor(11, null, "Disk"), null), "a SATA disk that does not say what it is");
+        Check.Equal(new DriveModel(null, null, true), ProbeMath.Drive(Descriptor(12, null, null, removable: true), null));
+        var whole = Descriptor(17, "Maker", "Model");
+        for (var i = 0; i < whole.Length; i++) ProbeMath.Drive(whole.AsSpan(0, i), false);
+        Check.Equal(false, ProbeMath.Drive(whole, false).ToString().Contains("SERIAL"), "the serial number");
+    }
+
+    public static void EachDriveLetterHasItsRate()
+    {
+        KeyValuePair<string, double>[] read = [new("_Total", 9), new("C:", 5), new("HarddiskVolume4", 1), new("D:", 0), new("E:", 3)], write = [new("_Total", 9), new("HarddiskVolume4", 1), new("C:", 7), new("D:", 0), new("E:", double.NaN)];
+        Check.Equal("C: 5 7 | D: 0 0", string.Join(" | ", ProbeMath.DriveRates(read, write).Values.Select(r => $"{r.Name} {r.Read} {r.Write}")));
+    }
+
     public static void ABrokenFirmwareTableGivesNoNameAndNoCrash()
     {
         var table = Smbios(0x41, "Socket", "Chip");
@@ -312,6 +395,16 @@ static class Cases
             var noise = new byte[random.Next(200)];
             random.NextBytes(noise);
             ProbeMath.CpuName(noise);
+            ProbeMath.CpuCores(noise);
+            ProbeMath.MemoryModules(noise);
+            ProbeMath.Drive(noise, null);
+        }
+        var modules = Table(Module(8192), Module(8192));
+        for (var i = 0; i < 20_000; i++)
+        {
+            var broken = modules.ToArray();
+            for (var n = 0; n < 4; n++) broken[random.Next(4, broken.Length)] = (byte)random.Next(256);
+            ProbeMath.MemoryModules(broken);
         }
     }
 

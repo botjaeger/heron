@@ -6,13 +6,13 @@ namespace Heron.App;
 public sealed record PageId(string Name, Section? Section = null)
 {
     public static readonly PageId Home = new("Overview"), Ai = new("AI Usage", Core.Section.Ai), General = new("General"), Taskbar = new("Taskbar"),
-        Alerts = new("Alerts"), Accounts = new("AI Accounts"), About = new("About");
+        Alerts = new("Alerts"), Accounts = new("AI Accounts"), Updates = new("Updates"), About = new("About");
     public static readonly PageId[] Hardware =
     [
         new("Processor", Core.Section.Cpu), new("Graphics", Core.Section.Gpu), new("Memory", Core.Section.Memory),
         new("Storage", Core.Section.Disk), new("Network", Core.Section.Network), new("Battery", Core.Section.Battery),
     ];
-    public static readonly PageId[] Settings = [General, Taskbar, Alerts, Accounts, About];
+    public static readonly PageId[] Settings = [General, Taskbar, Alerts, Accounts, Updates, About];
     public static PageId Of(Section section) => section == Core.Section.Ai ? Ai : Hardware.First(p => p.Section == section);
 }
 
@@ -27,7 +27,7 @@ public static class PageSearch
         Section.Cpu => ["CPU", "Cores", "Logical processors", "User", "System", "Top processes", "Show cores", "Speed"],
         Section.Gpu => ["GPU", "Video memory"],
         Section.Memory => ["RAM", "Cached", "Committed", "Largest apps", "Top processes"],
-        Section.Disk => ["Disk", "Drive", "Volumes", "Free space", "Read", "Write"],
+        Section.Disk => ["Disk", "Drive", "Volumes", "Free space", "Model", "Read", "Write"],
         Section.Network => ["Download", "Upload", "Units", "Rates in bits", "Bytes", "Interface", "Adapter"],
         Section.Battery => ["Charge", "Battery health", "Charge cycles", "Time left", "Power"],
         Section.Ai => ["Limits", "Claude", "ChatGPT", "OpenCode", "Limit resets", "Pace marks"],
@@ -49,6 +49,7 @@ public static class PageSearch
             "Accounts", "Add account", "Sign in", "Remove account", "Rename", "Claude Code", "Codex", "Show usage as", "Amount left", "Amount used", "Reset times", "Low at",
             "Critical at", "Pace marks",
         ],
+        _ when page == PageId.Updates => ["Check for updates", "Install updates", "Check Now", "New version", "Release notes", "What’s new", "What's new", "Version", "Download"],
         _ => ["Version", "Licence", "License", "Website", "Font"],
     };
 
