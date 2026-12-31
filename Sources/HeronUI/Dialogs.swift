@@ -748,7 +748,8 @@ public enum Changelog {
                     "FIXED",
                     [
                         ChangelogItem(
-                            "A drive you turn off stays off", "It shows nowhere and gives no warning, also when it is nearly full. Turn it on again in the view options of the Storage page.",
+                            "A drive you turn off stays off",
+                            "It shows nowhere and gives no warning, also when it is nearly full. Turn it on again in the view options of the Storage page.",
                             icon: .disk, color: Theme.network)
                     ]
                 )
