@@ -8,7 +8,7 @@
 
 <p align="center">
   macOS 14+ · Apple silicon · Swift 6 · MIT<br>
-  <a href="https://botjaeger.github.io/heron/">Website</a> · <a href="https://github.com/botjaeger/heron/releases/latest">Download for Mac</a> · <a href="https://github.com/botjaeger/heron/releases/tag/windows-v1.7.1">Download for Windows</a>
+  <a href="https://botjaeger.github.io/heron/">Website</a> · <a href="https://github.com/botjaeger/heron/releases/latest">Download for Mac</a> · <a href="https://github.com/botjaeger/heron/releases/tag/windows-v1.8.0">Download for Windows</a>
 </p>
 
 Heron shows CPU, GPU, memory, disk, network, temperatures, fans, power and battery, plus your AI
