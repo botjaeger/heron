@@ -4,11 +4,11 @@
 
 <h1 align="center">Heron</h1>
 
-<p align="center">Everything your Mac is doing, one glance away.<br>A menu bar system monitor for macOS on Apple silicon.</p>
+<p align="center">Everything your Mac is doing, one glance away.<br>A menu bar system monitor for macOS on Apple silicon, and a taskbar one for Windows.</p>
 
 <p align="center">
   macOS 14+ · Apple silicon · Swift 6 · MIT<br>
-  <a href="https://botjaeger.github.io/heron/">Website</a> · <a href="https://github.com/botjaeger/heron/releases/latest">Download</a>
+  <a href="https://botjaeger.github.io/heron/">Website</a> · <a href="https://github.com/botjaeger/heron/releases/latest">Download for Mac</a> · <a href="https://github.com/botjaeger/heron/releases/tag/windows-v1.7.1">Download for Windows</a>
 </p>
 
 Heron shows CPU, GPU, memory, disk, network, temperatures, fans, power and battery, plus your AI
@@ -18,6 +18,15 @@ the pointer on a section and its detail panel opens beside it, with a history fo
 
 It is read-only: it never changes fan speeds or other hardware settings, so it needs no root helper.
 It idles at about 1% CPU. Distributed outside the Mac App Store (it reads private APIs).
+
+## Heron for Windows
+
+For Windows 11, and Windows 10 from version 2004, on a 64-bit Intel or AMD PC: the same overview,
+pages, charts, alerts and AI plan limits, from an icon beside the clock, with live readings on the
+taskbar if you want them. It shows no temperatures, fans or memory pressure, because Windows gives no
+safe reading of them, and it does not update itself yet. Extract `Heron-Windows.zip`, move the folder
+`Heron` to a place where it can stay, and open `Heron.exe`. The app is not signed: if Windows stops
+it, choose More info, then Run anyway. The rest of this page is about the Mac app.
 
 ## Features
 
