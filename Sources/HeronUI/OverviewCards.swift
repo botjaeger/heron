@@ -168,6 +168,8 @@ struct OverviewSection: View {
             }
         }
         .frame(minHeight: 26)
+        // A minimum alone lets a stack of cards squeeze a title with a note: the page then drew less than it asked for.
+        .fixedSize(horizontal: false, vertical: true)
         .anchorPreference(key: CardTitleAnchor.self, value: .bounds) { $0 }
     }
 
@@ -213,7 +215,7 @@ struct OverviewSection: View {
             }
         }
         .frame(height: 24)
-        .frame(maxWidth: width)
+        .frame(minWidth: 40, maxWidth: width)
     }
 
     @ViewBuilder private var cpuCard: some View {
@@ -237,7 +239,8 @@ struct OverviewSection: View {
             s.power?.gpu.map { Text(Format.watts($0)) },
         ])
         HStack(spacing: 12) {
-            title(.gpu, note: Text(PartNames.gpu(s)))
+            // The name before the line: an even share of the row cut it to "M3 Max · 30…".
+            title(.gpu, note: Text(PartNames.gpu(s))).layoutPriority(1)
             Spacer(minLength: 0)
             spark([(.gpu, Theme.gpu)], width: 90)
             percent(s.gpu?.device ?? 0)
@@ -271,7 +274,12 @@ struct OverviewSection: View {
 
     @ViewBuilder private var networkCard: some View {
         HStack(spacing: 12) {
-            title(.network, note: Text(PartNames.network(s)))
+            // Beside a long name the interface goes, whole: "Wi-Fi · e…" read as cut off.
+            ViewThatFits(in: .horizontal) {
+                title(.network, note: Text(PartNames.network(s)))
+                title(.network, note: s.network.map { Text($0.interfaceKind) })
+            }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             spark([(.networkDown, Theme.network), (.networkUp, Theme.upload)], width: 70)
             VStack(alignment: .trailing, spacing: 1) {
@@ -547,7 +555,7 @@ struct OverviewCardFrame<Content: View>: View {
 
 /// Where a card's title row sits, so a card still waiting for its readings draws the title alone
 /// in the same place (`OverviewSection.card`).
-private struct CardTitleAnchor: PreferenceKey {
+struct CardTitleAnchor: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

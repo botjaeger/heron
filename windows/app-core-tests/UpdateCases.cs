@@ -233,9 +233,12 @@ static partial class Cases
     {
         using var w = Installed();
         var (from, to) = Folders(w);
-        using (new FileStream(Path.Combine(to, "z.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        var last = Path.Combine(to, "z.dll");
+        // Only Windows keeps an open file in its place. On a Mac a folder with the name of the file stops the copy.
+        if (!OperatingSystem.IsWindows()) { File.Delete(last); Directory.CreateDirectory(last); }
+        using (OperatingSystem.IsWindows() ? new FileStream(last, FileMode.Open, FileAccess.Read, FileShare.Read) : null)
             Check.True(!UpdateInstaller.Replace(from, to, TimeSpan.Zero), "not installed");
-        Check.Equal("Heron.exe=old a.dll=old mine.txt=old z.dll=old", Texts(to));
+        Check.Equal("Heron.exe=old a.dll=old mine.txt=old" + (OperatingSystem.IsWindows() ? " z.dll=old" : ""), Texts(to));
         Check.True(File.Exists(w.Data("Update/failed")), "the mark for the next start");
     }
 

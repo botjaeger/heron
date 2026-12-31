@@ -742,6 +742,32 @@ public enum Changelog {
     /// Newest first. Add an entry here with every release; "What's new" opens after an update.
     public static let entries: [ChangelogEntry] = [
         ChangelogEntry(
+            version: "1.8.0", date: "December 2026",
+            groups: [
+                (
+                    "NEW",
+                    [
+                        ChangelogItem(
+                            "Every drive in the dropdown", "The Disk card shows up to three drives with their free space. Choose them in the view options of the Storage page.",
+                            icon: .disk, color: Theme.network),
+                        ChangelogItem(
+                            "Drives in the menu bar", "Each drive you choose is its own item. Choose them in the Disk look menu in Settings › Menu Bar.",
+                            icon: .menuBar, color: Theme.memory),
+                        ChangelogItem(
+                            "Each card names its part", "The chip and its cores, the network, the drive, and how many sensors and fans there are.",
+                            icon: .cpu, color: Theme.cpu),
+                    ]
+                ),
+                (
+                    "CHANGED",
+                    [
+                        ChangelogItem(
+                            "Warnings for every drive", "Any drive that is nearly full shows in red, not only the startup disk. A read-only drive never does.",
+                            icon: .disk, color: Theme.warning)
+                    ]
+                ),
+            ]),
+        ChangelogEntry(
             version: "1.7.1", date: "December 2026",
             groups: [
                 (
